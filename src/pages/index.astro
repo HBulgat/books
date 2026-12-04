@@ -5,59 +5,31 @@ import { siteBase } from "../utils/site";
 
 const base = siteBase;
 const articles = (await getCollection("articles", ({ data }) => !data.draft))
-  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
-  .slice(0, 3);
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 ---
 
 <BaseLayout>
-  <section class="home-hero">
-    <p class="eyebrow"><span class="eyebrow-dot"></span> 一个人的学习角落</p>
-    <h1>把“好像懂了”，<br /><span>变成“我试过了”。</span></h1>
-    <p class="hero-copy">
-      这里收着学过的知识、踩过的坑，还有那些一动手就突然明白了的瞬间。
-    </p>
-    <a class="text-link" href={`${base}articles/`}>逛逛学习笔记 <span aria-hidden="true">→</span></a>
-    <div class="hero-doodle" aria-hidden="true">
-      <span class="doodle-orbit"></span>
-      <span class="doodle-core">?</span>
-      <span class="doodle-spark">✳</span>
-    </div>
+  <section class="home-intro">
+    <h1>动手笔记</h1>
+    <p>技术学习记录。</p>
   </section>
 
-  <section class="recent-section" aria-labelledby="recent-heading">
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow">慢慢积累</p>
-        <h2 id="recent-heading">最近的笔记</h2>
-      </div>
-      {articles.length > 0 && <a class="subtle-link" href={`${base}articles/`}>全部文章 →</a>}
-    </div>
-
+  <section aria-labelledby="articles-heading">
+    <h2 class="section-title" id="articles-heading">文章</h2>
     {articles.length > 0 ? (
-      <div class="article-grid">
+      <div class="post-list">
         {articles.map((article) => (
-          <a class="article-card" href={`${base}articles/${article.id}/`}>
-            <p class="article-date">
-              {article.data.pubDate.toLocaleDateString("zh-CN", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </p>
-            <h3>{article.data.title}</h3>
-            <p class="article-description">{article.data.description}</p>
-            <span class="card-arrow" aria-hidden="true">↗</span>
-          </a>
+          <article class="post-list-item">
+            <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+              {article.data.pubDate.toLocaleDateString("zh-CN")}
+            </time>
+            <h3><a href={`${base}articles/${article.id}/`}>{article.data.title}</a></h3>
+            <p>{article.data.description}</p>
+          </article>
         ))}
       </div>
     ) : (
-      <div class="empty-note">
-        <span class="empty-note-icon" aria-hidden="true">✎</span>
-        <div>
-          <h3>这里还空着，刚好可以从下一次“啊哈！”开始。</h3>
-          <p>写一篇 Markdown 笔记放进 <code>src/content/articles/</code>，推送到 GitHub 后就会自动发布。</p>
-        </div>
-      </div>
+      <p class="empty-state">暂无文章。添加 Markdown 文件到 <code>src/content/articles/</code> 后会自动显示。</p>
     )}
   </section>
 </BaseLayout>

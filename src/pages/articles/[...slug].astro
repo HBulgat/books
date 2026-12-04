@@ -30,9 +30,7 @@ const base = siteBase;
       <h1>{article.data.title}</h1>
       <p class="article-lede">{article.data.description}</p>
       {article.data.tags.length > 0 && (
-        <ul class="tag-list" aria-label="文章标签">
-          {article.data.tags.map((tag) => <li>{tag}</li>)}
-        </ul>
+        <p class="article-tags">标签：{article.data.tags.join("、")}</p>
       )}
     </header>
     <div class="prose">

@@ -8,43 +8,24 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 ---
 
-<BaseLayout title="文章" description="把学过的知识和踩过的坑，变成可以动手试一试的笔记。">
+<BaseLayout title="文章" description="技术学习文章列表。">
   <section class="page-heading">
-    <p class="eyebrow">每篇笔记，都是一次小小的试验</p>
     <h1>文章</h1>
   </section>
 
   {articles.length > 0 ? (
-    <div class="article-list">
+    <div class="post-list">
       {articles.map((article) => (
-        <a class="article-row" href={`${base}articles/${article.id}/`}>
-          <div>
-            <p class="article-date">
-              {article.data.pubDate.toLocaleDateString("zh-CN", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </p>
-            <h2>{article.data.title}</h2>
-            <p class="article-description">{article.data.description}</p>
-            {article.data.tags.length > 0 && (
-              <ul class="tag-list" aria-label="文章标签">
-                {article.data.tags.map((tag) => <li>{tag}</li>)}
-              </ul>
-            )}
-          </div>
-          <span class="card-arrow" aria-hidden="true">↗</span>
-        </a>
+        <article class="post-list-item">
+          <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+            {article.data.pubDate.toLocaleDateString("zh-CN")}
+          </time>
+          <h2><a href={`${base}articles/${article.id}/`}>{article.data.title}</a></h2>
+          <p>{article.data.description}</p>
+        </article>
       ))}
     </div>
   ) : (
-    <div class="empty-note">
-      <span class="empty-note-icon" aria-hidden="true">✎</span>
-      <div>
-        <h2>还没有文章</h2>
-        <p>等你把下一次学懂的东西，写成第一篇笔记。</p>
-      </div>
-    </div>
+    <p class="empty-state">暂无文章。</p>
   )}
 </BaseLayout>
