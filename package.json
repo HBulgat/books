@@ -1,0 +1,13 @@
+{
+  "name": "interactive-learning-notes",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^6.0.3",
+    "astro": "^6.4.8"
+  }
+}

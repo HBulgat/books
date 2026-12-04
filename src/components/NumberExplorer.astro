@@ -1,0 +1,38 @@
+---
+interface Props {
+  label: string;
+  min?: number;
+  max?: number;
+  value?: number;
+  step?: number;
+}
+
+const { label, min = 0, max = 10, value = 5, step = 1 } = Astro.props;
+---
+
+<section class="number-explorer" data-number-explorer aria-label={label}>
+  <div class="number-explorer-heading">
+    <span class="number-explorer-icon" aria-hidden="true">↔</span>
+    <strong>{label}</strong>
+  </div>
+  <label class="number-explorer-control">
+    <span class="sr-only">调整 {label} 的数值</span>
+    <input type="range" min={min} max={max} value={value} step={step} />
+  </label>
+  <p class="number-explorer-value">当前值 <output aria-live="polite">{value}</output></p>
+  <p class="number-explorer-hint">拖动滑块，观察输入变化。</p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-number-explorer]").forEach((explorer) => {
+    const range = explorer.querySelector<HTMLInputElement>('input[type="range"]');
+    const output = explorer.querySelector("output");
+
+    if (!range || !output) return;
+
+    range.addEventListener("input", () => {
+      output.value = range.value;
+      output.textContent = range.value;
+    });
+  });
+</script>

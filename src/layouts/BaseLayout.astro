@@ -1,0 +1,45 @@
+---
+import "../styles/global.css";
+import { siteBase } from "../utils/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = "动手笔记",
+  description = "把学过的知识和踩过的坑，变成可以动手试一试的笔记。",
+} = Astro.props;
+const base = siteBase;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f5ef" />
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <title>{title === "动手笔记" ? title : `${title} · 动手笔记`}</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href={base} aria-label="动手笔记首页">
+        <span class="brand-mark" aria-hidden="true">动</span>
+        <span>动手笔记</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href={base}>首页</a>
+        <a href={`${base}articles/`}>文章</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>一点一点弄懂，已经很了不起。</p>
+    </footer>
+  </body>
+</html>
