@@ -117,13 +117,6 @@ main,
   font-size: 14px;
 }
 
-.empty-state {
-  margin: 0;
-  padding-block: 18px;
-  color: #555;
-}
-
-.empty-state code,
 .prose :not(pre) > code {
   padding: 1px 4px;
   background: #f2f2f2;

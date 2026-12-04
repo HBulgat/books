@@ -10,13 +10,13 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
 
 <BaseLayout>
   <section class="home-intro">
-    <h1>动手笔记</h1>
+    <h1>技术笔记</h1>
     <p>技术学习记录。</p>
   </section>
 
   <section aria-labelledby="articles-heading">
     <h2 class="section-title" id="articles-heading">文章</h2>
-    {articles.length > 0 ? (
+    {articles.length > 0 && (
       <div class="post-list">
         {articles.map((article) => (
           <article class="post-list-item">
@@ -28,8 +28,6 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
           </article>
         ))}
       </div>
-    ) : (
-      <p class="empty-state">暂无文章。添加 Markdown 文件到 <code>src/content/articles/</code> 后会自动显示。</p>
     )}
   </section>
 </BaseLayout>

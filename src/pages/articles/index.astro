@@ -13,7 +13,7 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
     <h1>文章</h1>
   </section>
 
-  {articles.length > 0 ? (
+  {articles.length > 0 && (
     <div class="post-list">
       {articles.map((article) => (
         <article class="post-list-item">
@@ -25,7 +25,5 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
         </article>
       ))}
     </div>
-  ) : (
-    <p class="empty-state">暂无文章。</p>
   )}
 </BaseLayout>
