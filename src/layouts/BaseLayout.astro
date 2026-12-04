@@ -19,7 +19,7 @@ const base = siteBase;
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f5f0e6" />
     <meta name="description" content={description} />
     <title>{title === "技术笔记" ? title : `${title} · 技术笔记`}</title>
   </head>
@@ -34,7 +34,8 @@ const base = siteBase;
       <slot />
     </main>
     <footer class="site-footer">
-      <p>技术笔记</p>
+      <p class="footer-brand">技术笔记</p>
+      <p class="footer-note">慢慢写，慢慢读。</p>
     </footer>
   </body>
 </html>

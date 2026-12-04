@@ -6,27 +6,53 @@ import { siteBase } from "../utils/site";
 const base = siteBase;
 const articles = (await getCollection("articles", ({ data }) => !data.draft))
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const formatDate = (date: Date) =>
+  `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
 ---
 
 <BaseLayout>
   <section class="home-intro">
-    <h1>技术笔记</h1>
-    <p>技术学习记录。</p>
+    <div class="intro-main">
+      <p class="intro-eyebrow">Reading Notes · 技术笔记</p>
+      <h1>技术笔记</h1>
+      <p class="intro-lede">把读过的、做过的、想明白的技术问题，慢慢写下来。</p>
+    </div>
+    <div class="intro-stamp" aria-hidden="true">
+      <span class="stamp-number">01</span>
+      <span class="stamp-label">目录 <br /> CONTENTS</span>
+    </div>
   </section>
 
-  <section aria-labelledby="articles-heading">
-    <h2 class="section-title" id="articles-heading">文章</h2>
-    {articles.length > 0 && (
-      <div class="post-list">
-        {articles.map((article) => (
-          <article class="post-list-item">
-            <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
-              {article.data.pubDate.toLocaleDateString("zh-CN")}
-            </time>
-            <h3><a href={`${base}articles/${article.id}/`}>{article.data.title}</a></h3>
-            <p>{article.data.description}</p>
-          </article>
+  <section class="home-archive" aria-labelledby="articles-heading">
+    <div class="archive-heading">
+      <h2 id="articles-heading">文章</h2>
+      <span class="archive-count">{String(articles.length).padStart(2, "0")} 篇</span>
+    </div>
+
+    {articles.length > 0 ? (
+      <ol class="post-list">
+        {articles.map((article, index) => (
+          <li class="post-list-item" style={`--item-index: ${index}`}>
+            <span class="post-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+            <div class="post-content">
+              <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+                {formatDate(article.data.pubDate)}
+              </time>
+              <h3 class="post-title">
+                <a href={`${base}articles/${article.id}/`}>
+                  {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
+                </a>
+              </h3>
+              <p class="post-description">{article.data.description}</p>
+            </div>
+          </li>
         ))}
+      </ol>
+    ) : (
+      <div class="archive-empty">
+        <p class="empty-label">写作中</p>
+        <p class="empty-text">这里还没有公开发布的文章。<br />第一篇整理好后，会放在这里。</p>
       </div>
     )}
   </section>
