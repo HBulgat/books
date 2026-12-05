@@ -42,7 +42,11 @@ import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 等到最后算出 `loss`，调用 `loss.backward()` 时，程序就顺着这本账从后往前一路乘回去，把所有参数的梯度 `grad` 一次性全算出来。
 
-我们挑最核心的加法、乘法和反向传播来看每一行：
+这里有两个 Python 语法细节先说清楚，免得看代码发懵：
+- **`__add__` 和 `__mul__` 是 Python 的“运算符重载”**：只要类里写了这两个名字的方法，你写 `a + b` 时 Python 就会自动去调用 `a.__add__(b)`，写 `a * b` 就会自动调用 `a.__mul__(b)`，不用写成丑陋的 `a.add(b)`。
+- **为什么 `backward()` 要先排一个 `topo` 列表再 `reversed(topo)`？**：因为正着算 `a + b` 的那一刻，后面的 `loss` 还没算出来，你不知道 `loss` 对当前节点有多敏感。必须等整条式子从头到尾全算完，用 `topo` 把依赖顺序排好（谁先算谁在前面），再倒着（`reversed(topo)`）从 `loss` 一路按链式法则乘回去。
+
+下面挑最核心的加法、乘法和反向传播来看每一行：
 
 ```python
 import math, random
@@ -139,6 +143,11 @@ def rmsnorm(x):
 
 ## 第 3 块：把一个字送进 Transformer（`gpt_step`）
 
+进入主函数前，先看一眼这几个提前定义好的全局常量和参数字典：
+- `N_LAYER = 1`：只叠 1 层 Transformer（够跑通全部原理，想加深改成 2、4 就行）。
+- `N_HEAD = 4`、`HEAD_DIM = 4`：总共 16 维的向量，拆成 4 个注意力头，每个头分到 4 维。
+- `sd`（state dict）：就是一个普通 Python 字典，里面装着所有矩阵（`wte`、`wpe`、`wq`、`wk`、`wv`、`wo`、`w1`、`w2`、`lm_head`）。训练前，里面的每个格子都是用 `Value(random.gauss(0, 0.08))` 随手摇出来的 0 附近小随机数。
+
 现在来看最核心的 `gpt_step`。这里采用的是**逐个字往前推**的写法：第 `pos_id` 个字进来后，算出它自己的 `q, k, v`，然后把 `k` 和 `v` 存进历史列表 `keys[i]` 和 `values[i]` 里。
 
 因为排在后面的字还没进来，历史列表里只有自己和之前的字——这样**自动就实现了“不能偷看未来”**，连掩码矩阵都省了。
@@ -192,17 +201,23 @@ def gpt_step(token_id, pos_id, keys, values, sd):
                     val = val + weights[t] * v_t[j]
                 x_attn.append(val)
 
-        # 过一层输出矩阵 wo，并加回原来的 x_res（残差连接）
+        # 过一层输出矩阵 wo，并逐个元素加回原来的 x_res（残差连接）
         attn_proj = linear(x_attn, sd[f"l{layer}.wo"])
-        x = [attn_proj[i] + x_res[i] for i in range(len(x_res))]
+        x = []
+        for i in range(len(x_res)):
+            x.append(attn_proj[i] + x_res[i])
 
         # --- (B) FFN 前馈思考层 ---
         x_res = x
         x_norm = rmsnorm(x)
         hidden = linear(x_norm, sd[f"l{layer}.w1"])
-        hidden_relu = [z.relu() for z in hidden]
+        hidden_relu = []
+        for z in hidden:
+            hidden_relu.append(z.relu())
         ffn_out = linear(hidden_relu, sd[f"l{layer}.w2"])
-        x = [ffn_out[i] + x_res[i] for i in range(len(x_res))]
+        x = []
+        for i in range(len(x_res)):
+            x.append(ffn_out[i] + x_res[i])
 
     # 最后乘以 lm_head，把 16 维向量映射成词表大小的分数
     logits = linear(x, sd["lm_head"])

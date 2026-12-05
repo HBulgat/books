@@ -20,40 +20,44 @@ import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
 
 工程上的做法很省事：**不用把模型变大，直接把每个词原本的向量切成几段。**
 
-比如每个词有 8 个小数，我们把它切成 2 份（2 个头）：前 4 个小数交给“第 1 个头”，专门负责找代词指代；后 4 个小数交给“第 2 个头”，专门负责看相邻的词。两个头各自按上一篇的方法算完，再把结果重新拼回 8 个小数。
+比如每个词有 8 个小数，我们把它切成 2 份（2 个头）：前 4 个小数交给“第 1 个头”，后 4 个小数交给“第 2 个头”。
+
+你可能会担心：“切成一半后，每个头不就只看到一半特征了吗？”其实不会——在切片之前，`Q = X @ W_Q` 已经把原本的 8 维重新线性组合了一遍，每一维里都混入了原始信息，然后再切分就不会丢特征了。
 
 点一点下面四个标签，看看不同的注意力头在一句话里各自在看谁：
 
 <MultiHeadLab />
 
-用普通 Python 代码写出来，就是按切片拆开算，再拼回去：
+用普通 Python 代码写出来，就是按切片拆开算，再把所有头的结果接回原长度（这段代码改成 4 个头也照样能跑）：
 
 ```python
 # 假设每个词的向量有 8 维，我们分成 2 个头，每头负责 4 维
 n_heads = 2
 head_dim = 4
 
-# 先通过线性层算出完整的 Q, K, V（每个词都是 8 维）
-# 然后按头拆开算
+# 1. 先按头拆开，各自算注意力
 head_outputs = []
 for h in range(n_heads):
     start = h * head_dim
     end = start + head_dim
 
     # 取出第 h 个头负责的那几列数字
-    Q_h = [vec[start:end] for vec in Q]
-    K_h = [vec[start:end] for vec in K]
-    V_h = [vec[start:end] for vec in V]
+    Q_h, K_h, V_h = [], [], []
+    for i in range(len(Q)):
+        Q_h.append(Q[i][start:end])
+        K_h.append(K[i][start:end])
+        V_h.append(V[i][start:end])
 
     # 算这个头的自注意力（调用上一篇写的 self_attention）
     out_h = self_attention(Q_h, K_h, V_h)
     head_outputs.append(out_h)
 
-# 把 2 个头的结果重新拼回每个词 8 维
+# 2. 把所有头的结果重新拼回每个词 8 维
 merged = []
 for i in range(len(Q)):
-    # 第 i 个词：把第 0 个头的 4 个数和第 1 个头的 4 个数接起来
-    combined_vec = head_outputs[0][i] + head_outputs[1][i]
+    combined_vec = []
+    for h in range(n_heads):
+        combined_vec.extend(head_outputs[h][i])
     merged.append(combined_vec)
 ```
 
@@ -69,7 +73,7 @@ Attention 解决的是“去前文抄笔记”，但光抄笔记还不够，模�
 
 <TransformerBlockSim />
 
-用代码写出来，一整个 Transformer Block 的主流程非常清楚：
+用代码写出来，一整个 Transformer Block 的主流程非常清楚（其中 `rmsnorm`、`multi_head_attention` 和 `feed_forward` 的具体实现下一篇和第 5 篇都会逐行给出）：
 
 ```python
 def add_vectors(a, b):
