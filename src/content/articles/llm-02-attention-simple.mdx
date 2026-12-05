@@ -10,7 +10,7 @@ draft: false
 ---
 
 import AttentionPlayground from "../../components/AttentionPlayground.astro";
-import VideoEmbed from "../../components/VideoEmbed.astro";
+import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 上一篇我们把每个字都变成了一排数字。但刚查表出来的数字是死板的——“苹果”在“吃了一个苹果”和“买了一台苹果”里，初始向量完全一样。
 
@@ -42,13 +42,11 @@ import VideoEmbed from "../../components/VideoEmbed.astro";
 
 另外有一条规矩不能破——**因果掩码（Causal Mask）**：在生成文章的时候，第 3 个词绝对不能偷看第 4 个词（因为第 4 个词还没写出来呢）。所以只要是排在自己后面的词，我们都在 Softmax 之前强行给它的分数加上一个极大的负数 `-1e9`，这样算出来的百分比就严格是 `0%`。
 
-如果你想看这整套过程最顶级的可视化动画，3Blue1Brown 专门做了一期 26 分钟的 Attention 详解：
+先点开下面这段 18 秒动画讲解，看清楚“它”是怎么一路找到“猫”、又怎么把后面的“睡”锁住的：
 
-<VideoEmbed
-  videoId="eMlx5fFNoYc"
-  author="3Blue1Brown"
-  title="Attention in transformers, step-by-step（图解 Transformer 注意力机制）"
-  note="如果只想看核心动画，可以直接拉到第 4:29（注意力打分）和第 11:08（掩码 Masking）。"
+<ExplainerVideo
+  episode="attention-qkv"
+  title="18 秒看懂：Q、K、V 和“禁止偷看未来”"
 />
 
 ## 30 行纯 Python 亲手算一遍

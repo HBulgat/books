@@ -5,8 +5,8 @@ interface Props {
 }
 
 const {
-  eyebrow = "交互实验 · 自回归生成",
-  title = "亲手体验：大模型是如何“一个字一个字”往后猜的",
+  eyebrow = "交互实验 · 自回归接龙",
+  title = "亲手点一点：看模型怎么一个字一个字往下接",
 } = Astro.props;
 const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -17,21 +17,25 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     <h3 id={`${uid}-title`}>{title}</h3>
   </div>
 
+  <div class="ar-callout" data-ar-callout aria-live="polite">
+    👉 第 1 步：点下面红色按钮「生成下一个字」，看模型如何根据当前文字猜出下一个字。
+  </div>
+
   <div class="ar-presets" role="group" aria-label="选择开场提示词">
-    <span class="ar-label-inline">选一句开头：</span>
+    <span class="ar-label-inline">换个开头：</span>
     <button type="button" class="ar-chip" data-ar-preset="weather" aria-pressed="true">今天天气真</button>
     <button type="button" class="ar-chip" data-ar-preset="code" aria-pressed="false">def add(a, b):</button>
     <button type="button" class="ar-chip" data-ar-preset="story" aria-pressed="false">从前有座</button>
   </div>
 
   <div class="ar-stage">
-    <div class="ar-context-label">当前上下文窗口（模型看到的全部输入）：</div>
-    <div class="ar-tokens" data-ar-tokens aria-live="polite"></div>
+    <div class="ar-context-label">模型现在看到的全部文字（每次生成都会把新字拼到最后）：</div>
+    <div class="ar-tokens" data-ar-tokens></div>
   </div>
 
   <div class="ar-controls">
-    <button type="button" class="ar-btn primary" data-ar-step>生成下一个字 →</button>
-    <button type="button" class="ar-btn" data-ar-auto>自动连续生成</button>
+    <button type="button" class="ar-btn primary" data-ar-step>👉 生成下一个字</button>
+    <button type="button" class="ar-btn" data-ar-auto>自动接完</button>
     <button type="button" class="ar-btn ghost" data-ar-reset>重置</button>
     <label class="ar-slider">
       <span>温度 T = <output data-ar-temp-out>0.8</output></span>
@@ -41,151 +45,118 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
 
   <div class="ar-probs">
     <div class="ar-probs-head">
-      <span>下一字候选概率分布（温度越低越保守，越高越天马行空）</span>
-      <span class="ar-picked" data-ar-picked>等待生成…</span>
+      <span>当前这一步，模型算出的候选字概率（温度越低越稳，越高越随机）：</span>
     </div>
     <div class="ar-bars" data-ar-bars></div>
   </div>
-
-  <p class="ar-explain" data-ar-explain>
-    每点击一次“生成下一个字”，模型都会把整段上下文重新看一遍，算出下一个字的概率分布，按概率抽中一个字后，再把它拼回上下文末尾，循环往复——这就是“自回归（Autoregressive）”。
-  </p>
 </section>
 
 <script>
-  type TransitionMap = Record<string, { token: string; logit: number }[]>;
+  type StepOption = { token: string; logit: number };
+  type PresetData = {
+    start: string[];
+    steps: Record<string, StepOption[]>;
+  };
 
-  const PRESETS: Record<string, { start: string[]; map: TransitionMap }> = {
+  const PRESETS: Record<string, PresetData> = {
     weather: {
       start: ["今天", "天气", "真"],
-      map: {
-        "真": [
+      steps: {
+        "今天|天气|真": [
           { token: "好", logit: 3.1 },
-          { token: "不错", logit: 2.4 },
-          { token: "热", logit: 1.5 },
-          { token: "凉爽", logit: 0.9 },
-          { token: "奇怪", logit: -0.4 },
+          { token: "不错", logit: 2.3 },
+          { token: "热", logit: 1.4 },
         ],
-        "好": [
+        "今天|天气|真|好": [
+          { token: "，", logit: 3.2 },
+          { token: "！", logit: 1.9 },
+        ],
+        "今天|天气|真|不错": [
+          { token: "，", logit: 3.2 },
+          { token: "！", logit: 1.8 },
+        ],
+        "今天|天气|真|热": [
           { token: "，", logit: 3.0 },
-          { token: "！", logit: 2.2 },
-          { token: "适合", logit: 1.6 },
-          { token: "呀", logit: 1.1 },
+          { token: "啊", logit: 1.7 },
         ],
-        "不错": [
-          { token: "，", logit: 3.1 },
-          { token: "！", logit: 2.0 },
-          { token: "我们", logit: 1.5 },
+        "今天|天气|真|好|，": [
+          { token: "适合", logit: 3.0 },
+          { token: "我们", logit: 2.2 },
         ],
-        "热": [
-          { token: "，", logit: 2.8 },
-          { token: "得", logit: 2.1 },
-          { token: "啊", logit: 1.4 },
+        "今天|天气|真|不错|，": [
+          { token: "适合", logit: 3.0 },
+          { token: "我们", logit: 2.2 },
         ],
-        "凉爽": [
-          { token: "，", logit: 2.9 },
-          { token: "，适合", logit: 1.8 },
-        ],
-        "奇怪": [
-          { token: "，", logit: 2.7 },
-          { token: "啊", logit: 1.9 },
-        ],
-        "，": [
-          { token: "适合", logit: 2.7 },
-          { token: "我们", logit: 2.4 },
-          { token: "不如", logit: 1.7 },
-          { token: "阳光", logit: 1.1 },
+        "今天|天气|真|热|，": [
+          { token: "适合", logit: 2.6 },
+          { token: "不如", logit: 2.4 },
         ],
         "适合": [
           { token: "出去", logit: 2.9 },
-          { token: "散步", logit: 2.3 },
-          { token: "晒太阳", logit: 1.6 },
+          { token: "散步", logit: 2.4 },
         ],
         "我们": [
-          { token: "去", logit: 2.8 },
-          { token: "一起", logit: 2.2 },
-          { token: "出门", logit: 1.6 },
+          { token: "去", logit: 3.0 },
+          { token: "一起", logit: 2.1 },
         ],
-        "出去": [
-          { token: "走走", logit: 2.8 },
-          { token: "散步", logit: 2.5 },
-          { token: "喝杯茶", logit: 1.3 },
+        "不如": [
+          { token: "在家", logit: 2.8 },
+          { token: "喝杯", logit: 2.0 },
         ],
-        "去": [
-          { token: "公园", logit: 2.7 },
-          { token: "散步", logit: 2.4 },
-          { token: "买杯咖啡", logit: 1.5 },
-        ],
+        "出去": [{ token: "散步", logit: 3.4 }, { token: "走走", logit: 2.3 }],
+        "去": [{ token: "公园", logit: 3.1 }, { token: "散步", logit: 2.5 }],
+        "一起": [{ token: "散步", logit: 3.2 }],
+        "在家": [{ token: "吹空调", logit: 3.3 }],
+        "喝杯": [{ token: "冰美式", logit: 3.2 }],
+        "散步": [{ token: "。", logit: 3.8 }],
+        "走走": [{ token: "。", logit: 3.8 }],
+        "公园": [{ token: "。", logit: 3.8 }],
+        "吹空调": [{ token: "。", logit: 3.8 }],
+        "冰美式": [{ token: "。", logit: 3.8 }],
+        "！": [{ token: "适合", logit: 3.1 }],
+        "啊": [{ token: "。", logit: 3.8 }],
       },
     },
     code: {
       start: ["def ", "add", "(a, b):"],
-      map: {
-        "(a, b):": [
-          { token: "\n    return ", logit: 3.4 },
-          { token: "\n    res = ", logit: 2.1 },
-          { token: "\n    print(", logit: 0.7 },
+      steps: {
+        "def |add|(a, b):": [
+          { token: "\n    return ", logit: 3.5 },
+          { token: "\n    res = ", logit: 2.0 },
         ],
         "\n    return ": [
-          { token: "a + b", logit: 3.6 },
-          { token: "int(a) + int(b)", logit: 1.5 },
-          { token: "sum([a, b])", logit: 0.9 },
+          { token: "a + b", logit: 3.7 },
+          { token: "sum([a, b])", logit: 1.6 },
         ],
-        "\n    res = ": [
-          { token: "a + b", logit: 3.3 },
-          { token: "0", logit: 0.8 },
-        ],
-        "a + b": [
-          { token: "\n\n# 示例调用", logit: 2.5 },
-          { token: "\nprint(add(1, 2))", logit: 2.3 },
-        ],
+        "\n    res = ": [{ token: "a + b", logit: 3.5 }],
+        "a + b": [{ token: "\n# 结束", logit: 3.8 }],
+        "sum([a, b])": [{ token: "\n# 结束", logit: 3.8 }],
       },
     },
     story: {
       start: ["从前", "有", "座"],
-      map: {
-        "座": [
-          { token: "山", logit: 3.5 },
-          { token: "城", logit: 1.9 },
-          { token: "岛", logit: 1.2 },
-          { token: "古老的桥", logit: 0.4 },
+      steps: {
+        "从前|有|座": [
+          { token: "山", logit: 3.4 },
+          { token: "小城", logit: 2.0 },
         ],
-        "山": [
-          { token: "，", logit: 3.2 },
-          { token: "叫", logit: 1.8 },
-        ],
-        "城": [
-          { token: "，", logit: 3.0 },
-          { token: "里", logit: 2.1 },
-        ],
-        "岛": [
-          { token: "，", logit: 3.0 },
-        ],
+        "山": [{ token: "，", logit: 3.5 }],
+        "小城": [{ token: "，", logit: 3.5 }],
         "，": [
-          { token: "山上有", logit: 2.9 },
-          { token: "云雾", logit: 1.9 },
-          { token: "住着", logit: 1.7 },
+          { token: "山上有", logit: 3.1 },
+          { token: "里面住着", logit: 2.3 },
         ],
-        "山上有": [
-          { token: "座庙", logit: 3.3 },
-          { token: "一棵老松", logit: 2.0 },
-        ],
-        "座庙": [
-          { token: "。", logit: 2.9 },
-          { token: "，庙里", logit: 2.4 },
-        ],
+        "山上有": [{ token: "座庙", logit: 3.5 }],
+        "里面住着": [{ token: "一只猫", logit: 3.4 }],
+        "座庙": [{ token: "。", logit: 3.8 }],
+        "一只猫": [{ token: "。", logit: 3.8 }],
       },
     },
   };
 
-  const DEFAULT_NEXT = [
-    { token: "。", logit: 2.8 },
-    { token: "，", logit: 2.0 },
-    { token: "！", logit: 1.2 },
-  ];
-
   document.querySelectorAll<HTMLElement>("[data-ar-lab]").forEach((root) => {
     const presetBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ar-preset]"));
+    const callout = root.querySelector<HTMLElement>("[data-ar-callout]");
     const tokensEl = root.querySelector<HTMLElement>("[data-ar-tokens]");
     const stepBtn = root.querySelector<HTMLButtonElement>("[data-ar-step]");
     const autoBtn = root.querySelector<HTMLButtonElement>("[data-ar-auto]");
@@ -193,22 +164,26 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     const tempInput = root.querySelector<HTMLInputElement>("[data-ar-temp]");
     const tempOut = root.querySelector<HTMLOutputElement>("[data-ar-temp-out]");
     const barsEl = root.querySelector<HTMLElement>("[data-ar-bars]");
-    const pickedEl = root.querySelector<HTMLElement>("[data-ar-picked]");
 
-    if (!tokensEl || !stepBtn || !autoBtn || !resetBtn || !tempInput || !tempOut || !barsEl || !pickedEl) return;
+    if (!callout || !tokensEl || !stepBtn || !autoBtn || !resetBtn || !tempInput || !tempOut || !barsEl) return;
 
     let currentPreset = "weather";
     let tokens = [...PRESETS[currentPreset].start];
     let timer: number | null = null;
     let lastPicked = "";
+    let stepCount = 0;
 
-    const getCandidates = () => {
+    const formatToken = (t: string) => t.replace(/\n/g, "↵").replace(/ /g, "␣");
+
+    const getCandidates = (): StepOption[] | null => {
       const last = tokens[tokens.length - 1];
-      const map = PRESETS[currentPreset].map;
-      return map[last] ?? DEFAULT_NEXT;
+      if (last === "。" || last === "\n# 结束") return null;
+      const map = PRESETS[currentPreset].steps;
+      const fullKey = tokens.join("|");
+      return map[fullKey] ?? map[last] ?? null;
     };
 
-    const computeProbs = (candidates: { token: string; logit: number }[], T: number) => {
+    const computeProbs = (candidates: StepOption[], T: number) => {
       const scaled = candidates.map((c) => c.logit / T);
       const max = Math.max(...scaled);
       const exps = scaled.map((v) => Math.exp(v - max));
@@ -218,8 +193,6 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
         prob: exps[idx] / sum,
       }));
     };
-
-    const formatToken = (t: string) => t.replace(/\n/g, "↵").replace(/ /g, "␣");
 
     const render = () => {
       const T = Number(tempInput.value);
@@ -233,46 +206,30 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
         tokensEl.appendChild(span);
       });
 
-      const ghost = document.createElement("span");
-      ghost.className = "ar-token is-ghost";
-      ghost.textContent = "?";
-      tokensEl.appendChild(ghost);
+      const cands = getCandidates();
+      if (cands) {
+        const ghost = document.createElement("span");
+        ghost.className = "ar-token is-ghost";
+        ghost.textContent = "?";
+        tokensEl.appendChild(ghost);
 
-      const probs = computeProbs(getCandidates(), T);
-      barsEl.innerHTML = "";
-      probs.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "ar-bar-row" + (item.token === lastPicked ? " is-chosen" : "");
-        row.innerHTML = `
-          <span class="ar-cand">${formatToken(item.token)}</span>
-          <span class="ar-track"><span class="ar-fill" style="width: ${(item.prob * 100).toFixed(1)}%"></span></span>
-          <span class="ar-pct">${(item.prob * 100).toFixed(1)}%</span>
-        `;
-        barsEl.appendChild(row);
-      });
-    };
-
-    const stepOnce = () => {
-      if (tokens.length >= 12) {
-        stopAuto();
-        pickedEl.textContent = "已达到演示长度上限，可点击重置";
-        return;
+        const probs = computeProbs(cands, T);
+        barsEl.innerHTML = "";
+        probs.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "ar-bar-row";
+          row.innerHTML = `
+            <span class="ar-cand">${formatToken(item.token)}</span>
+            <span class="ar-track"><span class="ar-fill" style="width: ${(item.prob * 100).toFixed(1)}%"></span></span>
+            <span class="ar-pct">${(item.prob * 100).toFixed(1)}%</span>
+          `;
+          barsEl.appendChild(row);
+        });
+        stepBtn.disabled = false;
+      } else {
+        barsEl.innerHTML = `<div class="ar-done-msg">✅ 这句话已经自然接完了！点「重置」或换一句开头再试。</div>`;
+        stepBtn.disabled = true;
       }
-      const T = Number(tempInput.value);
-      const probs = computeProbs(getCandidates(), T);
-      let r = Math.random();
-      let chosen = probs[0].token;
-      for (const item of probs) {
-        r -= item.prob;
-        if (r <= 0) {
-          chosen = item.token;
-          break;
-        }
-      }
-      lastPicked = chosen;
-      tokens.push(chosen);
-      pickedEl.textContent = `刚刚抽中「${formatToken(chosen)}」并拼回上下文`;
-      render();
     };
 
     const stopAuto = () => {
@@ -280,8 +237,36 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
         window.clearInterval(timer);
         timer = null;
       }
-      autoBtn.textContent = "自动连续生成";
+      autoBtn.textContent = "自动接完";
       autoBtn.setAttribute("aria-pressed", "false");
+    };
+
+    const stepOnce = () => {
+      const cands = getCandidates();
+      if (!cands) {
+        stopAuto();
+        return;
+      }
+      const T = Number(tempInput.value);
+      const probs = computeProbs(cands, T);
+      let r = Math.random();
+      let chosen = probs[0];
+      for (const item of probs) {
+        r -= item.prob;
+        if (r <= 0) {
+          chosen = item;
+          break;
+        }
+      }
+      stepCount += 1;
+      lastPicked = chosen.token;
+      tokens.push(chosen.token);
+      callout.textContent = `第 ${stepCount} 步：模型从候选里抽中了「${formatToken(chosen.token)}」（概率 ${(chosen.prob * 100).toFixed(0)}%），并把它拼回句子末尾准备猜下一个！`;
+      render();
+      if (!getCandidates()) {
+        stopAuto();
+        callout.textContent = `✅ 接龙完成！刚才总共分 ${stepCount} 步，每次只猜 1 个词，最后拼成了「${tokens.join("").replace(/\n/g, " ")}」。`;
+      }
     };
 
     presetBtns.forEach((btn) => {
@@ -291,7 +276,8 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
         presetBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
         tokens = [...PRESETS[currentPreset].start];
         lastPicked = "";
-        pickedEl.textContent = "等待生成…";
+        stepCount = 0;
+        callout.textContent = "👉 点下面红色按钮「生成下一个字」，看模型如何一步步往下接。";
         render();
       });
     });
@@ -305,10 +291,15 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
       if (timer !== null) {
         stopAuto();
       } else {
-        autoBtn.textContent = "暂停生成";
+        if (!getCandidates()) {
+          tokens = [...PRESETS[currentPreset].start];
+          lastPicked = "";
+          stepCount = 0;
+        }
+        autoBtn.textContent = "暂停";
         autoBtn.setAttribute("aria-pressed", "true");
         stepOnce();
-        timer = window.setInterval(stepOnce, 850);
+        timer = window.setInterval(stepOnce, 800);
       }
     });
 
@@ -316,7 +307,8 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
       stopAuto();
       tokens = [...PRESETS[currentPreset].start];
       lastPicked = "";
-      pickedEl.textContent = "等待生成…";
+      stepCount = 0;
+      callout.textContent = "👉 已重置！点下面红色按钮「生成下一个字」开始。";
       render();
     });
 
@@ -327,8 +319,8 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
 
 <style>
   .ar-lab {
-    margin-block: 32px;
-    padding: 26px 28px 22px;
+    margin-block: 28px;
+    padding: 24px 26px 20px;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     box-shadow: var(--shadow);
@@ -343,10 +335,21 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .ar-head h3 {
-    margin: 0 0 18px;
+    margin: 0 0 14px;
     font-family: var(--serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 600;
+  }
+
+  .ar-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.6;
   }
 
   .ar-presets {
@@ -354,7 +357,7 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   .ar-label-inline {
@@ -370,7 +373,6 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     font-family: var(--mono);
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.2s ease;
   }
 
   .ar-chip[aria-pressed="true"] {
@@ -405,7 +407,6 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     background: var(--paper-bright);
     font-family: var(--mono);
     font-size: 14px;
-    transition: transform 0.2s ease;
   }
 
   .ar-tokens :global(.ar-token.is-new) {
@@ -420,7 +421,6 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     border-color: var(--accent);
     color: var(--accent);
     background: transparent;
-    animation: ar-pulse 1.4s ease-in-out infinite;
   }
 
   .ar-controls {
@@ -432,14 +432,12 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .ar-btn {
-    padding: 7px 14px;
+    padding: 8px 15px;
     border: 1px solid var(--line-strong);
     background: var(--paper-sunk);
     color: var(--ink);
-    font-family: var(--sans);
     font-size: 13px;
     cursor: pointer;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
   }
 
   .ar-btn.primary {
@@ -449,14 +447,9 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     font-weight: 600;
   }
 
-  .ar-btn.primary:hover {
-    background: var(--accent-hover);
-  }
-
-  .ar-btn[aria-pressed="true"] {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--paper-bright);
+  .ar-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
   .ar-btn.ghost {
@@ -473,28 +466,20 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .ar-slider input {
-    width: 100px;
+    width: 96px;
     accent-color: var(--accent);
   }
 
   .ar-probs {
-    margin-top: 18px;
+    margin-top: 16px;
     padding-top: 14px;
     border-top: 1px solid var(--line);
   }
 
   .ar-probs-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
     margin-bottom: 10px;
     font-size: 12px;
     color: var(--ink-faint);
-  }
-
-  .ar-picked {
-    color: var(--accent);
-    font-weight: 600;
   }
 
   .ar-bars {
@@ -504,7 +489,7 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
 
   .ar-bars :global(.ar-bar-row) {
     display: grid;
-    grid-template-columns: 7.5em minmax(0, 1fr) 3.8em;
+    grid-template-columns: 7em minmax(0, 1fr) 3.8em;
     gap: 10px;
     align-items: center;
     font-size: 13px;
@@ -512,9 +497,6 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
 
   .ar-bars :global(.ar-cand) {
     font-family: var(--mono);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .ar-bars :global(.ar-track) {
@@ -533,18 +515,15 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
   .ar-bars :global(.ar-pct) {
     text-align: right;
     color: var(--ink-faint);
-    font-variant-numeric: tabular-nums;
     font-size: 12px;
   }
 
-  .ar-explain {
-    margin: 16px 0 0;
-    padding: 12px 14px;
-    border-left: 2px solid var(--accent);
+  .ar-bars :global(.ar-done-msg) {
+    padding: 10px 12px;
     background: var(--paper-sunk);
-    color: var(--ink-soft);
-    font-size: 13px;
-    line-height: 1.75;
+    font-size: 14px;
+    color: var(--ink);
+    font-weight: 600;
   }
 
   @keyframes ar-pop {
@@ -552,14 +531,9 @@ const uid = `ar-lab-${Math.random().toString(36).slice(2, 8)}`;
     to { opacity: 1; transform: none; }
   }
 
-  @keyframes ar-pulse {
-    0%, 100% { opacity: 0.45; }
-    50% { opacity: 1; }
-  }
-
   @media (max-width: 640px) {
     .ar-lab {
-      padding: 22px 18px 18px;
+      padding: 20px 16px 16px;
     }
     .ar-slider {
       margin-left: 0;

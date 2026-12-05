@@ -11,7 +11,7 @@ draft: false
 
 import ShapeFlow from "../../components/ShapeFlow.astro";
 import CodeTour from "../../components/CodeTour.astro";
-import VideoEmbed from "../../components/VideoEmbed.astro";
+import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 前面五篇把原理聊透了，现在我们直接动手写。
 
@@ -153,11 +153,9 @@ step 180/180 | loss = 0.1455
 
 写完这 200 行纯 Python，你其实已经把真正的大模型摸了个底朝天。以后你用 PyTorch 写工业级代码时，`nn.Linear` 其实就是我们写的 `linear(x, w)`，`loss.backward()` 其实就是我们写的 `Value.backward()`，只不过 PyTorch 把那些 `for` 循环搬到了显卡上并行计算，把 4,000 个参数放大到了几百亿个参数而已。
 
-如果你意犹未尽，强烈推荐跟着 Andrej Karpathy（前 OpenAI 联合创始人）这期经典的 2 小时实战视频，用 PyTorch 从零写出一个能写莎士比亚剧本的 nanoGPT：
+最后点开这段 18 秒全流程动画，把今天写的 `micro_gpt.py` 前向传播和反向传播在脑子里过一遍：
 
-<VideoEmbed
-  videoId="kCc8FmEb1nY"
-  author="Andrej Karpathy"
-  title="Let's build GPT: from scratch, in code, spelled out"
-  note="手搓 GPT 领域最经典的实战课，每一步的思路都和这几篇文章一一对应。"
+<ExplainerVideo
+  episode="gpt-pipeline"
+  title="18 秒串起整座 MicroGPT：前向预测与反向改错"
 />

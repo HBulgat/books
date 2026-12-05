@@ -1,0 +1,631 @@
+---
+interface Props {
+  episode: "llm-loop" | "attention-qkv" | "gpt-pipeline";
+  title?: string;
+}
+
+const { episode, title = "手搓动画讲解" } = Astro.props;
+const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<figure class="ev-player" data-ev-player data-episode={episode} aria-labelledby={`${uid}-title`}>
+  <div class="ev-top">
+    <span class="ev-badge">原创动画讲解</span>
+    <figcaption id={`${uid}-title`} class="ev-title">{title}</figcaption>
+  </div>
+
+  <div class="ev-screen-wrap">
+    <canvas class="ev-canvas" width="640" height="330" data-ev-canvas></canvas>
+    <button type="button" class="ev-overlay-play" data-ev-overlay aria-label="播放动画讲解">
+      <span class="ev-play-icon">▶</span>
+      <span>点击播放讲解动画</span>
+    </button>
+  </div>
+
+  <div class="ev-subtitle-bar" aria-live="polite">
+    <p class="ev-subtitle" data-ev-sub>点击上方“播放”，看完整动态演示</p>
+  </div>
+
+  <div class="ev-controls">
+    <button type="button" class="ev-btn" data-ev-toggle>▶ 播放</button>
+    <button type="button" class="ev-btn ghost" data-ev-replay>↺ 重播</button>
+    <input type="range" class="ev-scrubber" min="0" max="1000" value="0" data-ev-scrub aria-label="动画进度条" />
+    <span class="ev-time" data-ev-time>00:00 / 00:18</span>
+  </div>
+</figure>
+
+<script>
+  type SceneData = {
+    end: number;
+    sub: string;
+  };
+
+  const EPISODE_META: Record<string, { duration: number; scenes: SceneData[] }> = {
+    "llm-loop": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：把「今天 / 天气 / 真」三个词送进大模型。" },
+        { end: 9.5, sub: "第 2 步：模型算出所有候选字的概率——「好」高达 64%，被抽中了！" },
+        { end: 14.0, sub: "第 3 步：把抽中的「好」吐出来，同时顺着虚线喂回输入端，变成 4 个词。" },
+        { end: 18.0, sub: "第 4 步：下一轮继续吐出「，适合散步。」——整段话就是这样一字一字接出来的！" },
+      ],
+    },
+    "attention-qkv": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：模型读到「它」，发出问题（Q）：前面的词里谁是动物？" },
+        { end: 9.0, sub: "第 2 步：拿 Q 去对前面每个词的标签（K）。「猫」对上了！后面的「睡」被锁住不能偷看。" },
+        { end: 14.0, sub: "第 3 步：算完 Softmax 权重，「猫」占 72%。信息顺着弧线流进「它」的脑子里。" },
+        { end: 18.0, sub: "第 4 步：「它」融合了「猫」和「累」的内容（V），彻底明白了自己在指谁。" },
+      ],
+    },
+    "gpt-pipeline": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 站：字符 'h' 先查表变成编号 3，再变成坐标向量 + 位置指纹。" },
+        { end: 9.5, sub: "第 2 站：穿过 4 个注意力头看上下文，同时走上方「残差高速路」保留原始信息。" },
+        { end: 14.0, sub: "第 3 站：经过 FFN（16→64→16）独立思考，最后投影出下一个字 'e' 的概率。" },
+        { end: 18.0, sub: "第 4 站：算出猜错惩罚（Loss），梯度倒着流回每一层，把所有参数轻轻调准一点。" },
+      ],
+    },
+  };
+
+  function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.closePath();
+  }
+
+  function drawEpisodeFrame(
+    ctx: CanvasRenderingContext2D,
+    episode: string,
+    t: number,
+    W: number,
+    H: number,
+  ) {
+    // 电影感暖黑背景
+    ctx.fillStyle = "#181714";
+    ctx.fillRect(0, 0, W, H);
+
+    // 细微网格线
+    ctx.strokeStyle = "rgba(255,255,255,0.04)";
+    ctx.lineWidth = 1;
+    for (let x = 40; x < W; x += 40) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 40; y < H; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    const accent = "#e07b5d";
+    const cream = "#f5f0e6";
+    const muted = "#9d9587";
+    const blue = "#6ea8cc";
+    const green = "#7eb87a";
+
+    if (episode === "llm-loop") {
+      // 标题角标
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.fillText("AUTOREGRESSIVE LOOP", 22, 26);
+
+      // 中间大模型黑盒
+      const boxX = 235, boxY = 82, boxW = 170, boxH = 110;
+      ctx.fillStyle = "#24231f";
+      ctx.strokeStyle = t > 4.5 && t < 9.5 ? accent : "#5a574c";
+      ctx.lineWidth = 2;
+      roundRect(ctx, boxX, boxY, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = cream;
+      ctx.font = "600 16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("大语言模型", boxX + boxW / 2, boxY + 46);
+      ctx.fillStyle = muted;
+      ctx.font = "12px sans-serif";
+      ctx.fillText("计算下一个字的概率", boxX + boxW / 2, boxY + 70);
+
+      // 左侧输入词块
+      const baseWords = ["今天", "天气", "真"];
+      const hasAdded = t >= 12.2;
+      const words = hasAdded ? [...baseWords, "好"] : baseWords;
+
+      words.forEach((w, i) => {
+        const slide = Math.min(1, Math.max(0, (t - i * 0.45) * 1.4));
+        const tx = 28 + (i % 2) * 84;
+        const ty = 95 + Math.floor(i / 2) * 44;
+        ctx.save();
+        ctx.globalAlpha = slide;
+        ctx.fillStyle = i === 3 ? accent : "#2d2b25";
+        ctx.strokeStyle = i === 3 ? accent : "#6d6759";
+        roundRect(ctx, tx, ty, 74, 34, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = cream;
+        ctx.font = "600 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(w, tx + 37, ty + 22);
+        ctx.restore();
+      });
+
+      // 输入箭头 -> 模型
+      if (t > 1.5) {
+        const pulse = (t * 1.8) % 1;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(192, 136);
+        ctx.lineTo(230, 136);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(192 + pulse * 38, 136, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 右侧概率分布柱状图（4.5s ~ 14s）
+      if (t >= 4.5) {
+        const pAnim = Math.min(1, (t - 4.5) / 1.5);
+        const cands = [
+          { label: "好", p: 0.64, win: true },
+          { label: "不错", p: 0.22, win: false },
+          { label: "热", p: 0.14, win: false },
+        ];
+        cands.forEach((c, idx) => {
+          const cy = 88 + idx * 36;
+          ctx.fillStyle = c.win ? accent : cream;
+          ctx.font = "600 14px sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(c.label, 435, cy + 16);
+
+          ctx.fillStyle = "#2c2a24";
+          roundRect(ctx, 475, cy + 3, 110, 14, 3);
+          ctx.fill();
+
+          ctx.fillStyle = c.win ? accent : blue;
+          roundRect(ctx, 475, cy + 3, 110 * c.p * pAnim, 14, 3);
+          ctx.fill();
+
+          ctx.fillStyle = muted;
+          ctx.font = "12px monospace";
+          ctx.fillText(`${Math.round(c.p * 100 * pAnim)}%`, 592, cy + 15);
+        });
+      }
+
+      // 抽中“好”飞回输入端的回环轨道（9.5s ~ 13.5s）
+      if (t >= 9.5 && t < 13.5) {
+        const prog = Math.min(1, (t - 9.5) / 2.6);
+        ctx.save();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(520, 198);
+        ctx.quadraticCurveTo(320, 295, 145, 185);
+        ctx.stroke();
+        ctx.restore();
+
+        // 沿贝塞尔曲线飞行的“好”字
+        const mt = 1 - prog;
+        const fx = mt * mt * 520 + 2 * mt * prog * 320 + prog * prog * 145;
+        const fy = mt * mt * 198 + 2 * mt * prog * 295 + prog * prog * 185;
+        ctx.fillStyle = accent;
+        roundRect(ctx, fx - 20, fy - 16, 40, 32, 6);
+        ctx.fill();
+        ctx.fillStyle = cream;
+        ctx.font = "600 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("好", fx, fy + 5);
+      }
+
+      // 底部最终接龙成果条
+      ctx.fillStyle = "#22201b";
+      ctx.strokeStyle = "#48453c";
+      roundRect(ctx, 28, 252, 584, 52, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "left";
+      ctx.fillStyle = muted;
+      ctx.font = "12px sans-serif";
+      ctx.fillText("屏幕实时输出：", 44, 283);
+
+      let outText = "今天天气真";
+      if (t >= 9.5) outText += "好";
+      if (t >= 14.5) outText += "，";
+      if (t >= 15.5) outText += "适合";
+      if (t >= 16.5) outText += "散步。";
+
+      ctx.fillStyle = cream;
+      ctx.font = "600 18px sans-serif";
+      ctx.fillText(outText, 140, 285);
+    } else if (episode === "attention-qkv") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("SELF-ATTENTION & CAUSAL MASK", 22, 26);
+
+      const toks = ["猫", "累", "了", "所", "以", "它", "睡"];
+      const xs = toks.map((_, i) => 52 + i * 82);
+      const y = 115;
+
+      // 2. 弧线与粒子（9s 以后）
+      if (t >= 9) {
+        const wMap = [0.72, 0.16, 0.03, 0.03, 0.02, 0.04, 0];
+        const qx = xs[5] + 24;
+        wMap.forEach((w, j) => {
+          if (j === 6) return;
+          const kx = xs[j] + 24;
+          const cy = 195 + (5 - j) * 16;
+          ctx.save();
+          ctx.strokeStyle = accent;
+          ctx.globalAlpha = Math.max(0.15, w * 1.4);
+          ctx.lineWidth = Math.max(1.2, w * 9);
+          ctx.beginPath();
+          ctx.moveTo(kx, y + 40);
+          ctx.quadraticCurveTo((kx + qx) / 2, cy, qx, y + 40);
+          ctx.stroke();
+          ctx.restore();
+
+          if (w > 0.1) {
+            const p = ((t - 9) * (0.7 + w)) % 1;
+            const mt = 1 - p;
+            const px = mt * mt * kx + 2 * mt * p * ((kx + qx) / 2) + p * p * qx;
+            const py = mt * mt * (y + 40) + 2 * mt * p * cy + p * p * (y + 40);
+            ctx.fillStyle = cream;
+            ctx.beginPath();
+            ctx.arc(px, py, 3 + w * 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+      }
+
+      // 画词卡片
+      toks.forEach((tok, i) => {
+        const isQuery = i === 5;
+        const isCat = i === 0;
+        const isFuture = i === 6;
+
+        ctx.save();
+        ctx.fillStyle = isQuery ? accent : isCat && t >= 4.5 ? "#352822" : "#262520";
+        ctx.strokeStyle = isQuery || (isCat && t >= 4.5) ? accent : "#5a574c";
+        ctx.lineWidth = isQuery ? 2.5 : 1.5;
+        if (isFuture && t >= 4.5) ctx.globalAlpha = 0.38;
+
+        roundRect(ctx, xs[i], y, 48, 40, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = cream;
+        ctx.font = "600 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(tok, xs[i] + 24, y + 26);
+        ctx.restore();
+
+        // 角色标签
+        if (isQuery && t >= 0.5) {
+          ctx.fillStyle = accent;
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("Query: 找动物", xs[i] + 24, y - 14);
+        }
+        if (isCat && t >= 4.5) {
+          ctx.fillStyle = green;
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("Key: 动物 ✓", xs[i] + 24, y - 14);
+        }
+        if (isFuture && t >= 4.5) {
+          ctx.fillStyle = "#c96a56";
+          ctx.font = "12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("🔒 屏蔽", xs[i] + 24, y - 14);
+        }
+      });
+
+      // 14s 后“它”升级
+      if (t >= 14) {
+        ctx.fillStyle = "#22201b";
+        ctx.strokeStyle = green;
+        roundRect(ctx, 175, 255, 290, 44, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = green;
+        ctx.font = "600 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("「它」已吸收「猫」的语义 → 理解完成！", 320, 283);
+      }
+    } else {
+      // gpt-pipeline
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("MICRO-GPT FULL DATAFLOW", 22, 26);
+
+      const stages = [
+        { x: 36, title: "词+位置向量", sub: "1 × 16", color: blue },
+        { x: 184, title: "多头注意力", sub: "4 × 4 头", color: accent },
+        { x: 332, title: "FFN 思考层", sub: "16→64→16", color: green },
+        { x: 480, title: "输出+Loss", sub: "预测 'e'", color: accent },
+      ];
+
+      // 残差高速路
+      ctx.save();
+      ctx.strokeStyle = t >= 4.5 && t < 14 ? green : "#4c4940";
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(96, 118);
+      ctx.lineTo(96, 72);
+      ctx.lineTo(392, 72);
+      ctx.lineTo(392, 118);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = green;
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("残差高速路（直接把原信息送到前方相加）", 244, 60);
+
+      // 活跃阶段计算
+      const activeStage = Math.min(3, Math.floor(t / 4.5));
+
+      stages.forEach((st, idx) => {
+        const isActive = idx === activeStage;
+        ctx.fillStyle = isActive ? "#2f2c25" : "#22201b";
+        ctx.strokeStyle = isActive ? st.color : "#4d4940";
+        ctx.lineWidth = isActive ? 2.5 : 1.5;
+        roundRect(ctx, st.x, 120, 124, 78, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = cream;
+        ctx.font = "600 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(st.title, st.x + 62, 154);
+
+        ctx.fillStyle = st.color;
+        ctx.font = "12px monospace";
+        ctx.fillText(st.sub, st.x + 62, 178);
+
+        if (idx < 3) {
+          ctx.strokeStyle = "#6d6759";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(st.x + 126, 159);
+          ctx.lineTo(st.x + 146, 159);
+          ctx.stroke();
+        }
+      });
+
+      // 移动的数据球
+      const ballX = 98 + (Math.min(t, 14) / 14) * 444;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(ballX, 159, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 14s 后反向传播箭头
+      if (t >= 14) {
+        const backProg = Math.min(1, (t - 14) / 3.5);
+        const bx = 540 - backProg * 440;
+        ctx.strokeStyle = "#e5a93c";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(540, 245);
+        ctx.lineTo(bx, 245);
+        ctx.stroke();
+
+        ctx.fillStyle = "#e5a93c";
+        ctx.font = "600 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⬅ 反向传播梯度 (backward)：逐层微调权重", 320, 275);
+      }
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-ev-player]").forEach((root) => {
+    const episode = root.dataset.episode ?? "llm-loop";
+    const meta = EPISODE_META[episode] ?? EPISODE_META["llm-loop"];
+    const canvas = root.querySelector<HTMLCanvasElement>("[data-ev-canvas]");
+    const overlay = root.querySelector<HTMLButtonElement>("[data-ev-overlay]");
+    const subEl = root.querySelector<HTMLElement>("[data-ev-sub]");
+    const toggleBtn = root.querySelector<HTMLButtonElement>("[data-ev-toggle]");
+    const replayBtn = root.querySelector<HTMLButtonElement>("[data-ev-replay]");
+    const scrub = root.querySelector<HTMLInputElement>("[data-ev-scrub]");
+    const timeEl = root.querySelector<HTMLElement>("[data-ev-time]");
+
+    if (!canvas || !overlay || !subEl || !toggleBtn || !replayBtn || !scrub || !timeEl) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let playing = false;
+    let currentTime = 0;
+    let lastTs = 0;
+
+    const fmt = (s: number) => `00:${String(Math.floor(s)).padStart(2, "0")}`;
+
+    const updateUI = () => {
+      drawEpisodeFrame(ctx, episode, currentTime, canvas.width, canvas.height);
+      scrub.value = String(Math.round((currentTime / meta.duration) * 1000));
+      timeEl.textContent = `${fmt(currentTime)} / ${fmt(meta.duration)}`;
+      const scene = meta.scenes.find((sc) => currentTime <= sc.end) ?? meta.scenes[meta.scenes.length - 1];
+      subEl.textContent = scene.sub;
+      toggleBtn.textContent = playing ? "⏸ 暂停" : "▶ 播放";
+      overlay.hidden = playing || currentTime > 0.2;
+    };
+
+    const tick = (ts: number) => {
+      if (!playing) return;
+      if (lastTs) {
+        currentTime += (ts - lastTs) / 1000;
+        if (currentTime >= meta.duration) {
+          currentTime = meta.duration;
+          playing = false;
+        }
+      }
+      lastTs = ts;
+      updateUI();
+      if (playing) requestAnimationFrame(tick);
+    };
+
+    const play = () => {
+      if (currentTime >= meta.duration) currentTime = 0;
+      playing = true;
+      lastTs = 0;
+      updateUI();
+      requestAnimationFrame(tick);
+    };
+
+    const pause = () => {
+      playing = false;
+      updateUI();
+    };
+
+    overlay.addEventListener("click", play);
+    toggleBtn.addEventListener("click", () => (playing ? pause() : play()));
+    replayBtn.addEventListener("click", () => {
+      currentTime = 0;
+      play();
+    });
+    scrub.addEventListener("input", () => {
+      playing = false;
+      currentTime = (Number(scrub.value) / 1000) * meta.duration;
+      updateUI();
+    });
+
+    updateUI();
+  });
+</script>
+
+<style>
+  .ev-player {
+    margin: 28px 0;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .ev-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ev-badge {
+    padding: 2px 8px;
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .ev-title {
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .ev-screen-wrap {
+    position: relative;
+    background: #181714;
+  }
+
+  .ev-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .ev-overlay-play {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(24, 23, 20, 0.58);
+    border: 0;
+    color: #f5f0e6;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  .ev-overlay-play[hidden] {
+    display: none;
+  }
+
+  .ev-overlay-play:hover {
+    background: rgba(24, 23, 20, 0.35);
+  }
+
+  .ev-play-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fcf9f2;
+    font-size: 20px;
+    padding-left: 3px;
+  }
+
+  .ev-subtitle-bar {
+    padding: 14px 18px;
+    background: var(--paper-sunk);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ev-subtitle {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.55;
+  }
+
+  .ev-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+  }
+
+  .ev-btn {
+    padding: 5px 12px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .ev-btn.ghost {
+    border-color: var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+  }
+
+  .ev-scrubber {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  .ev-time {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+    white-space: nowrap;
+  }
+</style>

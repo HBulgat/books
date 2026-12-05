@@ -10,7 +10,7 @@ draft: false
 ---
 
 import AutoregressiveLab from "../../components/AutoregressiveLab.astro";
-import VideoEmbed from "../../components/VideoEmbed.astro";
+import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 用 ChatGPT 或 Claude 的时候，很多人会有一种错觉：电脑对面好像坐着一个什么都懂的人，你问一句，它想一想，然后打出一整段话。
 
@@ -40,13 +40,11 @@ import VideoEmbed from "../../components/VideoEmbed.astro";
 
 因为它脑子里根本没有一个写死的“事实数据库”，它手里只有概率。遇到它没见过、或者记忆模糊的冷门问题时，它不会停下来查证，而是会挑**概率上听起来最像真话**的字往下接。就像一个特别会接话茬的朋友，哪怕不知道答案，也能顺着你的话头编得滴水不漏。
 
-如果你更喜欢看动态画面，3Blue1Brown 这期 27 分钟的可视化视频把“猜下一个字”的全局讲得非常透彻（前 6 分钟就能看个大概）：
+点开下面这段我们自己画的 18 秒动画讲解，把“吐出一个字又喂回自己”的循环彻底看明白：
 
-<VideoEmbed
-  videoId="wjZofJX0v4M"
-  author="3Blue1Brown"
-  title="Transformers, the tech behind LLMs（大模型背后的技术）"
-  note="建议先看前 6 分钟，直观感受什么叫“预测、采样、再循环”。YouTube 自带双语字幕。"
+<ExplainerVideo
+  episode="llm-loop"
+  title="18 秒看懂：大模型是怎么一个字一个字接龙的"
 />
 
 ## 先用 20 行纯 Python 写一个最笨的“猜字模型”
