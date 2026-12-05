@@ -5,8 +5,8 @@ interface Props {
 }
 
 const {
-  eyebrow = "交互实验 · 训练与收敛",
-  title = "亲眼看模型从“满口乱码”学到“说人话”：Loss 曲线与概率演化",
+  eyebrow = "动态实验 · 梯度下降与训练",
+  title = "拖一拖学习率，看小球怎么滚下山谷（学太快还会冲过头！）",
 } = Astro.props;
 const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -18,40 +18,31 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
   </div>
 
   <div class="tr-controls">
-    <button type="button" class="tr-btn primary" data-tr-step>训练 +5 步</button>
-    <button type="button" class="tr-btn" data-tr-auto>自动训练</button>
-    <button type="button" class="tr-btn ghost" data-tr-reset>重置权重</button>
+    <button type="button" class="tr-btn primary" data-tr-step>走 1 步</button>
+    <button type="button" class="tr-btn" data-tr-auto>自动滚下山</button>
+    <button type="button" class="tr-btn ghost" data-tr-reset>放回山顶</button>
     <label class="tr-lr">
-      <span>学习率 lr = <output data-tr-lr-out>0.08</output></span>
-      <input type="range" min="0.02" max="0.20" step="0.02" value="0.08" data-tr-lr />
+      <span>学习率（步子大小）= <output data-tr-lr-out>0.12</output></span>
+      <input type="range" min="0.03" max="0.98" step="0.03" value="0.12" data-tr-lr />
     </label>
-  </div>
-
-  <div class="tr-metrics">
-    <div class="tr-metric">
-      <span class="tr-m-label">训练步数</span>
-      <strong class="tr-m-val" data-tr-steps>0 / 60</strong>
-    </div>
-    <div class="tr-metric">
-      <span class="tr-m-label">当前 Loss（越小越好）</span>
-      <strong class="tr-m-val" data-tr-loss>2.94</strong>
-    </div>
-    <div class="tr-metric">
-      <span class="tr-m-label">正确答案概率</span>
-      <strong class="tr-m-val" data-tr-prob>5.3%</strong>
-    </div>
   </div>
 
   <div class="tr-grid">
     <div class="tr-chart-box">
-      <div class="tr-box-title">Loss 下降曲线（Cross-Entropy Loss）</div>
-      <svg viewBox="0 0 280 120" class="tr-svg" data-tr-svg role="img" aria-label="训练损失曲线"></svg>
+      <div class="tr-box-title">错误率山谷（Loss 地形图）：目标就是滚到最低点</div>
+      <canvas class="tr-canvas" width="290" height="175" data-tr-valley></canvas>
     </div>
 
     <div class="tr-sample-box">
-      <div class="tr-box-title">输入提示 <code>"hello "</code> 的实时生成结果：</div>
-      <div class="tr-output" data-tr-output>hello xqzmwk</div>
-      <div class="tr-status-text" data-tr-status>随机权重阶段：模型对所有字符几乎一视同仁，输出纯乱码。</div>
+      <div class="tr-box-title">模型现在的实时水平（输入 <code>"hello "</code>）：</div>
+      <div class="tr-output" data-tr-output>hello xqzmw</div>
+      <div class="tr-metrics-inline">
+        <span>第 <strong data-tr-steps>0</strong> 步</span>
+        <span>Loss = <strong data-tr-loss>3.20</strong></span>
+      </div>
+      <div class="tr-status-text" data-tr-status>
+        小球还在山顶（随机权重），模型满嘴乱码。点“自动滚下山”试试！
+      </div>
     </div>
   </div>
 </section>
@@ -65,93 +56,122 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
     const lrOut = root.querySelector<HTMLOutputElement>("[data-tr-lr-out]");
     const stepsEl = root.querySelector<HTMLElement>("[data-tr-steps]");
     const lossEl = root.querySelector<HTMLElement>("[data-tr-loss]");
-    const probEl = root.querySelector<HTMLElement>("[data-tr-prob]");
-    const svg = root.querySelector<SVGSVGElement>("[data-tr-svg]");
+    const canvas = root.querySelector<HTMLCanvasElement>("[data-tr-valley]");
     const outEl = root.querySelector<HTMLElement>("[data-tr-output]");
     const statusEl = root.querySelector<HTMLElement>("[data-tr-status]");
 
-    if (!stepBtn || !autoBtn || !resetBtn || !lrInput || !lrOut || !stepsEl || !lossEl || !probEl || !svg || !outEl || !statusEl) return;
+    if (!stepBtn || !autoBtn || !resetBtn || !lrInput || !lrOut || !stepsEl || !lossEl || !canvas || !outEl || !statusEl) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
-    const MAX_STEPS = 60;
+    let w = -1.65;
+    let displayW = w;
+    let trail: number[] = [w];
     let step = 0;
-    let lossHistory = [2.94];
     let timer: number | null = null;
+
+    const lossFn = (x: number) => 0.14 + 1.12 * x * x;
+    const gradFn = (x: number) => 2.24 * x;
 
     const target = "world";
     const noiseChars = "xqzmwkfpbvt";
 
-    const computeLoss = (s: number, lr: number) => {
-      const rate = 0.045 + lr * 0.42;
-      const base = 0.12 + 2.82 * Math.exp(-rate * s);
-      const jitter = Math.sin(s * 0.9) * 0.03 * Math.exp(-0.04 * s);
-      return Math.max(0.11, Number((base + jitter).toFixed(3)));
-    };
+    const getCSS = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 
-    const renderSample = (prob: number) => {
+    const renderText = () => {
+      const currentLoss = lossFn(w);
+      const accuracy = Math.max(0, Math.min(1, 1 - (currentLoss - 0.14) / 3.0));
       let suffix = "";
       for (let i = 0; i < target.length; i++) {
-        const threshold = (i + 1) / (target.length + 1);
-        if (prob >= threshold * 0.85) {
+        if (accuracy >= (i + 1) / (target.length + 0.5)) {
           suffix += target[i];
         } else {
           suffix += noiseChars[(step + i * 3) % noiseChars.length];
         }
       }
-      return "hello " + suffix;
-    };
-
-    const render = () => {
-      const lr = Number(lrInput.value);
-      lrOut.textContent = lr.toFixed(2);
-      const currentLoss = lossHistory[lossHistory.length - 1];
-      const prob = Math.min(0.96, Math.exp(-currentLoss));
-
-      stepsEl.textContent = `${step} / ${MAX_STEPS}`;
+      outEl.textContent = "hello " + suffix;
+      stepsEl.textContent = String(step);
       lossEl.textContent = currentLoss.toFixed(2);
-      probEl.textContent = `${(prob * 100).toFixed(1)}%`;
 
-      outEl.textContent = renderSample(prob);
+      const lr = Number(lrInput.value);
       if (step === 0) {
-        statusEl.textContent = "随机权重阶段：模型对所有字符几乎一视同仁，输出纯乱码。";
-      } else if (prob < 0.35) {
-        statusEl.textContent = "早期训练：Loss 快速下降，模型开始记住空格和常见字母分布。";
-      } else if (prob < 0.75) {
-        statusEl.textContent = "中期训练：反向传播不断调整 Q/K/V 和词向量，目标词逐渐浮现。";
+        statusEl.textContent = "小球还在山顶（随机权重），模型满嘴乱码。点“自动滚下山”试试！";
+      } else if (lr > 0.85) {
+        statusEl.textContent = "步子迈太大啦！小球在山谷两边反复横跳，Loss 降不下去甚至会越跳越高！";
+      } else if (currentLoss < 0.22) {
+        statusEl.textContent = "顺利到达谷底！模型已经记住规律，稳稳接出 hello world。";
       } else {
-        statusEl.textContent = "收敛阶段：正确答案概率接近 90%，模型已经能稳定补全 hello world！";
+        statusEl.textContent = "反向传播告诉小球坡度有多陡，小球正顺着下坡方向一点点调权重。";
       }
-
-      // 绘制 SVG Loss 曲线
-      const W = 280, H = 120, pad = 16;
-      const maxL = 3.1;
-      const pts = lossHistory.map((l, i) => {
-        const x = pad + (i / MAX_STEPS) * (W - pad * 2);
-        const y = H - pad - (l / maxL) * (H - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      });
-
-      const lastPt = pts[pts.length - 1].split(",");
-      svg.innerHTML = `
-        <line x1="${pad}" y1="${H - pad}" x2="${W - pad}" y2="${H - pad}" stroke="var(--line-strong)" />
-        <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${H - pad}" stroke="var(--line-strong)" />
-        <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.join(" ")}" />
-        <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="3.5" fill="var(--accent)" />
-        <text x="${pad + 4}" y="${pad + 8}" font-size="9" fill="var(--ink-faint)">loss 3.0</text>
-        <text x="${W - pad - 34}" y="${H - 4}" font-size="9" fill="var(--ink-faint)">step ${step}</text>
-      `;
     };
 
-    const advance = (delta: number) => {
+    const takeStep = () => {
       const lr = Number(lrInput.value);
-      for (let i = 0; i < delta; i++) {
-        if (step >= MAX_STEPS) {
-          stopAuto();
-          break;
-        }
-        step += 1;
-        lossHistory.push(computeLoss(step, lr));
+      const g = gradFn(w);
+      w = Math.max(-1.85, Math.min(1.85, w - lr * g));
+      step += 1;
+      trail.push(w);
+      if (trail.length > 24) trail.shift();
+      renderText();
+    };
+
+    const draw = () => {
+      displayW += (w - displayW) * 0.22;
+      const W = canvas.width;
+      const H = canvas.height;
+      const bg = getCSS("--paper-bright", "#fcf9f2");
+      const lineStrong = getCSS("--line-strong", "#b8ab92");
+      const accent = getCSS("--accent", "#9c3f2b");
+      const ink = getCSS("--ink", "#24231f");
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      const toX = (val: number) => ((val + 2) / 4) * (W - 28) + 14;
+      const toY = (l: number) => H - 18 - (l / 4.2) * (H - 36);
+
+      // 抛物线山谷
+      ctx.strokeStyle = lineStrong;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = -1.9; x <= 1.91; x += 0.05) {
+        const px = toX(x);
+        const py = toY(lossFn(x));
+        if (x === -1.9) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
-      render();
+      ctx.stroke();
+
+      // 历史轨迹
+      if (trail.length > 1) {
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        trail.forEach((pt, idx) => {
+          const px = toX(pt);
+          const py = toY(lossFn(pt));
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // 当前小球
+      const bx = toX(displayW);
+      const by = toY(lossFn(displayW));
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(bx, by, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      requestAnimationFrame(draw);
     };
 
     const stopAuto = () => {
@@ -159,48 +179,51 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
         window.clearInterval(timer);
         timer = null;
       }
-      autoBtn.textContent = "自动训练";
+      autoBtn.textContent = "自动滚下山";
       autoBtn.setAttribute("aria-pressed", "false");
     };
 
     stepBtn.addEventListener("click", () => {
       stopAuto();
-      advance(5);
+      takeStep();
     });
 
     autoBtn.addEventListener("click", () => {
       if (timer !== null) {
         stopAuto();
       } else {
-        if (step >= MAX_STEPS) {
-          step = 0;
-          lossHistory = [2.94];
-        }
-        autoBtn.textContent = "暂停训练";
+        autoBtn.textContent = "暂停";
         autoBtn.setAttribute("aria-pressed", "true");
-        timer = window.setInterval(() => advance(2), 180);
+        takeStep();
+        timer = window.setInterval(() => {
+          takeStep();
+          if (lossFn(w) < 0.145 && Number(lrInput.value) < 0.85) stopAuto();
+        }, 320);
       }
     });
 
     resetBtn.addEventListener("click", () => {
       stopAuto();
+      w = -1.65;
+      displayW = w;
+      trail = [w];
       step = 0;
-      lossHistory = [2.94];
-      render();
+      renderText();
     });
 
     lrInput.addEventListener("input", () => {
       lrOut.textContent = Number(lrInput.value).toFixed(2);
     });
 
-    render();
+    renderText();
+    requestAnimationFrame(draw);
   });
 </script>
 
 <style>
   .train-lab {
-    margin-block: 32px;
-    padding: 26px 28px 22px;
+    margin-block: 28px;
+    padding: 22px 24px 18px;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     box-shadow: var(--shadow);
@@ -215,9 +238,9 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .tr-head h3 {
-    margin: 0 0 18px;
+    margin: 0 0 16px;
     font-family: var(--serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 600;
   }
 
@@ -265,39 +288,14 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .tr-lr input {
-    width: 96px;
+    width: 100px;
     accent-color: var(--accent);
-  }
-
-  .tr-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 16px;
-  }
-
-  .tr-metric {
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    background: var(--paper-sunk);
-  }
-
-  .tr-m-label {
-    display: block;
-    font-size: 11px;
-    color: var(--ink-faint);
-  }
-
-  .tr-m-val {
-    font-family: var(--mono);
-    font-size: 17px;
-    color: var(--accent);
   }
 
   .tr-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 14px;
   }
 
   .tr-chart-box,
@@ -313,10 +311,10 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
     color: var(--ink-soft);
   }
 
-  .tr-svg {
+  .tr-canvas {
+    display: block;
     width: 100%;
     height: auto;
-    background: var(--paper-bright);
     border: 1px solid var(--line);
   }
 
@@ -325,28 +323,33 @@ const uid = `train-lab-${Math.random().toString(36).slice(2, 8)}`;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     font-family: var(--mono);
-    font-size: 16px;
+    font-size: 17px;
     color: var(--accent);
     font-weight: 600;
   }
 
+  .tr-metrics-inline {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
   .tr-status-text {
     margin-top: 10px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--ink-soft);
     line-height: 1.7;
   }
 
   @media (max-width: 720px) {
     .train-lab {
-      padding: 22px 18px 18px;
+      padding: 20px 16px 16px;
     }
     .tr-lr {
       margin-left: 0;
       width: 100%;
-    }
-    .tr-metrics {
-      grid-template-columns: 1fr;
     }
     .tr-grid {
       grid-template-columns: 1fr;

@@ -1,8 +1,8 @@
 ---
-title: "多头注意力与 Transformer Block：把零件组装成大脑"
-description: "为什么需要多头注意力？FFN 前馈网络、残差连接和 LayerNorm 各自起什么作用？用动态数据流图一次看穿 Transformer Block。"
+title: "把零件装进盒子：多头注意力、残差和 Transformer Block"
+description: "单头注意力看不过来怎么办？多头注意力、FFN、残差连接和 LayerNorm 各自在解决什么实际问题？动图看清数据流。"
 pubDate: 2026-12-05
-tags: ["大语言模型", "Transformer", "多头注意力", "残差连接"]
+tags: ["大语言模型", "Transformer", "多头注意力", "零基础"]
 category: "llm"
 series: "从零手搓 Transformer"
 order: 3
@@ -11,32 +11,20 @@ draft: false
 
 import MultiHeadLab from "../../components/MultiHeadLab.astro";
 import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
-import LayerStack from "../../components/LayerStack.astro";
 
-上一篇我们写出了单头自注意力（Single-Head Self-Attention）。
+上一篇写完的 Self-Attention，就像给每个词请了一个小助手去前文翻资料。但只请一个助手有个麻烦：一句话里同时藏着好几层关系——谁是主语、谁指代谁、哪两个字是固定搭配——让一个注意力头全包了，经常顾头不顾尾。
 
-但如果模型只有一个“注意力头”，它就必须用同一套打分标准同时兼顾语法、指代、固定搭配和上下文逻辑——就像让一个人同时当翻译、速记员和侦探，顾此失彼。
+## 多头注意力：把一根向量切成几份，各看各的
 
-这一篇我们做两件事：
-1. 把单头升级为**多头注意力（Multi-Head Attention）**。
-2. 加上**前馈网络（FFN）**、**残差连接（Residual）**和**层归一化（LayerNorm）**，组装出完整的 **Transformer Block**。
+工程上的解决办法意外地省事：**不增加计算量，直接把原来的 `C` 维向量切成 `H` 份。** 比如每个词本来是 16 维向量，分成 4 个头，每个头只管 4 维。
 
----
-
-## 一、多头注意力：派 4 个专家同时看同一句话
-
-多头注意力的做法非常聪明：**不增加总维度，而是把 `C` 维向量切分成 `H` 份（比如 `C = 32` 切成 `H = 4` 个头，每个头只看 `8` 维）。**
-
-4 个头各自算自己的 Attention，互不干扰，最后把 4 份结果拼回 `32` 维，再乘一个输出矩阵 `W_O` 融合一下。
-
-点击下面实验里的 4 个标签页，看不同注意力头在同一句话里是如何“各司其职”的：
+这样 4 个头就能同时学出不同的“癖好”——有的专门抓代词指代，有的专门盯紧邻的词组。算完之后把 4 份结果重新拼回 16 维，乘一个 `Wo` 矩阵揉一揉就行。点一点下面四个标签，看看它们各自在看什么：
 
 <MultiHeadLab />
 
-代码实现上，多头注意力并没有写 4 套独立网络，只是把向量按切片拆开：
+代码写出来也很干脆，就是一个 `for` 循环按切片拆开算：
 
 ```python
-# 假设 x_norm 维度是 C = 16, N_HEAD = 4, HEAD_DIM = 4
 q = linear(x_norm, wq)
 k = linear(x_norm, wk)
 v = linear(x_norm, wv)
@@ -44,62 +32,36 @@ v = linear(x_norm, wv)
 x_attn = []
 for h in range(N_HEAD):
     s, e = h * HEAD_DIM, (h + 1) * HEAD_DIM
-    # 每个头只取自己负责的那 4 维切片计算 Attention
+    # 每个头只拿自己那几维去算 Attention
     head_out = single_head_attention(q[s:e], k_hist_slice, v_hist_slice)
-    x_attn.extend(head_out)  # 拼接回 16 维
+    x_attn.extend(head_out)
 
-out = linear(x_attn, wo)     # 过一层线性投影 W_o 融合各头信息
+out = linear(x_attn, wo)
 ```
 
----
+## 为什么光有 Attention 还不够？
 
-## 二、一个 Transformer Block 里的四位成员
+Attention 干的活只是“把前文的信息按比例抄过来”。但光抄笔记不思考是不行的——模型还需要一个地方**消化这些信息、记住事实知识**。
 
-现代大语言模型（GPT-3、LLaMA、DeepSeek）动辄几十层，但每一层都是同一个模子刻出来的——**Transformer Block**。
+于是人们在 Attention 后面又接了一个两层的普通神经网络，叫 **FFN（前馈网络）**。它的特点是每个词**各算各的，互不串门**：先把向量放大 4 倍（比如 16 维 → 64 维），过一个激活函数（如 ReLU 或 GELU），再压回 16 维。
 
-<LayerStack
-  eyebrow="Block 内部结构"
-  title="每一层都只做这四件事"
-  layers={[
-    { title: "1. LayerNorm / RMSNorm（稳住数值）", body: "把每个 token 的向量拉回均值为 0、方差为 1 的稳定范围，防止深层计算时数字爆炸或归零。" },
-    { title: "2. Multi-Head Attention（看上下文）", body: "唯一让不同位置 token 互相交流的环节：用 Q/K/V 从前面抄来相关上下文。" },
-    { title: "3. Feed-Forward Network（自己想一遍）", body: "每个 token 独立通过两层神经网络（先升维到 4C，过激活函数，再压回 C）。大量事实性知识就存在这里。" },
-    { title: "4. 残差连接 x = x + f(x)（信息高速路）", body: "把加工前的原始向量直接加到加工后的结果上。这样即便叠 96 层，梯度也能顺着高速路直达第一层。" },
-  ]}
-/>
+但把这两层直接串起来叠个几十层，训练时立刻会遇到两个大坑：
+1. 层数一深，算着算着数字要么爆炸成无穷大，要么缩水成 0。所以每进一层之前，先用 **LayerNorm / RMSNorm** 把数值拉回稳当的区间。
+2. 信息穿过几十层后很容易“失真”。解决办法是修一条**残差高速路（`x = x + f(x)`）**：把加工前的原始向量直接加到加工后的结果上。就算某一层暂时没学明白，原始信息也能顺着高速路安全传下去。
 
-### 为什么需要 FFN（前馈网络）？
-Attention 只做加权平均（线性组合），没有非线性变换，也缺少“独立消化信息”的空间。
-你可以把 Attention 比作**开圆桌会议收集情报**，把 FFN 比作**散会后每个人回工位独立整理笔记**。在绝大多数 Transformer 里，FFN 的隐藏层宽度是主维度的 **4 倍**（`C → 4C → C`），大约占了整个模型三分之二的参数量。
-
----
-
-## 三、动态演示：看张量如何穿过一整个 Block
-
-点击下面演示器里的**“下一步”**或**“自动演示”**，亲眼看看输入向量 `x` 如何走过主干道与“残差高速路”：
+点一下下面演示器里的“自动演示”，跟着数据流走一遍完整的 **Transformer Block**：
 
 <TransformerBlockSim />
 
-用现代大模型普遍采用的 **Pre-LN（先归一化再计算）** 写法，整个 Block 的核心逻辑只有短短 4 行：
+用代码写出来，一整个大名鼎鼎的 Transformer Block 核心其实就这四行：
 
 ```python
 def transformer_block(x):
-    # 1. 注意力子层 + 残差连接
     x = x + multi_head_attention(norm(x))
-    # 2. 前馈网络子层 + 残差连接
     x = x + ffn(norm(x))
     return x
 ```
 
----
+正因为输入进来的形状是 `(T, C)`，走完一圈出来的形状**还是 `(T, C)`**，所以你可以像叠乐高一样，用一个简单的 `for` 循环把这样的盒子叠 2 层、12 层甚至 96 层。
 
-## 四、为什么要叠很多层？
-
-一层 Block 只能做一轮“看上下文 → 独立思考”。
-- 第 1 层可能刚识别出词组搭配（如“北京”和“大学”）。
-- 第 3 层开始理清句子主谓宾和代词指代。
-- 第 10 层往后，模型已经能在抽象语义层面做类比、推理和代码结构规划。
-
-**正因为每个 Block 的输入形状 `(T, C)` 和输出形状 `(T, C)` 完全一致，我们才可以用一个 `for` 循环把它们叠成任意深度。**
-
-结构已经全部搭好了——但现在它肚子里的权重全是一堆随机数。下一篇，我们就来看：**大模型是怎么通过“错题本（Loss）”和“反向传播”学会说话的。**
+机器的骨架已经全部搭好了，但现在它肚子里的权重全是一堆随机数。下一篇来看它到底是怎么“学”的。

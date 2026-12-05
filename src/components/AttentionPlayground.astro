@@ -5,8 +5,8 @@ interface Props {
 }
 
 const {
-  eyebrow = "交互实验 · 自注意力计算台",
-  title = "点选 Query 词，看 Q·Kᵀ、缩放、因果掩码与 Softmax 权重连线",
+  eyebrow = "动态实验 · 注意力流向",
+  title = "点任意一个词，看信息粒子如何从前文顺着弧线流进它脑子里",
 } = Astro.props;
 const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -20,16 +20,16 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
   <div class="ap-toolbar">
     <div class="ap-sents">
       <button type="button" data-ap-sent="0" aria-pressed="true">我 把 书 放 在 桌 上</button>
-      <button type="button" data-ap-sent="1" aria-pressed="false">猫 累 了 所 以 它 睡 了</button>
+      <button type="button" data-ap-sent="1" aria-pressed="false">猫 累 了 所 以 它 睡</button>
     </div>
     <button type="button" class="ap-mask-btn" data-ap-mask aria-pressed="true">
       因果掩码：开（不能偷看未来）
     </button>
   </div>
 
-  <div class="ap-canvas">
+  <div class="ap-canvas-box">
     <div class="ap-tokens" data-ap-tokens></div>
-    <svg class="ap-arcs" viewBox="0 0 560 110" data-ap-svg aria-hidden="true"></svg>
+    <canvas class="ap-flow-canvas" width="560" height="145" data-ap-canvas></canvas>
   </div>
 
   <div class="ap-pipeline">
@@ -38,11 +38,11 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
       <table class="ap-table">
         <thead>
           <tr>
-            <th>Key 位置</th>
-            <th>1. 原始点积 Q·Kᵀ</th>
-            <th>2. 缩放 / √d_k</th>
-            <th>3. 因果掩码</th>
-            <th>4. Softmax 权重</th>
+            <th>被看的词 (Key)</th>
+            <th>原始匹配分</th>
+            <th>缩放 (÷2)</th>
+            <th>加掩码</th>
+            <th>最终抄走多少 (Softmax)</th>
           </tr>
         </thead>
         <tbody data-ap-tbody></tbody>
@@ -55,7 +55,6 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
   const SENTENCES = [
     {
       tokens: ["我", "把", "书", "放", "在", "桌", "上"],
-      // 7x7 模拟 Q·K^T 原始点积
       raw: [
         [2.4, 0.6, 0.8, 0.5, 0.2, 0.3, 0.1],
         [0.8, 1.8, 1.9, 1.2, 0.4, 0.3, 0.2],
@@ -84,21 +83,35 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
     const sentBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ap-sent]"));
     const maskBtn = root.querySelector<HTMLButtonElement>("[data-ap-mask]");
     const tokensEl = root.querySelector<HTMLElement>("[data-ap-tokens]");
-    const svg = root.querySelector<SVGSVGElement>("[data-ap-svg]");
+    const canvas = root.querySelector<HTMLCanvasElement>("[data-ap-canvas]");
     const pipeTitle = root.querySelector<HTMLElement>("[data-ap-pipe-title]");
     const tbody = root.querySelector<HTMLElement>("[data-ap-tbody]");
 
-    if (!maskBtn || !tokensEl || !svg || !pipeTitle || !tbody) return;
+    if (!maskBtn || !tokensEl || !canvas || !pipeTitle || !tbody) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
 
-    let sentIdx = 0;
+    let sentIdx = 1; // 默认选“猫累了所以它睡”，点“它”最直观！
     let queryIdx = 5;
     let causalMask = true;
-    const sqrtDk = 2; // 假设 d_k = 4, sqrt(4) = 2
+    const sqrtDk = 2;
+    let currentWeights: number[] = [];
 
-    const render = () => {
+    const getCSS = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+    const particles = Array.from({ length: 28 }, (_, i) => ({
+      keyIdx: i % 7,
+      t: Math.random(),
+      speed: 0.008 + Math.random() * 0.008,
+    }));
+
+    const computeAndRenderDOM = () => {
       const data = SENTENCES[sentIdx];
       const n = data.tokens.length;
       if (queryIdx >= n) queryIdx = n - 1;
+
+      sentBtns.forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.apSent) === sentIdx)));
 
       tokensEl.innerHTML = "";
       data.tokens.forEach((tok, idx) => {
@@ -109,7 +122,7 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
         btn.setAttribute("aria-pressed", String(idx === queryIdx));
         btn.addEventListener("click", () => {
           queryIdx = idx;
-          render();
+          computeAndRenderDOM();
         });
         tokensEl.appendChild(btn);
       });
@@ -120,32 +133,9 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
       const maxVal = Math.max(...maskedRow);
       const exps = maskedRow.map((v) => (v < -1e8 ? 0 : Math.exp(v - maxVal)));
       const sum = exps.reduce((a, b) => a + b, 0);
-      const weights = exps.map((e) => e / sum);
+      currentWeights = exps.map((e) => e / sum);
 
-      // 绘制 SVG 弧线
-      const W = 560;
-      const stepX = W / n;
-      const qx = stepX * queryIdx + stepX / 2;
-      let arcs = "";
-      weights.forEach((w, j) => {
-        const kx = stepX * j + stepX / 2;
-        const blocked = causalMask && j > queryIdx;
-        if (blocked) {
-          arcs += `<path d="M ${qx} 6 Q ${(qx + kx) / 2} 72 ${kx} 6" fill="none" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="3 3" opacity="0.45" />`;
-          return;
-        }
-        const cx = (qx + kx) / 2;
-        const cy = 18 + Math.abs(j - queryIdx) * 14;
-        const strokeW = Math.max(1, w * 11);
-        const opacity = Math.max(0.18, Math.min(0.98, w * 2.2));
-        arcs += `<path d="M ${qx} 6 Q ${cx} ${cy} ${kx} 6" fill="none" stroke="var(--accent)" stroke-width="${strokeW.toFixed(1)}" opacity="${opacity.toFixed(2)}" />`;
-        if (w >= 0.08) {
-          arcs += `<text x="${kx}" y="102" text-anchor="middle" font-size="11" font-family="var(--mono)" fill="var(--accent)">${(w * 100).toFixed(0)}%</text>`;
-        }
-      });
-      svg.innerHTML = arcs;
-
-      pipeTitle.textContent = `当前 Query：「${data.tokens[queryIdx]}」（第 ${queryIdx + 1} 位）向每个 Key 询问匹配度（假设 d_k = 4，即 √d_k = 2）：`;
+      pipeTitle.textContent = `当前正在看「${data.tokens[queryIdx]}」：粒子越多越粗，说明从那个词抄过来的信息越多`;
 
       tbody.innerHTML = "";
       data.tokens.forEach((tok, j) => {
@@ -153,14 +143,14 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
         const tr = document.createElement("tr");
         if (blocked) tr.className = "is-blocked";
         tr.innerHTML = `
-          <td><strong>${tok}</strong> <small>(pos ${j})</small></td>
+          <td><strong>${tok}</strong></td>
           <td>${rawRow[j].toFixed(2)}</td>
           <td>${scaledRow[j].toFixed(2)}</td>
-          <td>${blocked ? "-∞ (已屏蔽)" : scaledRow[j].toFixed(2)}</td>
+          <td>${blocked ? "屏蔽 (-∞)" : scaledRow[j].toFixed(2)}</td>
           <td>
             <div class="ap-wcell">
-              <span class="ap-wbar" style="width: ${(weights[j] * 100).toFixed(1)}%"></span>
-              <span>${(weights[j] * 100).toFixed(1)}%</span>
+              <span class="ap-wbar" style="width: ${(currentWeights[j] * 100).toFixed(1)}%"></span>
+              <span>${(currentWeights[j] * 100).toFixed(1)}%</span>
             </div>
           </td>
         `;
@@ -168,12 +158,98 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
       });
     };
 
+    const bezierPoint = (t: number, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number) => {
+      const mt = 1 - t;
+      return {
+        x: mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+        y: mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+      };
+    };
+
+    const animate = () => {
+      const W = canvas.width;
+      const H = canvas.height;
+      const n = SENTENCES[sentIdx].tokens.length;
+      const stepX = W / n;
+      const qx = stepX * queryIdx + stepX / 2;
+
+      const bg = getCSS("--paper-sunk", "#ece5d7");
+      const accent = getCSS("--accent", "#9c3f2b");
+      const lineStrong = getCSS("--line-strong", "#b8ab92");
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // 画每条弧线
+      currentWeights.forEach((w, j) => {
+        const kx = stepX * j + stepX / 2;
+        const blocked = causalMask && j > queryIdx;
+        const cx = (qx + kx) / 2;
+        const cy = 32 + Math.abs(j - queryIdx) * 18;
+
+        ctx.save();
+        if (blocked) {
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = lineStrong;
+          ctx.lineWidth = 1;
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.moveTo(kx, 10);
+          ctx.quadraticCurveTo(cx, cy, qx, 10);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = Math.max(1, w * 10);
+          ctx.globalAlpha = Math.max(0.15, Math.min(0.9, w * 2.2));
+          ctx.beginPath();
+          ctx.moveTo(kx, 10);
+          ctx.quadraticCurveTo(cx, cy, qx, 10);
+          ctx.stroke();
+
+          if (w >= 0.06) {
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = accent;
+            ctx.font = "600 11px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(`${(w * 100).toFixed(0)}%`, kx, H - 10);
+          }
+        }
+        ctx.restore();
+      });
+
+      // 流动粒子：从 Key 流向 Query
+      particles.forEach((p) => {
+        const j = p.keyIdx % n;
+        const w = currentWeights[j] ?? 0;
+        const blocked = causalMask && j > queryIdx;
+        if (blocked || w < 0.04) return;
+
+        p.t += p.speed * (0.6 + w * 2.4);
+        if (p.t > 1) p.t -= 1;
+
+        const kx = stepX * j + stepX / 2;
+        const cx = (qx + kx) / 2;
+        const cy = 32 + Math.abs(j - queryIdx) * 18;
+        const pt = bezierPoint(p.t, kx, 10, cx, cy, qx, 10);
+
+        ctx.save();
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = Math.min(1, 0.35 + w * 1.5);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.2 + w * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      requestAnimationFrame(animate);
+    };
+
     sentBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         sentIdx = Number(btn.dataset.apSent ?? 0);
-        sentBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
         queryIdx = sentIdx === 1 ? 5 : 2;
-        render();
+        computeAndRenderDOM();
       });
     });
 
@@ -181,17 +257,18 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
       causalMask = !causalMask;
       maskBtn.setAttribute("aria-pressed", String(causalMask));
       maskBtn.textContent = causalMask ? "因果掩码：开（不能偷看未来）" : "因果掩码：关（双向可见）";
-      render();
+      computeAndRenderDOM();
     });
 
-    render();
+    computeAndRenderDOM();
+    requestAnimationFrame(animate);
   });
 </script>
 
 <style>
   .attn-play {
-    margin-block: 32px;
-    padding: 26px 28px 22px;
+    margin-block: 28px;
+    padding: 22px 24px 18px;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     box-shadow: var(--shadow);
@@ -206,9 +283,9 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .ap-head h3 {
-    margin: 0 0 18px;
+    margin: 0 0 16px;
     font-family: var(--serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 600;
   }
 
@@ -217,7 +294,7 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 10px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   .ap-sents {
@@ -243,8 +320,8 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
     color: var(--paper-bright);
   }
 
-  .ap-canvas {
-    padding: 14px 12px 6px;
+  .ap-canvas-box {
+    padding: 12px 10px 6px;
     border: 1px solid var(--line);
     background: var(--paper-sunk);
   }
@@ -273,19 +350,19 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
     transform: translateY(-2px);
   }
 
-  .ap-arcs {
+  .ap-flow-canvas {
+    display: block;
     width: 100%;
     height: auto;
-    display: block;
-    margin-top: 2px;
+    margin-top: 4px;
   }
 
   .ap-pipeline {
-    margin-top: 18px;
+    margin-top: 16px;
   }
 
   .ap-pipe-title {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     font-size: 13px;
     color: var(--ink-soft);
   }
@@ -303,7 +380,7 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
 
   .ap-table th,
   .ap-table td {
-    padding: 7px 8px;
+    padding: 6px 8px;
     border-bottom: 1px solid var(--line);
     text-align: left;
     white-space: nowrap;
@@ -335,7 +412,7 @@ const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
 
   @media (max-width: 640px) {
     .attn-play {
-      padding: 22px 18px 18px;
+      padding: 20px 16px 16px;
     }
   }
 </style>

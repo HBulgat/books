@@ -2,80 +2,219 @@
 interface Props {
   eyebrow?: string;
   title?: string;
-  points?: { label: string; x: number; y: number }[];
-  pairs?: { from: string; to: string }[];
 }
 
 const {
-  eyebrow = "词向量",
-  title = "词语在心里是有位置的",
-  points = [
-    { label: "国王", x: 22, y: 55 },
-    { label: "男人", x: 20, y: 25 },
-    { label: "女王", x: 72, y: 55 },
-    { label: "女人", x: 70, y: 25 },
-  ],
-  pairs = [
-    { from: "国王", to: "女王" },
-    { from: "男人", to: "女人" },
-  ],
+  eyebrow = "动手拖拽 · 词向量空间",
+  title = "拖动圆点，看词语之间的距离和夹角怎么实时变化",
 } = Astro.props;
-const uid = `vector-space-${Math.random().toString(36).slice(2, 8)}`;
-const byLabel = (label: string) => points.find((point) => point.label === label);
+const uid = `vec-space-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
-<section class="vector-space" aria-labelledby={`${uid}-title`}>
+<section class="vec-space" data-vec-space aria-labelledby={`${uid}-title`}>
   <div class="vs-head">
     <p class="vs-eyebrow">{eyebrow}</p>
     <h3 id={`${uid}-title`}>{title}</h3>
   </div>
 
-  <svg viewBox="0 0 100 70" role="img" aria-label="词向量平面示意图">
-    <defs>
-      <marker id={`${uid}-arrow`} markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto">
-        <path d="M0,0 L4,2 L0,4 z" fill="var(--accent)"></path>
-      </marker>
-    </defs>
+  <div class="vs-wrap">
+    <canvas class="vs-canvas" width="560" height="300" data-vs-canvas></canvas>
+  </div>
 
-    {[10, 30, 50, 70, 90].map((x) => <line class="vs-grid" x1={x} y1="4" x2={x} y2="66" />)}
-    {[10, 30, 50, 66].map((y) => <line class="vs-grid" x1="4" y1={y} x2="96" y2={y} />)}
-
-    {
-      pairs.map((pair, index) => {
-        const from = byLabel(pair.from);
-        const to = byLabel(pair.to);
-        if (!from || !to) return null;
-        return (
-          <line
-            class="vs-arrow"
-            style={`--i: ${index}`}
-            x1={from.x}
-            y1={70 - from.y}
-            x2={to.x}
-            y2={70 - to.y}
-            marker-end={`url(#${uid}-arrow)`}
-          />
-        );
-      })
-    }
-
-    {
-      points.map((point, index) => (
-        <g class="vs-point" style={`--i: ${index}`}>
-          <circle cx={point.x} cy={70 - point.y} r="2.4" />
-          <text x={point.x + 3} y={70 - point.y - 3}>{point.label}</text>
-        </g>
-      ))
-    }
-  </svg>
-
-  <p class="vs-note">位置只是示意。真实模型里的“位置”有成百上千个维度，这里压成二维方便想象。</p>
+  <div class="vs-footer">
+    <span class="vs-readout" data-vs-readout>试着用鼠标或手指拖动任意一个词（比如把“猫”拖近“狗”）</span>
+    <button type="button" class="vs-reset" data-vs-reset>复位</button>
+  </div>
 </section>
 
+<script>
+  document.querySelectorAll<HTMLElement>("[data-vec-space]").forEach((root) => {
+    const canvas = root.querySelector<HTMLCanvasElement>("[data-vs-canvas]");
+    const readout = root.querySelector<HTMLElement>("[data-vs-readout]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-vs-reset]");
+    if (!canvas || !readout || !resetBtn) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const INITIAL = [
+      { label: "猫", x: 145, y: 85, color: "#9c3f2b" },
+      { label: "狗", x: 195, y: 112, color: "#9c3f2b" },
+      { label: "国王", x: 390, y: 78, color: "#2d5a78" },
+      { label: "女王", x: 435, y: 120, color: "#2d5a78" },
+      { label: "苹果", x: 250, y: 230, color: "#5d574c" },
+    ];
+
+    let nodes = INITIAL.map((n) => ({ ...n }));
+    let dragging: number | null = null;
+    let activeIdx = 0;
+
+    const origin = { x: 280, y: 155 };
+
+    const getCSS = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+    const cosSim = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      const ax = a.x - origin.x, ay = origin.y - a.y;
+      const bx = b.x - origin.x, by = origin.y - b.y;
+      const na = Math.hypot(ax, ay) || 1;
+      const nb = Math.hypot(bx, by) || 1;
+      return (ax * bx + ay * by) / (na * nb);
+    };
+
+    const draw = () => {
+      const W = canvas.width;
+      const H = canvas.height;
+      const paper = getCSS("--paper-sunk", "#ece5d7");
+      const line = getCSS("--line", "#d8cfbd");
+      const lineStrong = getCSS("--line-strong", "#b8ab92");
+      const ink = getCSS("--ink", "#24231f");
+      const inkSoft = getCSS("--ink-soft", "#5d574c");
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = paper;
+      ctx.fillRect(0, 0, W, H);
+
+      // 网格
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1;
+      for (let x = 40; x < W; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 35; y < H; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+
+      // 坐标轴
+      ctx.strokeStyle = lineStrong;
+      ctx.beginPath();
+      ctx.moveTo(0, origin.y);
+      ctx.lineTo(W, origin.y);
+      ctx.moveTo(origin.x, 0);
+      ctx.lineTo(origin.x, H);
+      ctx.stroke();
+
+      // 从原点画出向量箭头
+      nodes.forEach((n, idx) => {
+        const isActive = idx === activeIdx;
+        ctx.strokeStyle = n.color;
+        ctx.globalAlpha = isActive ? 0.9 : 0.35;
+        ctx.lineWidth = isActive ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(n.x, n.y);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+
+      // 计算与 active 最近的词
+      const active = nodes[activeIdx];
+      let nearestIdx = -1;
+      let bestSim = -2;
+      nodes.forEach((n, idx) => {
+        if (idx === activeIdx) return;
+        const s = cosSim(active, n);
+        if (s > bestSim) {
+          bestSim = s;
+          nearestIdx = idx;
+        }
+      });
+
+      if (nearestIdx >= 0) {
+        const target = nodes[nearestIdx];
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = inkSoft;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(active.x, active.y);
+        ctx.lineTo(target.x, target.y);
+        ctx.stroke();
+        ctx.restore();
+
+        const vx = ((active.x - origin.x) / 100).toFixed(2);
+        const vy = ((origin.y - active.y) / 100).toFixed(2);
+        readout.textContent = `「${active.label}」坐标 [${vx}, ${vy}] —— 目前方向最接近「${target.label}」（余弦相似度 ${bestSim.toFixed(2)}）`;
+      }
+
+      // 画圆点与文字
+      nodes.forEach((n, idx) => {
+        const isActive = idx === activeIdx;
+        ctx.fillStyle = n.color;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, isActive ? 8 : 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isActive) {
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, 12, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = ink;
+        ctx.font = "600 14px sans-serif";
+        ctx.fillText(n.label, n.x + 12, n.y + 5);
+      });
+    };
+
+    const getPos = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+      };
+    };
+
+    canvas.addEventListener("pointerdown", (e) => {
+      const p = getPos(e);
+      let hit = -1;
+      nodes.forEach((n, idx) => {
+        if (Math.hypot(n.x - p.x, n.y - p.y) < 22) hit = idx;
+      });
+      if (hit >= 0) {
+        dragging = hit;
+        activeIdx = hit;
+        canvas.setPointerCapture(e.pointerId);
+        draw();
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (dragging === null) return;
+      const p = getPos(e);
+      nodes[dragging].x = Math.max(20, Math.min(canvas.width - 50, p.x));
+      nodes[dragging].y = Math.max(20, Math.min(canvas.height - 20, p.y));
+      draw();
+    });
+
+    const endDrag = () => {
+      dragging = null;
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    resetBtn.addEventListener("click", () => {
+      nodes = INITIAL.map((n) => ({ ...n }));
+      activeIdx = 0;
+      draw();
+    });
+
+    draw();
+  });
+</script>
+
 <style>
-  .vector-space {
-    margin-block: 32px;
-    padding: 26px 28px 22px;
+  .vec-space {
+    margin-block: 28px;
+    padding: 22px 24px 18px;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     box-shadow: var(--shadow);
@@ -90,64 +229,54 @@ const byLabel = (label: string) => points.find((point) => point.label === label)
   }
 
   .vs-head h3 {
-    margin: 0 0 18px;
+    margin: 0 0 14px;
     font-family: var(--serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 600;
   }
 
-  svg {
+  .vs-wrap {
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+
+  .vs-canvas {
+    display: block;
     width: 100%;
     height: auto;
-    background: var(--paper-sunk);
-    border: 1px solid var(--line);
+    cursor: grab;
+    touch-action: none;
   }
 
-  .vs-grid {
-    stroke: var(--line);
-    stroke-width: 0.25;
+  .vs-canvas:active {
+    cursor: grabbing;
   }
 
-  .vs-arrow {
-    stroke: var(--accent);
-    stroke-width: 0.8;
-    stroke-dasharray: 3 1.5;
-    animation: dash 2.2s linear infinite;
-    opacity: 0.75;
+  .vs-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
   }
 
-  .vs-point circle {
-    fill: var(--ink);
+  .vs-readout {
+    font-size: 13px;
+    color: var(--ink-soft);
   }
 
-  .vs-point text {
-    fill: var(--ink);
-    font-size: 3.6px;
-    font-family: var(--serif);
-  }
-
-  .vs-point {
-    animation: rise 0.45s calc(0.15s + var(--i) * 0.18s) both;
-  }
-
-  .vs-note {
-    margin: 14px 0 0;
-    color: var(--ink-faint);
+  .vs-reset {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
     font-size: 12px;
+    cursor: pointer;
   }
 
-  @keyframes dash {
-    to { stroke-dashoffset: -9; }
-  }
-
-  @keyframes rise {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-  }
-
-  @media (max-width: 640px) {
-    .vector-space {
-      padding: 22px 18px 18px;
-    }
+  .vs-reset:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 </style>

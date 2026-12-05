@@ -1,8 +1,8 @@
 ---
-title: "文字如何变成数字：分词、词向量与位置编码"
-description: "计算机只认识数字，不认识汉字和字母。这一篇讲透 Token 分词、Embedding 词向量，以及为什么“猫追狗”和“狗追猫”必须加上位置编码。"
+title: "电脑不认识汉字：怎么把一句话变成数字和坐标"
+description: "在搞懂 Attention 之前，先迈过第一道门槛：分词、词向量，以及为什么“猫追狗”和“狗追猫”必须加上位置编码。"
 pubDate: 2026-12-05
-tags: ["大语言模型", "Tokenizer", "Embedding", "位置编码"]
+tags: ["大语言模型", "Embedding", "位置编码", "零基础"]
 category: "llm"
 series: "从零手搓 Transformer"
 order: 1
@@ -13,113 +13,73 @@ import TokenizerLab from "../../components/TokenizerLab.astro";
 import VectorSpace from "../../components/VectorSpace.astro";
 import PositionalLab from "../../components/PositionalLab.astro";
 
-神经网络本质上是一台**做乘法和加法的计算器**。它既不认识汉字 `"猫"`，也不认识英文 `"hello"`。
+电脑其实是个大号计算器，它不认识 `"猫"`，也不认识 `"hello"`，它只会算加减乘除。想让神经网络读懂一句话，第一步必须把文字翻译成数字。
 
-要把一段话送进 Transformer，必须先经过三道工序：
-1. **分词（Tokenization）**：把句子切成一个个小碎片（Token），再查字典变成整数编号（ID）。
-2. **词向量（Embedding）**：把没有大小意义的整数编号，变成一排能表达语义坐标的浮点数向量。
-3. **位置编码（Positional Encoding）**：给每个词贴上“第几个出场”的位置指纹。
+这件事分三步走，每一步都有一个躲不开的理由。
 
----
+## 先把句子切碎，一人发一个编号
 
-## 一、第一步：分词与编号（Token → ID）
-
-切分文本有三种常见粒度：
-- **按字符切（Character-level）**：词表极小（几十到几千），代码最简单——我们后面手搓纯 Python Transformer 就用它，零门槛！
-- **按单词切（Word-level）**：词表会膨胀到几十万，遇到新词或拼写错误就抓瞎。
-- **子词切分（Subword / BPE）**：现代大模型（GPT、Claude、Llama）的标配。常见词整块保留（如 `"apple"`），罕见词拆成词根（如 `"un" + "believ" + "able"`），在词表大小与长度之间取得平衡。
-
-在下面的交互实验里，输入任意中英文句子，看看文本如何被切成 Token、分配 ID，并查表得到一个 8 维向量：
+最偷懒的切法是一个字一个字切，英文按字母切。下面这个输入框里，你可以随便打几个字，看看程序是怎么把句子切碎并编号的：
 
 <TokenizerLab />
 
-用纯 Python 写一个字符级分词器，只需要 6 行代码：
+用 Python 写出来也就 6 行，后面我们手搓完整 Transformer 时就用这个最简单的字符级切法：
 
 ```python
 text = "hello transformer"
-chars = sorted(set(text))               # 去重并排序，固定词表顺序
-stoi = {ch: i for i, ch in enumerate(chars)}  # 字符 -> ID
-itos = {i: ch for i, ch in enumerate(chars)}  # ID -> 字符
+chars = sorted(set(text))
+stoi = {ch: i for i, ch in enumerate(chars)}
+itos = {i: ch for i, ch in enumerate(chars)}
 
 encode = lambda s: [stoi[c] for c in s]
 decode = lambda ids: "".join(itos[i] for i in ids)
-
-print(encode("hello"))  # 例如: [3, 1, 4, 4, 6]
-print(decode([3, 1, 4, 4, 6]))  # "hello"
 ```
 
----
+真实的大模型（比如 GPT）用的稍微高级一点，叫 **BPE 子词切分**：常见词整个保留（比如 `"apple"` 算一个编号），生僻词才拆开，这样既不会词表太大，句子也不会太长。但原理上跟上面那 6 行字典查表没有任何区别。
 
-## 二、第二步：为什么编号还不够？词向量（Embedding）
+## 只有编号还不够：10 号不比 5 号“大两倍”
 
-拿到整数 ID 之后，能不能直接把 `[3, 1, 4, 4, 6]` 丢进神经网络计算？
+拿到 `[3, 1, 4, 4, 6]` 这一串编号后，千万别直接拿去算乘法。因为编号只是学号，`'猫'` 是 105 号，`'狗'` 是 892 号，并不代表狗比猫大 8 倍。
 
-**绝对不行。** 因为编号只是“学号”：
-- `'e'` 是 `1`，`'h'` 是 `3`，并不代表 `'h'` 是 `'e'` 的 3 倍。
-- `'猫'` 是 `105`，`'狗'` 是 `892`，数值相差很远，但它们的意思其实很接近。
+怎么办？给每个编号配一串专门用来描述它特点的小数，叫**词向量（Embedding）**。
 
-解决办法是建一张**词向量查表（Embedding Table）**：假设每个 Token 用 `C` 个数字（比如 `C = 32` 维，GPT-4 则是上万维）来描述。
+你可以把它想象成给每个词发一张“属性雷达图”：第 1 个数表示是不是动物，第 2 个数表示大不大，第 3 个数表示能不能吃……只不过这些维度不是人手动填的，而是模型在海量阅读里自己摸索出来的。
+
+最神奇的是，一旦每个词变成了一组坐标数字，意思相近的词在空间里会自动靠在一起。试着拖动下面画布里的圆点，把“猫”拖近“狗”或者拖远，看看右上角的相似度数值怎么变：
+
+<VectorSpace />
+
+代码里，词向量其实就是一张二维列表（查表就行）：
 
 ```python
 import random
 
 vocab_size = len(chars)
-d_model = 4  # 演示用 4 维向量
+d_model = 4  # 演示用 4 维，真实大模型有几千维
 
-# 一张 (vocab_size, d_model) 的大表，初始是随机小数，训练时自动调整
 wte = [[random.gauss(0, 0.1) for _ in range(d_model)] for _ in range(vocab_size)]
-
-# 查表：输入 ID=3，取出第 3 行向量
-vec_h = wte[stoi["h"]]
+vec_h = wte[stoi["h"]]  # 查出 'h' 的 4 维坐标
 ```
 
-训练开始后，反向传播会不断挪动每个词在空间里的坐标。意思或用法相近的词，坐标会自动聚到一起；甚至还能做“向量加减法”：
+## 最后的补丁：告诉模型谁站第几位
 
-<VectorSpace
-  eyebrow="语义空间"
-  title="词向量学出规律后，关系变成了几何方向"
-/>
+现在每个字都有了自己的坐标向量，但还漏了一件要命的事。
 
-这就是为什么你经常听说：**“词向量是词语在模型脑海里的坐标。”**
+后面我们要用的注意力机制（Attention），本质上是把句子里的词拿出来**两两对比**。它天生没有“先后顺序”的概念——在它眼里，“猫追狗”和“狗追猫”只不过是同一堆词换了个摆法，算出来的结果一模一样！
 
----
-
-## 三、第三步：位置编码（Positional Encoding）
-
-现在，句子里的每个词都变成了一排向量。但这里藏着一个大陷阱——**后面的注意力机制（Attention）本质上是“两两对比”，它天生分不清先后顺序！**
-
-如果不告诉模型每个词站在第几位，`"猫追狗"` 和 `"狗追猫"` 在模型眼里就是同一堆向量的不同摆法，算出来的结果会完全一样。
-
-解决办法简单得惊人：**再建一张“位置向量表” `wpe`（或者用正弦/余弦公式算出），然后直接加到词向量上：**
-
-```text
-输入向量 x[t] = 词向量 wte[id_t] + 位置向量 wpe[t]
-```
-
-在下面的实验里，试着切换“加上位置编码 / 去掉位置编码”，再点选不同的位置编号 `pos`，观察每个位置独特的波形指纹：
-
-<PositionalLab />
-
-用 Python 写出来，词向量 + 位置向量只有短短两行：
+怎么让模型分清词序？做法朴素到好笑：**再建一张“位置向量表” `wpe`，第 0 个位置固定加一份 0 号指纹，第 1 个位置固定加一份 1 号指纹……直接和词向量相加！**
 
 ```python
-# 假设 tokens 是一段长度 T <= BLOCK_SIZE 的 ID 列表
-# wte 形状: (vocab_size, C)，wpe 形状: (BLOCK_SIZE, C)
 x = [
     [tok_v + pos_v for tok_v, pos_v in zip(wte[tok_id], wpe[pos])]
     for pos, tok_id in enumerate(tokens)
 ]
-# 输出 x 的形状: (T, C) —— T 个词，每个词是一个 C 维向量
 ```
 
----
+点一点下面实验里的开关，对比一下加上位置编码前后，“猫追狗”和“狗追猫”的区别：
 
-## 四、这一步的产出：张量形状 `(T, C)`
+<PositionalLab />
 
-请记住这个贯穿整个 Transformer 系列的符号：
-- **`T`**（Time / Sequence Length）：当前这句话有多少个 Token（比如 `T = 8`）。
-- **`C`**（Channels / `d_model`）：每个 Token 用多少个数字表示（比如 `C = 32`）。
+好了，经过“切词编号 → 查词向量 → 加上位置向量”，原本的一句话现在变成了一排整齐的数字表格：假设句子有 `T` 个字，每个字有 `C` 个维度，这个表格的形状就是 `(T, C)`。
 
-经过分词、查词向量表、加上位置编码之后，一段原本人类可读的文字，正式变成了一个形状为 **`(T, C)`** 的二维数字矩阵。
-
-下一篇，我们就让这 `T` 个向量开始“互相聊天”——拆解大模型最核心的引擎：**自注意力机制（Self-Attention）**。
+下一篇，我们就让这 `T` 个字开始互相“打听消息”——拆解 Transformer 最核心的 **Self-Attention**。
