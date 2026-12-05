@@ -68,7 +68,6 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
       {article.data.references.length > 0 && (
         <section class="article-references" aria-labelledby="article-references-heading">
           <h2 id="article-references-heading">参考资料</h2>
-          <p>本文为整理稿，以下列出借鉴或直接引用的公开资料；如仍有遗漏，欢迎指出。</p>
           <ol>
             {article.data.references.map((ref) => (
               <li>
