@@ -1,6 +1,6 @@
 ---
 title: "多头注意力与 Transformer Block"
-description: "单头注意力看不过来怎么办？多头注意力、FFN、残差连接和 LayerNorm 各自在解决什么实际问题？动图看清数据流。"
+description: "为什么需要多头注意力？FFN、残差连接和归一化各自在解决什么麻烦？用最朴素的 Python 代码把整块积木搭起来。"
 pubDate: 2026-12-05
 tags: ["大语言模型", "Transformer", "多头注意力", "零基础"]
 category: "llm"
@@ -12,56 +12,87 @@ draft: false
 import MultiHeadLab from "../../components/MultiHeadLab.astro";
 import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
 
-上一篇写完的 Self-Attention，就像给每个词请了一个小助手去前文翻资料。但只请一个助手有个麻烦：一句话里同时藏着好几层关系——谁是主语、谁指代谁、哪两个字是固定搭配——让一个注意力头全包了，经常顾头不顾尾。
+上一篇写出了一个自注意力模块。不过在真实的大模型里，只算一次注意力往往不够用。
 
-## 多头注意力：把一根向量切成几份，各看各的
+一句话里同时有好几种关系：谁和谁是主谓关系、代词“它”指代前面的谁、哪两个字经常连在一起。如果只让一套 Q/K/V 去同时盯这么多事，效果会互相打架。
 
-工程上的解决办法意外地省事：**不增加计算量，直接把原来的 `C` 维向量切成 `H` 份。** 比如每个词本来是 16 维向量，分成 4 个头，每个头只管 4 维。
+## 多头注意力：把一长排数字拆成几组，各算各的
 
-这样 4 个头就能同时学出不同的“癖好”——有的专门抓代词指代，有的专门盯紧邻的词组。算完之后把 4 份结果重新拼回 16 维，乘一个 `Wo` 矩阵揉一揉就行。点一点下面四个标签，看看它们各自在看什么：
+工程上的做法很省事：**不用把模型变大，直接把每个词原本的向量切成几段。**
+
+比如每个词有 8 个小数，我们把它切成 2 份（2 个头）：前 4 个小数交给“第 1 个头”，专门负责找代词指代；后 4 个小数交给“第 2 个头”，专门负责看相邻的词。两个头各自按上一篇的方法算完，再把结果重新拼回 8 个小数。
+
+点一点下面四个标签，看看不同的注意力头在一句话里各自在看谁：
 
 <MultiHeadLab />
 
-代码写出来也很干脆，就是一个 `for` 循环按切片拆开算：
+用普通 Python 代码写出来，就是按切片拆开算，再拼回去：
 
 ```python
-q = linear(x_norm, wq)
-k = linear(x_norm, wk)
-v = linear(x_norm, wv)
+# 假设每个词的向量有 8 维，我们分成 2 个头，每头负责 4 维
+n_heads = 2
+head_dim = 4
 
-x_attn = []
-for h in range(N_HEAD):
-    s, e = h * HEAD_DIM, (h + 1) * HEAD_DIM
-    # 每个头只拿自己那几维去算 Attention
-    head_out = single_head_attention(q[s:e], k_hist_slice, v_hist_slice)
-    x_attn.extend(head_out)
+# 先通过线性层算出完整的 Q, K, V（每个词都是 8 维）
+# 然后按头拆开算
+head_outputs = []
+for h in range(n_heads):
+    start = h * head_dim
+    end = start + head_dim
 
-out = linear(x_attn, wo)
+    # 取出第 h 个头负责的那几列数字
+    Q_h = [vec[start:end] for vec in Q]
+    K_h = [vec[start:end] for vec in K]
+    V_h = [vec[start:end] for vec in V]
+
+    # 算这个头的自注意力（调用上一篇写的 self_attention）
+    out_h = self_attention(Q_h, K_h, V_h)
+    head_outputs.append(out_h)
+
+# 把 2 个头的结果重新拼回每个词 8 维
+merged = []
+for i in range(len(Q)):
+    # 第 i 个词：把第 0 个头的 4 个数和第 1 个头的 4 个数接起来
+    combined_vec = head_outputs[0][i] + head_outputs[1][i]
+    merged.append(combined_vec)
 ```
 
-## 为什么光有 Attention 还不够？
+## 为什么还需要 FFN、归一化和残差连接？
 
-Attention 干的活只是“把前文的信息按比例抄过来”。但光抄笔记不思考是不行的——模型还需要一个地方**消化这些信息、记住事实知识**。
+Attention 解决的是“去前文抄笔记”，但光抄笔记还不够，模型还需要一个地方自己把抄来的信息消化一下。另外，当我们把网络叠到十几层、几十层时，数字在层与层之间传来传去会遇到两个麻烦：
 
-于是人们在 Attention 后面又接了一个两层的普通神经网络，叫 **FFN（前馈网络）**。它的特点是每个词**各算各的，互不串门**：先把向量放大 4 倍（比如 16 维 → 64 维），过一个激活函数（如 ReLU 或 GELU），再压回 16 维。
+1. **数值越算越大或者越来越小**：所以每次进模块前，先用 **LayerNorm / RMSNorm（归一化）** 把这一排数字拉回均值为 0 附近的稳定范围。
+2. **层数一深，原始信息容易传丢**：解决办法叫**残差连接**，写法简单到不可思议——**把模块算出来的新结果，直接加回进入模块前的旧向量 `x` 上**。这样即使某一层暂时没算好，原始信息也能顺着加法一路无损传下去。
+3. **FFN（前馈网络）**：Attention 让词与词之间互通消息，而 FFN 是每个词**自己关起门来加工一下**——先通过一层乘法把维度放大 4 倍（比如 8 维变 32 维），把负数清零（ReLU），再乘回 8 维。
 
-但把这两层直接串起来叠个几十层，训练时立刻会遇到两个大坑：
-1. 层数一深，算着算着数字要么爆炸成无穷大，要么缩水成 0。所以每进一层之前，先用 **LayerNorm / RMSNorm** 把数值拉回稳当的区间。
-2. 信息穿过几十层后很容易“失真”。解决办法是修一条**残差高速路（`x = x + f(x)`）**：把加工前的原始向量直接加到加工后的结果上。就算某一层暂时没学明白，原始信息也能顺着高速路安全传下去。
-
-点一下下面演示器里的“自动演示”，跟着数据流走一遍完整的 **Transformer Block**：
+点一下下面演示器里的“下一步”，跟着数据流走一遍这几个步骤：
 
 <TransformerBlockSim />
 
-用代码写出来，一整个大名鼎鼎的 Transformer Block 核心其实就这四行：
+用代码写出来，一整个 Transformer Block 的主流程非常清楚：
 
 ```python
+def add_vectors(a, b):
+    # 把两个等长的列表对应元素相加（这就是残差连接）
+    result = []
+    for i in range(len(a)):
+        result.append(a[i] + b[i])
+    return result
+
 def transformer_block(x):
-    x = x + multi_head_attention(norm(x))
-    x = x + ffn(norm(x))
+    # 1. 先稳住数值，再算多头注意力，最后把结果加回原来的 x
+    x_norm1 = rmsnorm(x)
+    attn_out = multi_head_attention(x_norm1)
+    x = add_vectors(x, attn_out)
+
+    # 2. 再稳住数值，过一遍 FFN 思考层，再加回 x
+    x_norm2 = rmsnorm(x)
+    ffn_out = feed_forward(x_norm2)
+    x = add_vectors(x, ffn_out)
+
     return x
 ```
 
-正因为输入进来的形状是 `(T, C)`，走完一圈出来的形状**还是 `(T, C)`**，所以你可以像叠乐高一样，用一个简单的 `for` 循环把这样的盒子叠 2 层、12 层甚至 96 层。
+注意一个关键点：输入 `x` 的形状是 `(T, C)`，走完这一整个 `transformer_block` 出来的形状**依然是 `(T, C)`**。因为输入和输出的规格一模一样，所以我们可以把这样的 Block 叠 2 层、12 层甚至几十层。
 
-机器的骨架已经全部搭好了，但现在它肚子里的权重全是一堆随机数。下一篇来看它到底是怎么“学”的。
+到这里，模型的结构就已经搭完了。下一篇我们来看最后一步：一开始全是随机数的权重，是怎么通过“改错”学会说话的。
