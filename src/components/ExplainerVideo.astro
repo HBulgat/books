@@ -353,7 +353,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         ctx.textAlign = "center";
         ctx.fillText("「它」已吸收「猫」的语义 → 理解完成！", 320, 283);
       }
-    } else {
+    } else if (episode === "gpt-pipeline") {
       // gpt-pipeline
       ctx.fillStyle = muted;
       ctx.font = "12px monospace";
