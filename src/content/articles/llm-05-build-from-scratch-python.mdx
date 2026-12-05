@@ -11,10 +11,11 @@ draft: false
 
 import ShapeFlow from "../../components/ShapeFlow.astro";
 import ExplainerVideo from "../../components/ExplainerVideo.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 前面五篇把每块零件都单独算了一遍，现在我们把它们真正拼成一个能训练、能生成文字的微型 GPT。
 
-为了让你不需要折腾任何环境安装（不装 PyTorch，也不装 NumPy），仓库里的 `examples/micro_gpt.py` 只用到了 Python 自带的 `math` 和 `random` 两个标准库。
+为了让你不需要折腾任何环境安装（不装 PyTorch，也不装 NumPy），这份完整代码只用到了 Python 自带的 `math` 和 `random` 两个标准库（文章末尾可以直接一键展开并复制运行）。
 
 下面我们不直接甩出一大坨代码，而是分成 4 个小模块，一块一块地看清楚每一行到底在干嘛。
 
@@ -93,7 +94,7 @@ class Value:
                 child.grad = child.grad + g * node.grad
 ```
 
-（完整脚本 `examples/micro_gpt.py` 里还顺便补齐了减法、除法、`exp()` 和 `log()`，写法和上面完全一样。）
+（本文末尾的完整代码里还顺便补齐了减法、除法、`exp()` 和 `log()`，写法和上面完全一样。）
 
 ## 第 2 块：三个基础小工具（线性层、Softmax、归一化）
 
@@ -143,7 +144,7 @@ def rmsnorm(x):
 
 现在来看最核心的 `gpt_step`。这里采用的是**逐个字往前推**的写法：第 `pos_id` 个字进来后，算出它自己的 `q, k, v`，然后把 `k` 和 `v` 存进历史列表 `keys` 和 `values` 里。因为排在后面的字还没进来，历史列表里只有自己和之前的字——<strong>自动就实现了“不能偷看未来”</strong>。
 
-我们把 `gpt_step` 拆成 4 小段来看（完整拼装好的代码在仓库 `examples/micro_gpt.py` 里，读懂每一步再去看完整文件就会很轻松）：
+我们把 `gpt_step` 拆成 4 小段来看（完整拼装好的代码在文末可以展开查看，读懂每一步再去看完整代码就会很轻松）：
 
 **第 1 步**：查词向量表 `wte` 和位置表 `wpe`，对应相加并做一次归一化：
 
@@ -208,11 +209,17 @@ logits = linear(x, sd["lm_head"])
 
 ## 第 4 块：运行完整脚本，亲眼看它学会说话
 
-完整的可运行代码已经放在仓库的 `examples/micro_gpt.py`。在终端里直接输入：
+完整的可运行代码就在下面（点击即可展开并一键复制）。在电脑上新建一个 `micro_gpt.py` 文件把代码粘贴进去，然后在终端里运行：
 
 ```bash
-python3 examples/micro_gpt.py
+python3 micro_gpt.py
 ```
+
+<CollapsibleCode
+  src="examples/micro_gpt.py"
+  title="点击展开 / 复制完整可运行的 micro_gpt.py（零依赖，新建文件粘贴即可运行）"
+  filename="micro_gpt.py"
+/>
 
 程序会用上面这套结构（一共 4,128 个参数）在几句英文小语料上训练 180 步。你可以亲眼看到惩罚分 `loss` 从一开始瞎猜的 `3.04` 一路降到 `0.14`，最后给定提示词，它真的把句子补全出来了：
 
@@ -237,4 +244,4 @@ step 180/180 | loss = 0.1455
   title="18 秒串起整座 MicroGPT：前向预测与反向改错"
 />
 
-写到这里，你手里已经有一份不靠任何黑盒框架、每一行都能自己读懂并改动的 Transformer。试着去 `examples/micro_gpt.py` 里把 `CORPUS` 换成你自己想教它的几句话，重新跑一次看看效果吧。
+写到这里，你手里已经有一份不靠任何黑盒框架、每一行都能自己读懂并改动的 Transformer。试着把 `micro_gpt.py` 里的 `CORPUS` 换成你自己想教它的几句话，重新跑一次看看效果吧。
