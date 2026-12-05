@@ -1,6 +1,16 @@
 # 写作与互动组件
 
-文章放在 `src/content/articles/`，支持 Markdown 和 MDX。每篇文章需要 `title`、`description` 和 `pubDate`；`tags` 可选，`draft: true` 可用于暂存草稿。
+文章放在 `src/content/articles/`，支持 Markdown 和 MDX。每篇文章需要 `title`、`description` 和 `pubDate`；`tags` 可选，`draft: true` 可用于暂存草稿。`pubDate` 表示整理/发布日期，不代表逐篇写作用时。
+
+引用了公开资料时，请在 frontmatter 中填写 `references`，站点会在文末自动渲染“参考资料”：
+
+```yaml
+references:
+  - title: "资料标题"
+    author: "作者"
+    url: "https://example.com"
+    note: "本文借鉴了其中的哪部分。"
+```
 
 ## 在 MDX 中加入互动示例
 

@@ -38,11 +38,14 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
           {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
         </p>
         <p class="article-date">
-          {article.data.pubDate.toLocaleDateString("zh-CN", {
+          整理于 {article.data.pubDate.toLocaleDateString("zh-CN", {
             year: "numeric",
             month: "long",
             day: "numeric",
           })}
+        </p>
+        <p class="article-note">
+          本站按专题整理发布，日期为整理/发布日期，不代表逐篇写作用时；外部来源会在文末参考资料中列出。
         </p>
         <h1>{article.data.title}</h1>
         <p class="article-lede">{article.data.description}</p>
@@ -65,6 +68,21 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
       <div class="prose">
         <Content />
       </div>
+      {article.data.references.length > 0 && (
+        <section class="article-references" aria-labelledby="article-references-heading">
+          <h2 id="article-references-heading">参考资料</h2>
+          <p>本文为整理稿，以下列出借鉴或直接引用的公开资料；如仍有遗漏，欢迎指出。</p>
+          <ol>
+            {article.data.references.map((ref) => (
+              <li>
+                <a href={ref.url} target="_blank" rel="noopener noreferrer">{ref.title}</a>
+                {ref.author && <span class="reference-meta"> · {ref.author}</span>}
+                {ref.note && <span class="reference-note">{ref.note}</span>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {(previous || next) && (
         <nav class="article-nav" aria-label="文章导航">
           {

@@ -221,6 +221,16 @@ main,
   line-height: 1.9;
 }
 
+.intro-note {
+  max-width: 42em;
+  margin: 14px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  color: var(--ink-faint);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
 .intro-stamp {
   justify-self: end;
   align-self: center;
@@ -447,6 +457,65 @@ main,
   color: var(--ink-soft);
   font-size: 17px;
   line-height: 1.9;
+}
+
+.article-note {
+  margin: -4px 0 12px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.article-references {
+  margin-top: 48px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.article-references h2 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.article-references p {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.article-references ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.article-references li {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.article-references a {
+  color: var(--accent);
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.article-references a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.reference-meta {
+  color: var(--ink-faint);
+}
+
+.reference-note {
+  display: block;
+  color: var(--ink-faint);
+  font-size: 12px;
 }
 
 .article-tags {

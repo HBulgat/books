@@ -1,17 +1,32 @@
 ---
-title: "纯 Python 从零手搓一个 GPT"
-description: "不装 PyTorch 也不装 NumPy。从零解释自动求导、层归一化、多头自注意力到训练循环，每一段代码都配上逐行中文注释，让你彻底看懂并能自己写出来。"
+title: "纯 Python 读懂一个 GPT：microgpt 逐行拆解"
+description: "不装 PyTorch 也不装 NumPy。以 Andrej Karpathy 的 microgpt 为底本，逐行注释自动求导、层归一化、多头自注意力到训练循环，并说明本站改写了哪些部分。"
 pubDate: 2026-12-05
 tags: ["大语言模型", "Python", "手搓Transformer", "实战"]
 category: "llm"
 series: "从零手搓 Transformer"
 order: 5
 draft: false
+references:
+  - title: "microgpt：一个零依赖的纯 Python GPT"
+    author: "Andrej Karpathy"
+    url: "https://karpathy.github.io/2026/02/12/microgpt/"
+    note: "原始项目说明。本文中的 Value、RMSNorm、参数命名和整体训练结构均以此为实现底本。"
+  - title: "microgpt.py 源代码"
+    author: "Andrej Karpathy"
+    url: "https://gist.github.com/karpathy/8627fe009c40f57531cb18360106ce95"
+    note: "本站 micro_gpt.py 的主干参考；本站版本改为中文注释、小语料和教学输出。"
+  - title: "Andrej Karpathy Just Built an Entire GPT in 243 Lines of Python"
+    author: "Sumit Pandey / Towards Deep Learning"
+    url: "https://www.towardsdeeplearning.com/andrej-karpathy-just-built-an-entire-gpt-in-243-lines-of-python-7d66cfdfa301"
+    note: "中文拆解时参考的英文解读文章。"
 ---
 
 import ShapeFlow from "../../components/ShapeFlow.astro";
 import ExplainerVideo from "../../components/ExplainerVideo.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+> **出处说明**：本篇不是从零发明一套实现。`Value` 的拓扑排序反向传播、`rmsnorm` 以及 `wte`/`wpe`/`wq`/`wk`/`wv`/`wo`/`lm_head` 等参数命名，改写自 Andrej Karpathy 在 2026 年 2 月发布的 [microgpt](https://karpathy.github.io/2026/02/12/microgpt/)。本站做的是中文拆解、交互式示意图和可下载示例，不是原创算法或原始实现；原始链接与参考文章列在文末“参考资料”。
 
 前面五篇把每块零件都单独算了一遍，现在我们把它们真正拼成一个能训练、能生成文字的微型 GPT。
 

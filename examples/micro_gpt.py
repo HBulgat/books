@@ -1,4 +1,11 @@
-"""从零手搓一个能训练、会说话的微型 Transformer（纯 Python，零第三方依赖）。
+"""读懂一个能训练、会说话的微型 Transformer（纯 Python，零第三方依赖）。
+
+改写自 Andrej Karpathy 的 microgpt：
+- 项目说明：https://karpathy.github.io/2026/02/12/microgpt/
+- 原始源码：https://gist.github.com/karpathy/8627fe009c40f57531cb18360106ce95
+
+本站版本增加了中文注释、小语料和教学输出；Value 自动求导、RMSNorm、
+多头注意力与参数命名沿用原项目，并非独立原创实现。
 
 运行：
     python3 examples/micro_gpt.py
