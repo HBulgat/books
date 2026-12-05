@@ -12,6 +12,7 @@ draft: false
 import TokenizerLab from "../../components/TokenizerLab.astro";
 import VectorSpace from "../../components/VectorSpace.astro";
 import PositionalLab from "../../components/PositionalLab.astro";
+import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 电脑本质上只会做数字运算，它不认识 `"猫"`，也不认识 `"h"`。要把一句话交给神经网络处理，必须先经历三步翻译：先发编号，再换成词向量，最后贴上位置标签。
 
@@ -115,6 +116,11 @@ for token_id in ids:
 - 如果“猫”排在 <strong>第 2 位</strong>，就改用第 `2` 行去加：`[0.80+0.44, 0.20+0.16, -0.30+0.15] = [1.24, 0.36, -0.15]`
 
 点一点下面实验里的两个按钮，对照着上面这几行算式，看两句话里同一个“猫”字的数字变化：
+
+<ExplainerVideo
+  episode="pos-math"
+  title="18 秒动画：看位置向量是怎么一格一格加进词向量里的"
+/>
 
 <PositionalLab />
 

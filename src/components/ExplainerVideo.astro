@@ -1,6 +1,6 @@
 ---
 interface Props {
-  episode: "llm-loop" | "attention-qkv" | "gpt-pipeline";
+  episode: "llm-loop" | "attention-qkv" | "gpt-pipeline" | "pos-math" | "qkv-math";
   title?: string;
 }
 
@@ -66,6 +66,24 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         { end: 9.5, sub: "第 2 站：穿过 4 个注意力头看上下文，同时走上方「残差高速路」保留原始信息。" },
         { end: 14.0, sub: "第 3 站：经过 FFN（16→64→16）独立思考，最后投影出下一个字 'e' 的概率。" },
         { end: 18.0, sub: "第 4 站：算出猜错惩罚（Loss），梯度倒着流回每一层，把所有参数轻轻调准一点。" },
+      ],
+    },
+    "pos-math": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：「猫」查词向量表，拿到 3 个小数 [0.80, 0.20, -0.30]。" },
+        { end: 9.0, sub: "第 2 步：查位置表第 0 行（或代入 sin/cos 公式），拿到位置向量 [0.05, 0.45, -0.10]。" },
+        { end: 13.5, sub: "第 3 步：上下对齐，逐格直接相加：0.80+0.05=0.85、0.20+0.45=0.65、-0.30-0.10=-0.40。" },
+        { end: 18.0, sub: "第 4 步：同一个「猫」字在第 2 位会加第 2 行，算出 [1.24, 0.36, -0.15]，彻底分清顺序！" },
+      ],
+    },
+    "qkv-math": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：x=[1.0, 2.0] 乘以 W_Q 第 0 行 [0.5, 0.1] → 1.0×0.5 + 2.0×0.1 = 0.7（算出 Q[0]）。" },
+        { end: 9.0, sub: "第 2 步：x=[1.0, 2.0] 乘以 W_Q 第 1 行 [-0.2, 0.4] → 1.0×(-0.2) + 2.0×0.4 = 0.6（算出 Q[1]）。" },
+        { end: 13.5, sub: "第 3 步：同样方法乘 W_K 和 W_V 算出 K 和 V；再用 Q·K / √2 算出匹配分 0.48。" },
+        { end: 18.0, sub: "第 4 步：Softmax 把匹配分变成 72% 权重，再按 72% 把「猫」的 V 抄过来！" },
       ],
     },
   };
@@ -419,6 +437,163 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         ctx.font = "600 13px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("⬅ 反向传播梯度 (backward)：逐层微调权重", 320, 275);
+      }
+    } else if (episode === "pos-math") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("POSITIONAL ENCODING ARITHMETIC", 22, 26);
+
+      const cols = [190, 320, 450];
+      const wVals = ["0.80", "0.20", "-0.30"];
+      const pVals = ["0.05", "0.45", "-0.10"];
+      const rVals = ["0.85", "0.65", "-0.40"];
+
+      ctx.fillStyle = blue;
+      ctx.font = "600 14px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText("「猫」词向量", 135, 88);
+
+      if (t >= 4.5) {
+        ctx.fillStyle = green;
+        ctx.fillText("+ 位置 pos=0", 135, 152);
+      }
+      if (t >= 9) {
+        ctx.fillStyle = accent;
+        ctx.fillText("= 最终输入", 135, 224);
+      }
+
+      const activeCol = t >= 9 && t < 13.5 ? Math.min(2, Math.floor((t - 9) / 1.5)) : -1;
+
+      cols.forEach((cx, i) => {
+        const isHi = i === activeCol;
+        ctx.fillStyle = isHi ? "#2d3b46" : "#24231f";
+        ctx.strokeStyle = isHi ? blue : "#5a574c";
+        ctx.lineWidth = isHi ? 2.5 : 1.5;
+        roundRect(ctx, cx - 44, 64, 88, 38, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = cream; ctx.font = "600 15px monospace"; ctx.textAlign = "center";
+        ctx.fillText(wVals[i], cx, 89);
+
+        if (t >= 4.5) {
+          ctx.fillStyle = isHi ? "#283a28" : "#24231f";
+          ctx.strokeStyle = isHi ? green : "#5a574c";
+          roundRect(ctx, cx - 44, 128, 88, 38, 6);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = cream;
+          ctx.fillText(pVals[i], cx, 153);
+          ctx.fillStyle = green; ctx.font = "600 16px sans-serif";
+          ctx.fillText("+", cx, 118);
+        }
+
+        if (t >= 9 && (i <= activeCol || t >= 13.5)) {
+          ctx.fillStyle = accent; ctx.font = "600 16px sans-serif";
+          ctx.fillText("=", cx, 188);
+          ctx.fillStyle = isHi ? "#462820" : "#2a221f";
+          ctx.strokeStyle = accent;
+          roundRect(ctx, cx - 44, 200, 88, 40, 6);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = cream; ctx.font = "600 15px monospace";
+          ctx.fillText(rVals[i], cx, 226);
+        }
+      });
+
+      if (t >= 13.5) {
+        ctx.fillStyle = "#22201b";
+        ctx.strokeStyle = accent;
+        roundRect(ctx, 42, 262, 556, 46, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = cream; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("如果「猫」在第 2 位：加第 2 行 [0.44, 0.16, 0.15] → 结果变成 [1.24, 0.36, -0.15]", 320, 290);
+      }
+    } else if (episode === "qkv-math") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("HOW Q, K, V ARE CALCULATED", 22, 26);
+
+      if (t < 9) {
+        ctx.fillStyle = blue; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("输入向量 x", 85, 76);
+        ctx.fillStyle = "#24231f"; ctx.strokeStyle = blue; ctx.lineWidth = 2;
+        roundRect(ctx, 30, 90, 110, 44, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = cream; ctx.font = "600 15px monospace";
+        ctx.fillText("[1.0, 2.0]", 85, 118);
+
+        const rowIdx = t < 4.5 ? 0 : 1;
+        ctx.fillStyle = muted; ctx.font = "600 14px sans-serif";
+        ctx.fillText("权重表 W_Q", 270, 76);
+        const rows = ["[ 0.5, 0.1]", "[-0.2, 0.4]"];
+        rows.forEach((r, idx) => {
+          const ry = 90 + idx * 62;
+          const active = idx === rowIdx;
+          ctx.fillStyle = active ? "#3a2720" : "#24231f";
+          ctx.strokeStyle = active ? accent : "#5a574c";
+          ctx.lineWidth = active ? 2.5 : 1.5;
+          roundRect(ctx, 195, ry, 150, 44, 6);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = cream; ctx.font = "600 14px monospace";
+          ctx.fillText(r, 270, ry + 27);
+        });
+
+        ctx.strokeStyle = accent; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(142, 112);
+        ctx.lineTo(192, 112 + rowIdx * 62);
+        ctx.stroke();
+
+        ctx.fillStyle = accent; ctx.font = "600 14px sans-serif";
+        ctx.fillText("算出的 Q", 495, 76);
+        ctx.fillStyle = "#2a221f"; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+        roundRect(ctx, 415, 90, 165, 106, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = cream; ctx.font = "600 15px monospace";
+        ctx.fillText("Q[0] = 0.7", 497, 130);
+        if (rowIdx === 1) {
+          ctx.fillStyle = green;
+          ctx.fillText("Q[1] = 0.6", 497, 168);
+        }
+
+        ctx.fillStyle = "#22201b"; ctx.strokeStyle = "#4d4940";
+        roundRect(ctx, 30, 232, 550, 62, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = cream; ctx.font = "600 15px monospace";
+        ctx.fillText(
+          rowIdx === 0
+            ? "Q[0] = 1.0×0.5 + 2.0×0.1 = 0.5 + 0.2 = 0.7"
+            : "Q[1] = 1.0×(-0.2) + 2.0×0.4 = -0.2 + 0.8 = 0.6",
+          305,
+          268,
+        );
+      } else {
+        const cards = [
+          { x: 32, title: "1. 算Q,K,V", body: "各乘一次表", color: blue, show: true },
+          { x: 184, title: "2. 点积÷√2", body: "0.68÷1.41=0.48", color: accent, show: t >= 9.5 },
+          { x: 336, title: "3. Softmax", body: "猫占 72%", color: green, show: t >= 13.5 },
+          { x: 488, title: "4. 抄走 V", body: "0.72 × V_猫", color: accent, show: t >= 15.2 },
+        ];
+        cards.forEach((c, idx) => {
+          ctx.save();
+          ctx.globalAlpha = c.show ? 1 : 0.25;
+          ctx.fillStyle = "#24231f"; ctx.strokeStyle = c.color; ctx.lineWidth = 2;
+          roundRect(ctx, c.x, 95, 122, 92, 7);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = c.color; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText(c.title, c.x + 61, 130);
+          ctx.fillStyle = cream; ctx.font = "600 13px monospace";
+          ctx.fillText(c.body, c.x + 61, 162);
+          if (idx < 3) {
+            ctx.strokeStyle = muted; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(c.x + 124, 141); ctx.lineTo(c.x + 150, 141); ctx.stroke();
+          }
+          ctx.restore();
+        });
+        ctx.fillStyle = "#22201b"; ctx.strokeStyle = green;
+        roundRect(ctx, 32, 232, 578, 54, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = green; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("从 x 乘出 Q/K/V → 打分算百分比 → 按百分比抄走 V，全程只有加减乘除！", 321, 264);
       }
     }
   }

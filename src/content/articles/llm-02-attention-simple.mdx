@@ -73,6 +73,11 @@ def linear(x, W):
 # Q = linear(x, W_Q),  K = linear(x, W_K),  V = linear(x, W_V)
 ```
 
+<ExplainerVideo
+  episode="qkv-math"
+  title="18 秒动画：x 怎么乘出 Q、K、V，再一步步算出注意力"
+/>
+
 有了每个词的 `Q`、`K`、`V` 之后，接下来算注意力的过程一共就四步，我们用最简单的 Python 代码一步步写出来，不跳过任何细节。
 
 ### 第 1 步：算两个向量有多像（点积）
