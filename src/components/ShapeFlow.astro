@@ -8,7 +8,7 @@ interface Props {
 const {
   eyebrow = "形状变化",
   title = "数据一路怎么变形",
-  steps,
+  steps = [],
 } = Astro.props;
 const uid = `shape-flow-${Math.random().toString(36).slice(2, 8)}`;
 

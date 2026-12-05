@@ -25,6 +25,13 @@ import CodeTour from "../../components/CodeTour.astro";
 <ShapeFlow
   eyebrow="全流程形状图"
   title="一个字符序列如何穿过 MicroGPT"
+  steps={[
+    { label: "分词 ID", shape: "1 × 16", note: "把字符序列变成整数 ID，每次送入当前位置 token_id 与 pos_id。" },
+    { label: "词+位向量", shape: "1 × 16", note: "查 wte[token_id] 与 wpe[pos_id] 相加并过 RMSNorm，得到 16 维向量。" },
+    { label: "多头注意力", shape: "4 × 4", note: "把 16 维拆成 4 个头（每头 4 维），与历史 KV Cache 算注意力后拼回 16 维。" },
+    { label: "FFN 升维", shape: "1 × 64", note: "经过 w1 升维到 4C = 64 维并过 ReLU 激活，再用 w2 压回 16 维。" },
+    { label: "输出 Logits", shape: "1 × 19", note: "乘以 lm_head 投影到词表大小（19 个字符），经 Softmax 算出下一字概率。" },
+  ]}
 />
 
 ---
