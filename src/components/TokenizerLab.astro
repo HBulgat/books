@@ -5,8 +5,8 @@ interface Props {
 }
 
 const {
-  eyebrow = "交互实验 · 分词与词向量",
-  title = "实时输入文本，看文字如何变成 ID 与 8 维向量",
+  eyebrow = "交互实验 · 编号与词向量",
+  title = "实时输入句子，看字如何变成 ID，以及词向量是怎么来的",
 } = Astro.props;
 const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -18,7 +18,7 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
   </div>
 
   <div class="tl-input-wrap">
-    <label for={`${uid}-input`}>输入任意中英文句子：</label>
+    <label for={`${uid}-input`}>输入任意中英文句子（下面会按顺序给每个不重复的词发编号）：</label>
     <input
       id={`${uid}-input`}
       type="text"
@@ -34,22 +34,28 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
   </div>
 
   <div class="tl-tokens-box">
-    <div class="tl-sub">1. 切分 Token 并查表映射为整数 ID（点击任意 Token 查看它的词向量）：</div>
+    <div class="tl-sub">1. 切分并按顺序发编号（0, 1, 2... 不重复的词各占一个号），点击任意词看它的向量：</div>
     <div class="tl-chips" data-tok-chips></div>
   </div>
 
   <div class="tl-vec-panel">
-    <div class="tl-sub">
-      2. 词向量（Embedding）—— <strong data-tok-selected>请选择上方 Token</strong>
+    <div class="tl-mode-bar">
+      <span class="tl-sub-inline">2. 它的 8 个小数（词向量）从哪来？切换看看：</span>
+      <div class="tl-modes" role="group" aria-label="词向量训练前后对比">
+        <button type="button" data-tok-mode="init" aria-pressed="true">训练前（纯随机乱数）</button>
+        <button type="button" data-tok-mode="trained" aria-pressed="false">训练后（被语料调准了）</button>
+        <button type="button" class="tl-reroll" data-tok-reroll>🎲 重新随机</button>
+      </div>
     </div>
+
+    <div class="tl-selected-title" data-tok-selected></div>
     <div class="tl-heatmap" data-tok-heatmap></div>
     <p class="tl-vec-note" data-tok-sim></p>
   </div>
 </section>
 
 <script>
-  // 预设语义向量（8 维），让同义词/同类词具有真实可感的余弦相似度
-  const SEMANTIC_VECS: Record<string, number[]> = {
+  const TRAINED_VECS: Record<string, number[]> = {
     "猫": [0.85, 0.72, -0.30, 0.15, 0.65, -0.40, 0.22, 0.55],
     "狗": [0.82, 0.68, -0.25, 0.18, 0.60, -0.35, 0.28, 0.52],
     "鱼": [0.40, 0.80, 0.55, -0.20, 0.15, 0.30, -0.45, 0.10],
@@ -63,7 +69,6 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
   };
 
   function tokenizeText(text: string): string[] {
-    // 简易演示分词：识别常见词组与英文单词，其余按单字切分
     const dict = ["transformer", "hello", "喜欢", "骨头", "国王", "女王"];
     const result: string[] = [];
     let i = 0;
@@ -86,23 +91,6 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
     return result;
   }
 
-  function hashId(token: string): number {
-    let h = 0;
-    for (let i = 0; i < token.length; i++) {
-      h = (h * 131 + token.charCodeAt(i)) % 997;
-    }
-    return h + 10;
-  }
-
-  function getVec(token: string): number[] {
-    if (SEMANTIC_VECS[token]) return SEMANTIC_VECS[token];
-    const id = hashId(token);
-    return Array.from({ length: 8 }, (_, d) => {
-      const val = Math.sin(id * 1.7 + d * 2.3) * 0.85;
-      return Number(val.toFixed(2));
-    });
-  }
-
   function cosineSim(a: number[], b: number[]): number {
     let dot = 0, na = 0, nb = 0;
     for (let i = 0; i < a.length; i++) {
@@ -117,17 +105,49 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
     const input = root.querySelector<HTMLInputElement>("[data-tok-input]");
     const sampleBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-tok-sample]"));
     const chipsEl = root.querySelector<HTMLElement>("[data-tok-chips]");
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-tok-mode]"));
+    const rerollBtn = root.querySelector<HTMLButtonElement>("[data-tok-reroll]");
     const selectedEl = root.querySelector<HTMLElement>("[data-tok-selected]");
     const heatmapEl = root.querySelector<HTMLElement>("[data-tok-heatmap]");
     const simEl = root.querySelector<HTMLElement>("[data-tok-sim]");
 
-    if (!input || !chipsEl || !selectedEl || !heatmapEl || !simEl) return;
+    if (!input || !chipsEl || !rerollBtn || !selectedEl || !heatmapEl || !simEl) return;
 
     let selectedIndex = 0;
+    let mode: "init" | "trained" = "init";
+    let seed = 1;
+
+    const getRandomVec = (id: number): number[] => {
+      return Array.from({ length: 8 }, (_, d) => {
+        const raw = Math.sin((id + 1) * 19.31 * seed + (d + 1) * 7.13) * 0.25;
+        return Number(raw.toFixed(2));
+      });
+    };
+
+    const getTrainedVec = (tok: string, id: number): number[] => {
+      if (TRAINED_VECS[tok]) return TRAINED_VECS[tok];
+      return Array.from({ length: 8 }, (_, d) => Number((Math.sin(id * 2.1 + d * 1.7) * 0.7).toFixed(2)));
+    };
+
+    const getVec = (tok: string, id: number) =>
+      mode === "init" ? getRandomVec(id) : getTrainedVec(tok, id);
 
     const render = () => {
       const tokens = tokenizeText(input.value || " ");
       if (selectedIndex >= tokens.length) selectedIndex = 0;
+
+      // 按出现顺序分配 0, 1, 2... 绝对不碰撞的整数编号（就像 Python 里的 stoi）
+      const stoi: Record<string, number> = {};
+      let nextId = 0;
+      tokens.forEach((tok) => {
+        if (!(tok in stoi)) {
+          stoi[tok] = nextId;
+          nextId += 1;
+        }
+      });
+
+      modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tokMode === mode)));
+      rerollBtn.style.display = mode === "init" ? "inline-block" : "none";
 
       chipsEl.innerHTML = "";
       tokens.forEach((tok, idx) => {
@@ -136,7 +156,7 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
         btn.className = "tl-chip";
         btn.setAttribute("aria-pressed", String(idx === selectedIndex));
         const display = tok === " " ? "␣" : tok;
-        btn.innerHTML = `<span class="tl-tok">${display}</span><span class="tl-id">#${hashId(tok)}</span>`;
+        btn.innerHTML = `<span class="tl-tok">${display}</span><span class="tl-id">编号 ${stoi[tok]}</span>`;
         btn.addEventListener("click", () => {
           selectedIndex = idx;
           render();
@@ -145,40 +165,44 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
       });
 
       const activeTok = tokens[selectedIndex];
-      const vec = getVec(activeTok);
-      selectedEl.textContent = `「${activeTok === " " ? "空格" : activeTok}」 (ID: ${hashId(activeTok)})`;
+      const activeId = stoi[activeTok];
+      const vec = getVec(activeTok, activeId);
+      selectedEl.textContent = `当前选中：「${activeTok === " " ? "空格" : activeTok}」（编号 ${activeId}）`;
 
       heatmapEl.innerHTML = "";
       vec.forEach((v, d) => {
         const cell = document.createElement("div");
         cell.className = "tl-dim";
-        const intensity = Math.min(1, Math.abs(v));
+        const intensity = Math.min(1, Math.abs(v) * (mode === "init" ? 2.2 : 1));
         const bg = v >= 0
-          ? `rgba(156, 63, 43, ${(0.15 + intensity * 0.75).toFixed(2)})`
-          : `rgba(45, 90, 120, ${(0.15 + intensity * 0.75).toFixed(2)})`;
-        const textColor = intensity > 0.5 ? "#fcf9f2" : "var(--ink)";
+          ? `rgba(156, 63, 43, ${(0.12 + intensity * 0.72).toFixed(2)})`
+          : `rgba(45, 90, 120, ${(0.12 + intensity * 0.72).toFixed(2)})`;
+        const textColor = intensity > 0.55 ? "#fcf9f2" : "var(--ink)";
         cell.style.background = bg;
         cell.style.color = textColor;
-        cell.innerHTML = `<span class="tl-d-idx">d${d}</span><span class="tl-d-val">${v.toFixed(2)}</span>`;
+        cell.innerHTML = `<span class="tl-d-idx">第${d}维</span><span class="tl-d-val">${v.toFixed(2)}</span>`;
         heatmapEl.appendChild(cell);
       });
 
-      // 计算与句子中其他 Token 的最高相似度
       let bestTok = "";
       let bestSim = -2;
       tokens.forEach((other, idx) => {
         if (idx === selectedIndex || other === activeTok) return;
-        const s = cosineSim(vec, getVec(other));
+        const s = cosineSim(vec, getVec(other, stoi[other]));
         if (s > bestSim) {
           bestSim = s;
           bestTok = other;
         }
       });
 
-      if (bestTok) {
-        simEl.textContent = `在当前句子中，与「${activeTok}」向量方向最接近的是「${bestTok}」（余弦相似度 ${bestSim.toFixed(2)}）。`;
+      if (mode === "init") {
+        simEl.textContent = bestTok
+          ? `刚初始化时，这些小数全是用 random 瞎掷骰子生成的（并不是人手填的）！此时「${activeTok}」和最接近的「${bestTok}」相似度只有 ${bestSim.toFixed(2)}，彼此毫无规律。点右边「训练后」看看训练完会怎样！`
+          : "刚初始化时，这些小数全是用 random 随机生成的，模型还什么都不懂。";
       } else {
-        simEl.textContent = "输入多个不同的词，可以看到词与词之间的余弦相似度。";
+        simEl.textContent = bestTok
+          ? `训练后（以常见语料为例示意）：因为「猫」和「狗」经常出现在“__喜欢吃…”这种相似的句子里，反向传播把它们的 8 个数字慢慢推到了相近方向——现在「${activeTok}」和「${bestTok}」相似度达到 ${bestSim.toFixed(2)}！`
+          : "训练后，每个词的这组数字会反映它在句子里的用法。";
       }
     };
 
@@ -195,14 +219,26 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
       });
     });
 
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = (btn.dataset.tokMode as "init" | "trained") ?? "init";
+        render();
+      });
+    });
+
+    rerollBtn.addEventListener("click", () => {
+      seed += 1;
+      render();
+    });
+
     render();
   });
 </script>
 
 <style>
   .tok-lab {
-    margin-block: 32px;
-    padding: 26px 28px 22px;
+    margin-block: 28px;
+    padding: 22px 24px 18px;
     border: 1px solid var(--line-strong);
     background: var(--paper-bright);
     box-shadow: var(--shadow);
@@ -217,16 +253,16 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .tl-head h3 {
-    margin: 0 0 18px;
+    margin: 0 0 16px;
     font-family: var(--serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 600;
   }
 
   .tl-input-wrap {
     display: grid;
     gap: 8px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
 
   .tl-input-wrap label {
@@ -274,7 +310,7 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
 
   .tl-chips :global(.tl-chip) {
@@ -314,6 +350,49 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
     border-top: 1px solid var(--line);
   }
 
+  .tl-mode-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .tl-sub-inline {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .tl-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tl-modes button {
+    padding: 5px 10px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tl-modes button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .tl-selected-title {
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
   .tl-heatmap {
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -327,7 +406,6 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
     padding: 8px 4px;
     border: 1px solid var(--line);
     font-family: var(--mono);
-    transition: background-color 0.25s ease;
   }
 
   .tl-heatmap :global(.tl-d-idx) {
@@ -338,21 +416,21 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
   .tl-heatmap :global(.tl-d-val) {
     font-size: 12px;
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
 
   .tl-vec-note {
     margin: 14px 0 0;
-    padding: 10px 14px;
-    border-left: 2px solid var(--accent);
-    background: var(--paper-sunk);
-    color: var(--ink-soft);
+    padding: 12px 14px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
     font-size: 13px;
+    line-height: 1.75;
   }
 
   @media (max-width: 640px) {
     .tok-lab {
-      padding: 22px 18px 18px;
+      padding: 20px 16px 16px;
     }
     .tl-heatmap {
       grid-template-columns: repeat(4, minmax(0, 1fr));
