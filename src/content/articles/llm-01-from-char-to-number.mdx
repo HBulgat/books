@@ -13,6 +13,7 @@ import TokenizerLab from "../../components/TokenizerLab.astro";
 import VectorSpace from "../../components/VectorSpace.astro";
 import PositionalLab from "../../components/PositionalLab.astro";
 import ExplainerVideo from "../../components/ExplainerVideo.astro";
+import Tex from "../../components/Tex.astro";
 
 电脑本质上只会做数字运算，它不认识 `"猫"`，也不认识 `"h"`。要把一句话交给神经网络处理，必须先经历三步翻译：先发编号，再换成词向量，最后贴上位置标签。
 
@@ -101,11 +102,10 @@ for token_id in ids:
 
 1. <strong>做法 A：查表 + 训练调出来（GPT-2 和本文第 5 篇手搓代码用的就是这个）</strong>
    位置表 `pos_vectors` **没有任何公式**——它和词向量表一样，开局全是用 `random.gauss(0, 0.1)` 随机生成的乱数，训练时顺着梯度一起微调。
-2. <strong>做法 B：用 `sin / cos` 公式直接算出来（2017 年初代 Transformer 论文用的办法）</strong>
-   如果不想靠随机初始化慢慢学，也可以直接套公式算第 `pos` 个位置、第 `i` 维的数字（假设总维度为 `d`）：
-   - 偶数维（`0, 2, 4...`）：`sin(pos / 10000^(i / d))`
-   - 奇数维（`1, 3, 5...`）：`cos(pos / 10000^((i-1) / d))`
-   拿 `d = 4`、`pos = 1` 代入公式算一遍：第 0 维是 `sin(1 / 1) = 0.84`，第 1 维是 `cos(1 / 1) = 0.54`，第 2 维是 `sin(1 / 100) = 0.01`，第 3 维是 `cos(1 / 100) = 1.00`。每个位置算出来的数字都不一样，而且是固定公式算死的。
+2. <strong>做法 B：用 <Tex f="\sin / \cos" /> 公式直接算出来（2017 年初代 Transformer 论文用的办法）</strong>
+   如果不想靠随机初始化慢慢学，也可以直接套公式算第 <Tex f="\text{pos}" /> 个位置、第 <Tex f="2k" />（偶数）和 <Tex f="2k+1" />（奇数）维的数字（假设总维度为 <Tex f="d" />）：
+   <Tex block f="\text{PE}(\text{pos}, 2k) = \sin\!\left(\frac{\text{pos}}{10000^{2k/d}}\right), \qquad \text{PE}(\text{pos}, 2k+1) = \cos\!\left(\frac{\text{pos}}{10000^{2k/d}}\right)" />
+   拿 <Tex f="d = 4" />、<Tex f="\text{pos} = 1" /> 代入公式算一遍：第 0 维是 <Tex f="\sin(1) = 0.84" />，第 1 维是 <Tex f="\cos(1) = 0.54" />，第 2 维是 <Tex f="\sin(0.01) = 0.01" />，第 3 维是 <Tex f="\cos(0.01) = 1.00" />。每个位置算出来的数字都不一样，而且是固定公式算死的。
 
 不管用哪种做法拿到位置数字，<strong>下一步的计算完全一样：和词向量对应相加。</strong>
 

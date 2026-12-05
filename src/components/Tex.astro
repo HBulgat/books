@@ -1,0 +1,16 @@
+---
+interface Props {
+  f: string;
+  block?: boolean;
+}
+
+const { f, block = false } = Astro.props;
+---
+
+{
+  block ? (
+    <div class="tex-block" data-tex={f} data-display="true">{f}</div>
+  ) : (
+    <span class="tex-inline" data-tex={f} data-display="false">{f}</span>
+  )
+}

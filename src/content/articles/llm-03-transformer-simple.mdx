@@ -11,6 +11,7 @@ draft: false
 
 import MultiHeadLab from "../../components/MultiHeadLab.astro";
 import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
+import Tex from "../../components/Tex.astro";
 
 上一篇写出了一个自注意力模块。不过在真实的大模型里，只算一次注意力往往不够用。
 
@@ -22,7 +23,7 @@ import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
 
 比如每个词有 8 个小数，我们把它切成 2 份（2 个头）：前 4 个小数交给“第 1 个头”，后 4 个小数交给“第 2 个头”。
 
-你可能会担心：“切成一半后，每个头不就只看到一半特征了吗？”其实不会——在切片之前，`Q = X @ W_Q` 已经把原本的 8 维重新线性组合了一遍，每一维里都混入了原始信息，然后再切分就不会丢特征了。
+你可能会担心：“切成一半后，每个头不就只看到一半特征了吗？”其实不会——在切片之前，<Tex f="Q = X W_Q" /> 已经把原本的 8 维重新线性组合了一遍，每一维里都混入了原始信息，然后再切分就不会丢特征了。
 
 点一点下面四个标签，看看不同的注意力头在一句话里各自在看谁：
 

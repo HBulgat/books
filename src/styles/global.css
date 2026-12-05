@@ -1222,3 +1222,22 @@ main,
     grid-column: 2;
   }
 }
+
+/* LaTeX 数学公式 */
+
+.tex-inline .katex {
+  font-size: 1.04em;
+}
+
+.tex-block {
+  overflow-x: auto;
+  margin: 1.4em 0;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  background: var(--paper-bright);
+  text-align: center;
+}
+
+.tex-block .katex-display {
+  margin: 0;
+}
