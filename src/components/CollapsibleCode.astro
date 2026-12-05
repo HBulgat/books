@@ -10,7 +10,7 @@ interface Props {
 
 const {
   src,
-  title = "点击展开 / 复制完整可运行代码",
+  title = "点击展开 / 下载完整可运行代码",
   filename = path.basename(src),
 } = Astro.props;
 
@@ -21,12 +21,18 @@ const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
 <details class="code-drawer" data-code-drawer>
   <summary class="cd-summary">
     <span class="cd-title">{title}</span>
-    <span class="cd-meta">{filename} · 展开查看</span>
+    <span class="cd-actions">
+      <button type="button" class="cd-dl" data-cd-download={filename}>下载 {filename}</button>
+      <span class="cd-meta">展开查看</span>
+    </span>
   </summary>
   <div class="cd-body">
     <div class="cd-toolbar">
-      <span class="cd-hint">新建一个 <code>{filename}</code> 文件，把下面代码全选粘贴进去即可运行</span>
-      <button type="button" class="cd-copy" data-cd-copy>复制全部代码</button>
+      <span class="cd-hint">可直接点击下载 <code>{filename}</code>，或复制下方代码运行</span>
+      <span class="cd-toolbar-btns">
+        <button type="button" class="cd-dl" data-cd-download={filename}>下载 {filename}</button>
+        <button type="button" class="cd-copy" data-cd-copy>复制全部代码</button>
+      </span>
     </div>
     <pre class="cd-pre"><code data-cd-code>{code}</code></pre>
   </div>
@@ -34,21 +40,42 @@ const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
 
 <script>
   document.querySelectorAll<HTMLElement>("[data-code-drawer]").forEach((root) => {
-    const btn = root.querySelector<HTMLButtonElement>("[data-cd-copy]");
+    const copyBtn = root.querySelector<HTMLButtonElement>("[data-cd-copy]");
+    const dlBtns = root.querySelectorAll<HTMLButtonElement>("[data-cd-download]");
     const codeEl = root.querySelector<HTMLElement>("[data-cd-code]");
-    if (!btn || !codeEl) return;
+    if (!codeEl) return;
 
-    btn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(codeEl.textContent ?? "");
-        const prev = btn.textContent;
-        btn.textContent = "已复制 ✓";
-        setTimeout(() => {
-          btn.textContent = prev || "复制全部代码";
-        }, 1800);
-      } catch {
-        btn.textContent = "请手动全选复制";
-      }
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(codeEl.textContent ?? "");
+          const prev = copyBtn.textContent;
+          copyBtn.textContent = "已复制 ✓";
+          setTimeout(() => {
+            copyBtn.textContent = prev || "复制全部代码";
+          }, 1800);
+        } catch {
+          copyBtn.textContent = "请手动全选复制";
+        }
+      });
+    }
+
+    dlBtns.forEach((dlBtn) => {
+      dlBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const text = codeEl.textContent ?? "";
+        const filename = dlBtn.dataset.cdDownload || "script.py";
+        const blob = new Blob([text], { type: "text/x-python;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
     });
   });
 </script>
@@ -71,6 +98,7 @@ const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
     list-style: none;
     font-weight: 600;
     color: var(--ink);
+    flex-wrap: wrap;
   }
 
   .cd-summary::-webkit-details-marker {
@@ -80,6 +108,14 @@ const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
   .cd-title {
     color: var(--accent);
     font-size: 14px;
+  }
+
+  .cd-actions,
+  .cd-toolbar-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 
   .cd-meta {
@@ -108,14 +144,24 @@ const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
     color: var(--ink-soft);
   }
 
-  .cd-copy {
+  .cd-copy,
+  .cd-dl {
     padding: 5px 12px;
     border: 1px solid var(--accent);
-    background: var(--accent);
-    color: var(--paper-bright);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .cd-dl {
+    background: var(--accent);
+    color: var(--paper-bright);
+  }
+
+  .cd-copy {
+    background: transparent;
+    color: var(--accent);
   }
 
   .cd-pre {

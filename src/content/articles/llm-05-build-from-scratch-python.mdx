@@ -15,7 +15,7 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 前面五篇把每块零件都单独算了一遍，现在我们把它们真正拼成一个能训练、能生成文字的微型 GPT。
 
-为了让你不需要折腾任何环境安装（不装 PyTorch，也不装 NumPy），这份完整代码只用到了 Python 自带的 `math` 和 `random` 两个标准库（文章末尾可以直接一键展开并复制运行）。
+为了让你不需要折腾任何环境安装（不装 PyTorch，也不装 NumPy），这份完整代码只用到了 Python 自带的 `math` 和 `random` 两个标准库（文章末尾可以直接点击下载 `micro_gpt.py` 文件或展开查看）。
 
 下面我们不直接甩出一大坨代码，而是分成 4 个小模块，一块一块地看清楚每一行到底在干嘛。
 
@@ -209,7 +209,7 @@ logits = linear(x, sd["lm_head"])
 
 ## 第 4 块：运行完整脚本，亲眼看它学会说话
 
-完整的可运行代码就在下面（点击即可展开并一键复制）。在电脑上新建一个 `micro_gpt.py` 文件把代码粘贴进去，然后在终端里运行：
+完整的可运行脚本就在下面，点击按钮即可直接下载 `micro_gpt.py` 文件（也可以展开在线阅读或复制）。下载后在终端里切到下载目录运行：
 
 ```bash
 python3 micro_gpt.py
@@ -217,7 +217,7 @@ python3 micro_gpt.py
 
 <CollapsibleCode
   src="examples/micro_gpt.py"
-  title="点击展开 / 复制完整可运行的 micro_gpt.py（零依赖，新建文件粘贴即可运行）"
+  title="完整可运行的 micro_gpt.py（零依赖，点击右侧直接下载或展开查看）"
   filename="micro_gpt.py"
 />
 
