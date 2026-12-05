@@ -49,52 +49,36 @@ import ExplainerVideo from "../../components/ExplainerVideo.astro";
 
 ```python
 text = "hello world hello python"
-
-# 1. 准备一个空字典，用来记录统计结果
-#    最后希望变成这样：table['h'] = {'e': 2}
 table = {}
 
-# 2. 从第 0 个字遍历到倒数第 2 个字
+# 遍历相邻的两个字：current -> nxt
 for i in range(len(text) - 1):
-    current = text[i]      # 当前看到的字
-    nxt = text[i + 1]      # 紧跟在后面的下一个字
-
-    # 如果字典里还没见过 current，先给它建一个小字典
+    current = text[i]
+    nxt = text[i + 1]
     if current not in table:
         table[current] = {}
-
-    # 如果小字典里还没见过 nxt，次数先记为 0
     if nxt not in table[current]:
         table[current][nxt] = 0
-
-    # 出现次数加 1
     table[current][nxt] = table[current][nxt] + 1
 ```
 
-上面这段循环跑完后，`table['h']` 里装的就是 `{'e': 2, 'o': 1}`（因为在 `"hello"` 里 `'h'` 后面是 `'e'`，而在 `"python"` 里 `'h'` 后面是 `'o'`）。
+跑完上面这段循环，`table['h']` 里装的就是 `{'e': 2, 'o': 1}`（因为在 `"hello"` 里 `'h'` 后面是 `'e'`，而在 `"python"` 里 `'h'` 后面是 `'o'`）。
 
-接着我们写一个 `guess` 函数，输入一个字，找出它后面出现次数最多的那个字：
+接着写一个 `guess` 函数，挑出某个字后面出现次数最多的那个字：
 
 ```python
 def guess(char):
-    # 如果训练材料里根本没出现过这个字，就没法猜
     if char not in table:
         return None
-
-    options = table[char]  # 取出这个字后面的所有候选统计，比如 {'e': 2, 'o': 1}
     best_char = None
     best_count = -1
-
-    # 一个个对比，找出次数最多的那个字
-    for candidate, count in options.items():
+    for candidate, count in table[char].items():
         if count > best_count:
             best_count = count
             best_char = candidate
-
     return best_char
 
 print("'h' 后面最可能出现：", guess('h'))  # 输出 'e'
-print("'l' 后面最可能出现：", guess('l'))  # 输出 'l'
 ```
 
 这就是一个最朴素的语言模型：它记住了统计规律，能猜下一个字。

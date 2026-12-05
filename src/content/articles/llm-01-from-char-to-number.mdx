@@ -26,25 +26,19 @@ import PositionalLab from "../../components/PositionalLab.astro";
 用 Python 实现这个“字符 ↔ 编号”的翻译本，只需要两个普通字典和一个 `for` 循环：
 
 ```python
-text = "hello"
-
-# 1. 取出所有不重复的字符，并排好序：['e', 'h', 'l', 'o']
-chars = sorted(set(text))
-
-# 2. 建两本对照字典
-stoi = {}  # string to int：查某个字对应的编号
-itos = {}  # int to string：查某个编号对应的字
-
+chars = sorted(set("hello"))  # 取出不重复字符并排序: ['e', 'h', 'l', 'o']
+stoi = {}                     # 字 -> 编号
 for index, ch in enumerate(chars):
     stoi[ch] = index
-    itos[index] = ch
+```
 
-# 3. 试着把 "hello" 翻译成一串数字
+建好对照表后，只要一个循环就能把 `"hello"` 翻译成一串数字：
+
+```python
 ids = []
 for ch in "hello":
     ids.append(stoi[ch])
-
-print("编号结果：", ids)  # 输出: [1, 0, 2, 2, 3]
+print(ids)  # 输出: [1, 0, 2, 2, 3]
 ```
 
 ## 第二步：词向量到底是什么？那些小数是从哪来的？
@@ -72,20 +66,19 @@ print("编号结果：", ids)  # 输出: [1, 0, 2, 2, 3]
 
 ```python
 import random
-
-vocab_size = len(chars)  # 一共有几个不同的字（这里 'e','h','l','o' 共 4 个）
-d_model = 3              # 每个字用几个小数表示（演示用 3 个）
-
-# 建一张空的词向量表：word_vectors[编号] -> [小数1, 小数2, 小数3]
+d_model = 3
 word_vectors = {}
-for token_id in range(vocab_size):
+
+for token_id in range(len(chars)):
     vec = []
     for d in range(d_model):
-        # 刚开局不知道填什么，先用高斯分布随机生成接近 0 的小数
-        vec.append(round(random.gauss(0, 0.1), 4))
+        vec.append(round(random.gauss(0, 0.1), 4))  # 开局随机填小数
     word_vectors[token_id] = vec
+```
 
-# 现在把 "hello" 的编号 [1, 0, 2, 2, 3] 换成初始词向量
+有了这张表，把 `"hello"` 的编号 `[1, 0, 2, 2, 3]` 换成初始词向量，只需要 3 行：
+
+```python
 vecs = []
 for token_id in ids:
     vecs.append(word_vectors[token_id])
@@ -106,26 +99,22 @@ for token_id in ids:
 用 Python 写出来，位置向量表同样先用随机数初始化，再按位置一个个把两个列表对应数字相加：
 
 ```python
-max_len = 8  # 假设一句话最多 8 个字
-
-# 1. 初始化位置向量表：每个位置也先随机填 3 个小数，训练时模型自己会调好
 pos_vectors = {}
-for pos in range(max_len):
+for pos in range(8):  # 假设一句话最多 8 个字，每个位置先随机填 3 个小数
     vec = []
     for d in range(d_model):
         vec.append(round(random.gauss(0, 0.1), 4))
     pos_vectors[pos] = vec
+```
 
-# 2. 把每个字的词向量和它所在位置的向量逐项相加
+然后把每个字的词向量和它所在位置的向量对应相加，就得到了最终送进模型的输入：
+
+```python
 final_inputs = []
 for pos in range(len(vecs)):
-    word_v = vecs[pos]
-    pos_v = pos_vectors[pos]
-
     combined = []
     for d in range(d_model):
-        combined.append(word_v[d] + pos_v[d])
-
+        combined.append(vecs[pos][d] + pos_vectors[pos][d])
     final_inputs.append(combined)
 ```
 

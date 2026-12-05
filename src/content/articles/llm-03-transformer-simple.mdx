@@ -28,31 +28,27 @@ import TransformerBlockSim from "../../components/TransformerBlockSim.astro";
 
 <MultiHeadLab />
 
-用普通 Python 代码写出来，就是按切片拆开算，再把所有头的结果接回原长度（这段代码改成 4 个头也照样能跑）：
+用普通 Python 代码写出来，分成两步（改成 4 个头也照样能跑）：
+
+第一步，按切片把第 `h` 个头负责的那几列数字切出来，各自调用上一篇的 `self_attention`：
 
 ```python
-# 假设每个词的向量有 8 维，我们分成 2 个头，每头负责 4 维
-n_heads = 2
-head_dim = 4
-
-# 1. 先按头拆开，各自算注意力
+n_heads, head_dim = 2, 4
 head_outputs = []
-for h in range(n_heads):
-    start = h * head_dim
-    end = start + head_dim
 
-    # 取出第 h 个头负责的那几列数字
+for h in range(n_heads):
+    start, end = h * head_dim, (h + 1) * head_dim
     Q_h, K_h, V_h = [], [], []
     for i in range(len(Q)):
         Q_h.append(Q[i][start:end])
         K_h.append(K[i][start:end])
         V_h.append(V[i][start:end])
+    head_outputs.append(self_attention(Q_h, K_h, V_h))
+```
 
-    # 算这个头的自注意力（调用上一篇写的 self_attention）
-    out_h = self_attention(Q_h, K_h, V_h)
-    head_outputs.append(out_h)
+第二步，把每个头算出的 4 维结果按顺序接回原来的 8 维：
 
-# 2. 把所有头的结果重新拼回每个词 8 维
+```python
 merged = []
 for i in range(len(Q)):
     combined_vec = []
@@ -75,25 +71,24 @@ Attention 解决的是“去前文抄笔记”，但光抄笔记还不够，模�
 
 用代码写出来，一整个 Transformer Block 的主流程非常清楚（其中 `rmsnorm`、`multi_head_attention` 和 `feed_forward` 的具体实现下一篇和第 5 篇都会逐行给出）：
 
+先把“残差连接”写成一个小工具（就是把两个等长列表对应数字相加）：
+
 ```python
 def add_vectors(a, b):
-    # 把两个等长的列表对应元素相加（这就是残差连接）
     result = []
     for i in range(len(a)):
         result.append(a[i] + b[i])
     return result
+```
 
+然后把归一化、注意力、FFN 串起来，就是一个完整的 `transformer_block`：
+
+```python
 def transformer_block(x):
-    # 1. 先稳住数值，再算多头注意力，最后把结果加回原来的 x
-    x_norm1 = rmsnorm(x)
-    attn_out = multi_head_attention(x_norm1)
-    x = add_vectors(x, attn_out)
-
-    # 2. 再稳住数值，过一遍 FFN 思考层，再加回 x
-    x_norm2 = rmsnorm(x)
-    ffn_out = feed_forward(x_norm2)
-    x = add_vectors(x, ffn_out)
-
+    # 1. 稳住数值 -> 多头注意力 -> 加回原向量 x
+    x = add_vectors(x, multi_head_attention(rmsnorm(x)))
+    # 2. 稳住数值 -> FFN 思考层 -> 加回原向量 x
+    x = add_vectors(x, feed_forward(rmsnorm(x)))
     return x
 ```
 

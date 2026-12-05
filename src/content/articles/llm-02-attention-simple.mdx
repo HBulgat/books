@@ -90,43 +90,34 @@ def softmax(scores):
 
 ### 第 4 步：按百分比把 V 混合起来
 
-有了百分比权重，最后一步就是把前面每个词的 `V` 乘以对应权重加起来。把上面四步拼成一个完整的函数：
+有了百分比权重，最后一步就是把前面每个词的 `V` 乘以对应权重加起来。我们站在**第 `i` 个词**的视角，只需要写两小段循环：
+
+第一小段，算第 `i` 个词和所有位置 `j` 的匹配分数（遇到未来的词 `j > i` 直接填 `-1e9`）：
 
 ```python
-def self_attention(Q, K, V):
-    T = len(Q)          # 一共有多少个词
-    d_k = len(Q[0])     # 每个向量有几维
-    scale = math.sqrt(d_k)
-    outputs = []
+scores = []
+for j in range(len(Q)):
+    if j > i:
+        scores.append(-1e9)  # 屏蔽未来的词
+    else:
+        scores.append(dot(Q[i], K[j]) / math.sqrt(len(Q[0])))
 
-    # 依次为第 i 个词计算新的向量
-    for i in range(T):
-        # 1. 算第 i 个词的 Q 和所有位置 j 的 K 的匹配分
-        scores = []
-        for j in range(T):
-            if j > i:
-                # 屏蔽未来的词（j 在 i 后面）
-                scores.append(-1e9)
-            else:
-                score = dot(Q[i], K[j]) / scale
-                scores.append(score)
-
-        # 2. 把分数变成加起来等于 1 的权重
-        weights = softmax(scores)
-
-        # 3. 按权重把所有位置的 V 加权求和
-        new_vec = []
-        for d in range(d_k):
-            val = 0.0
-            for j in range(T):
-                val = val + weights[j] * V[j][d]
-            new_vec.append(val)
-
-        outputs.append(new_vec)
-
-    return outputs
+weights = softmax(scores)  # 转成加起来等于 1 的权重
 ```
 
-这段代码没有用任何省略写法，你可以拿 `[1, 0]` 和 `[0, 1]` 顺着 `for` 循环从头走到尾。跑完之后，每个词就不再是孤零零的了，而是融合了前文相关词的线索。
+第二小段，按刚刚算出来的权重，把所有位置的 `V[j]` 加权混合成一个新向量：
+
+```python
+new_vec = []
+for d in range(len(V[0])):
+    val = 0.0
+    for j in range(len(V)):
+        val = val + weights[j] * V[j][d]
+    new_vec.append(val)
+```
+
+把上面这两小段放进 `for i in range(len(Q)):` 里跑一遍，就得到了所有词融合完上下文的新向量。
+
+跑完之后，每个词就不再是孤零零的了，而是融合了前文相关词的线索。
 
 下一篇我们来看怎么把几个这样的注意力模块拼成一个完整的 Transformer 积木块。

@@ -46,58 +46,51 @@ import ExplainerVideo from "../../components/ExplainerVideo.astro";
 - **`__add__` 和 `__mul__` 是 Python 的“运算符重载”**：只要类里写了这两个名字的方法，你写 `a + b` 时 Python 就会自动去调用 `a.__add__(b)`，写 `a * b` 就会自动调用 `a.__mul__(b)`，不用写成丑陋的 `a.add(b)`。
 - **为什么 `backward()` 要先排一个 `topo` 列表再 `reversed(topo)`？**：因为正着算 `a + b` 的那一刻，后面的 `loss` 还没算出来，你不知道 `loss` 对当前节点有多敏感。必须等整条式子从头到尾全算完，用 `topo` 把依赖顺序排好（谁先算谁在前面），再倒着（`reversed(topo)`）从 `loss` 一路按链式法则乘回去。
 
-下面挑最核心的加法、乘法和反向传播来看每一行：
+先看 `Value` 记账本的开头和加法（`a + b`）：
 
 ```python
-import math, random
-
 class Value:
     def __init__(self, data, children=(), local_grads=()):
-        self.data = float(data)          # 这个数字本身的值
-        self.grad = 0.0                  # 它的梯度（初始为 0，backward 时填进去）
-        self._children = children        # 它是谁和谁算出来的
-        self._local_grads = local_grads  # 局部导数（用来链式相乘）
+        self.data = float(data)          # 数字本身的值
+        self.grad = 0.0                  # 梯度（backward 时填）
+        self._children = children        # 它是由谁算出来的
+        self._local_grads = local_grads  # 局部导数
 
     def __add__(self, other):
-        # 支持直接和一个普通数字相加，比如 x + 1
         if not isinstance(other, Value):
             other = Value(other)
-        # 加法 z = a + b：a 变大 1，z 也变大 1；b 变大 1，z 也变大 1
         return Value(self.data + other.data, (self, other), (1.0, 1.0))
+```
 
+再看乘法（`a * b`，`a` 的局部导数是 `b`）和清零负数用的 `relu()`：
+
+```python
     def __mul__(self, other):
         if not isinstance(other, Value):
             other = Value(other)
-        # 乘法 z = a * b：a 的局部导数是 b，b 的局部导数是 a
         return Value(self.data * other.data, (self, other), (other.data, self.data))
 
     def relu(self):
-        # ReLU 激活函数：大于 0 保持不变，小于等于 0 变成 0
-        out_val = max(0.0, self.data)
         local_g = 1.0 if self.data > 0 else 0.0
-        return Value(out_val, (self,), (local_g,))
+        return Value(max(0.0, self.data), (self,), (local_g,))
+```
 
+最后看 `backward()`：先用 `build()` 把所有算过的节点按顺序排进 `topo`，再从终点 `loss` 倒着一路乘回去：
+
+```python
     def backward(self):
-        # 1. 先按依赖顺序排好队（保证先算后面的节点，再算前面的节点）
-        topo = []
-        visited = set()
-
+        topo, visited = [], set()
         def build(node):
             if node not in visited:
                 visited.add(node)
                 for child in node._children:
                     build(child)
                 topo.append(node)
-
         build(self)
-
-        # 2. 终点（loss）对自己的导数是 1.0
         self.grad = 1.0
-
-        # 3. 从后往前遍历，把梯度按链式法则累加到每个输入节点上
         for node in reversed(topo):
-            for child, local_g in zip(node._children, node._local_grads):
-                child.grad = child.grad + local_g * node.grad
+            for child, g in zip(node._children, node._local_grads):
+                child.grad = child.grad + g * node.grad
 ```
 
 （完整脚本 `examples/micro_gpt.py` 里还顺便补齐了减法、除法、`exp()` 和 `log()`，写法和上面完全一样。）
@@ -148,80 +141,69 @@ def rmsnorm(x):
 - `N_HEAD = 4`、`HEAD_DIM = 4`：总共 16 维的向量，拆成 4 个注意力头，每个头分到 4 维。
 - `sd`（state dict）：就是一个普通 Python 字典，里面装着所有矩阵（`wte`、`wpe`、`wq`、`wk`、`wv`、`wo`、`w1`、`w2`、`lm_head`）。训练前，里面的每个格子都是用 `Value(random.gauss(0, 0.08))` 随手摇出来的 0 附近小随机数。
 
-现在来看最核心的 `gpt_step`。这里采用的是**逐个字往前推**的写法：第 `pos_id` 个字进来后，算出它自己的 `q, k, v`，然后把 `k` 和 `v` 存进历史列表 `keys[i]` 和 `values[i]` 里。
+现在来看最核心的 `gpt_step`。这里采用的是**逐个字往前推**的写法：第 `pos_id` 个字进来后，算出它自己的 `q, k, v`，然后把 `k` 和 `v` 存进历史列表 `keys` 和 `values` 里。因为排在后面的字还没进来，历史列表里只有自己和之前的字——**自动就实现了“不能偷看未来”**。
 
-因为排在后面的字还没进来，历史列表里只有自己和之前的字——这样**自动就实现了“不能偷看未来”**，连掩码矩阵都省了。
+我们把 `gpt_step` 拆成 4 小段来看（完整拼装好的代码在仓库 `examples/micro_gpt.py` 里，读懂每一步再去看完整文件就会很轻松）：
+
+**第 1 步**：查词向量表 `wte` 和位置表 `wpe`，对应相加并做一次归一化：
 
 ```python
-def gpt_step(token_id, pos_id, keys, values, sd):
-    # 1. 查词向量表 wte 和位置向量表 wpe，把两者相加
-    tok_emb = sd["wte"][token_id]
-    pos_emb = sd["wpe"][pos_id]
-    x = []
-    for i in range(len(tok_emb)):
-        x.append(tok_emb[i] + pos_emb[i])
-    x = rmsnorm(x)
+tok_emb = sd["wte"][token_id]
+pos_emb = sd["wpe"][pos_id]
+x = []
+for i in range(len(tok_emb)):
+    x.append(tok_emb[i] + pos_emb[i])
+x = rmsnorm(x)
+```
 
-    for layer in range(N_LAYER):
-        # --- (A) 多头自注意力 ---
-        x_res = x            # 先存一份原向量，留着做残差相加
-        x_norm = rmsnorm(x)
+**第 2 步**：存一份 `x_res` 留着做残差连接，算出当前字的 `q, k, v`，并把 `k`、`v` 放进历史缓存：
 
-        # 算出 Q, K, V，并把当前字的 K 和 V 存进历史缓存
-        q = linear(x_norm, sd[f"l{layer}.wq"])
-        k = linear(x_norm, sd[f"l{layer}.wk"])
-        v = linear(x_norm, sd[f"l{layer}.wv"])
-        keys[layer].append(k)
-        values[layer].append(v)
+```python
+x_res = x
+x_norm = rmsnorm(x)
+q = linear(x_norm, sd[f"l{layer}.wq"])
+k = linear(x_norm, sd[f"l{layer}.wk"])
+v = linear(x_norm, sd[f"l{layer}.wv"])
+keys[layer].append(k)
+values[layer].append(v)
+```
 
-        # 分成 N_HEAD 个头，每个头只看自己那几维
-        x_attn = []
-        for h in range(N_HEAD):
-            start = h * HEAD_DIM
-            end = start + HEAD_DIM
-            q_h = q[start:end]
+**第 3 步**：对第 `h` 个注意力头，切出它负责的 4 维 `q_h`，先和历史上的每个 `k_t` 算分数并转成权重：
 
-            # 算 q_h 和历史上每一个 k_t 的匹配分数
-            scores = []
-            for k_t_full in keys[layer]:
-                k_t = k_t_full[start:end]
-                dot_val = 0.0
-                for j in range(HEAD_DIM):
-                    dot_val = dot_val + q_h[j] * k_t[j]
-                scores.append(dot_val / math.sqrt(HEAD_DIM))
+```python
+scores = []
+for k_t in keys[layer]:
+    dot_val = 0.0
+    for j in range(HEAD_DIM):
+        dot_val = dot_val + q_h[j] * k_t[start + j]
+    scores.append(dot_val / math.sqrt(HEAD_DIM))
+weights = softmax(scores)
+```
 
-            # 把分数变成加起来等于 1 的权重
-            weights = softmax(scores)
+再按权重把历史上的每个 `v_t` 加权混合，放进 `x_attn`：
 
-            # 按权重把历史上所有的 v_t 加权求和
-            for j in range(HEAD_DIM):
-                val = 0.0
-                for t in range(len(values[layer])):
-                    v_t = values[layer][t][start:end]
-                    val = val + weights[t] * v_t[j]
-                x_attn.append(val)
+```python
+for j in range(HEAD_DIM):
+    val = 0.0
+    for t in range(len(values[layer])):
+        val = val + weights[t] * values[layer][t][start + j]
+    x_attn.append(val)
+```
 
-        # 过一层输出矩阵 wo，并逐个元素加回原来的 x_res（残差连接）
-        attn_proj = linear(x_attn, sd[f"l{layer}.wo"])
-        x = []
-        for i in range(len(x_res)):
-            x.append(attn_proj[i] + x_res[i])
+**第 4 步**：过输出层 `wo` 并加回残差 `x_res`，再过一遍 FFN 思考层，最后乘以 `lm_head` 变成词表分数：
 
-        # --- (B) FFN 前馈思考层 ---
-        x_res = x
-        x_norm = rmsnorm(x)
-        hidden = linear(x_norm, sd[f"l{layer}.w1"])
-        hidden_relu = []
-        for z in hidden:
-            hidden_relu.append(z.relu())
-        ffn_out = linear(hidden_relu, sd[f"l{layer}.w2"])
-        x = []
-        for i in range(len(x_res)):
-            x.append(ffn_out[i] + x_res[i])
+```python
+attn_proj = linear(x_attn, sd[f"l{layer}.wo"])
+for i in range(len(x_res)):
+    x[i] = attn_proj[i] + x_res[i]
 
-    # 最后乘以 lm_head，把 16 维向量映射成词表大小的分数
-    logits = linear(x, sd["lm_head"])
-    return logits
+hidden = linear(rmsnorm(x), sd[f"l{layer}.w1"])
+for i in range(len(hidden)):
+    hidden[i] = hidden[i].relu()
+ffn_out = linear(hidden, sd[f"l{layer}.w2"])
+for i in range(len(x)):
+    x[i] = x[i] + ffn_out[i]
+logits = linear(x, sd["lm_head"])
 ```
 
 ## 第 4 块：运行完整脚本，亲眼看它学会说话
