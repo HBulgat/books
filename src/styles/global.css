@@ -402,7 +402,7 @@ main,
 }
 
 .article-page {
-  width: min(100%, 700px);
+  width: min(100%, 760px);
   margin-inline: auto;
   padding-block: 36px 96px;
 }
@@ -435,11 +435,11 @@ main,
 .article-header h1 {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(30px, 5vw, 44px);
+  font-size: clamp(26px, 3.6vw, 34px);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.35;
-  text-wrap: balance;
+  letter-spacing: 0.03em;
+  line-height: 1.32;
+  text-wrap: pretty;
 }
 
 .article-lede {
