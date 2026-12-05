@@ -1,0 +1,156 @@
+---
+title: "记忆不是把聊天记录全塞回去"
+description: "上下文窗口有限。把记忆拆成短期窗口、早先摘要和长期检索，Agent 才不会越聊越糊涂。"
+pubDate: 2026-12-05
+tags: ["AI Agent", "Python", "工程实践"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 3
+draft: false
+references:
+  - title: "Effective context engineering for AI agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+    note: "上下文是有限资源、需要逐轮筛选的思路参考了这篇。"
+---
+
+import ChoiceLab from "../../components/ChoiceLab.astro";
+import StepFlow from "../../components/StepFlow.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+Agent 跑久了，容易出两种毛病。
+
+一种是**忘了**：用户三个月前说过“不吃香菜”，现在问“晚上吃什么”，模型当成新用户处理。另一种是**撑着**：把所有聊天记录一股脑塞回去，关键信息反而被埋了。
+
+这两种毛病看起来相反，其实都来自一件事：把“记忆”等同于“完整历史”。真要做记忆插件，得先分层。
+
+<ChoiceLab
+  eyebrow="先看一眼"
+  title="用户说过的话该怎么留？"
+  prompt="用户说过“我不吃香菜”，很久之后又来点菜。下面哪种处理方式最像人？"
+  options={[
+    { label: "A. 把三个月前所有聊天记录原样塞回去", result: "太重。模型要在几万 token 里翻一句偏好，容易看漏。" },
+    { label: "B. 摘要旧对话，再把偏好单独检索出来", result: "比较像人。近期对话保持原样，旧事压缩，偏好单独记住。" },
+    { label: "C. 每次都重新问一遍", result: "用户会烦。记不住的助手用起来很累。" },
+    { label: "D. 只保留最近五句话", result: "太短。刚说完的话还在，真正重要的偏好丢了。" },
+  ]}
+/>
+
+## 记忆分成三层
+
+不必一上来就上向量数据库。先把概念拆开，代码反而简单：
+
+<StepFlow
+  eyebrow="三层记忆"
+  title="哪些内容留在哪一层的"
+  steps={[
+    { title: "短期窗口", body: "最近几轮消息原样保留。语气、上下文、刚给出的数字都在这里。" },
+    { title: "摘要记忆", body: "更早的对话压成几行。细节会丢，但事情走过的线索还在。" },
+    { title: "长期记忆", body: "偏好、身份、项目约定这类稳定事实，单独存起来，用时按关键词取回。" },
+  ]}
+  hint="每一层都有自己的寿命和成本。别让长期记忆去存“昨天随口说了什么”。"
+/>
+
+## 短期窗口：最近几句原样留
+
+最简单的一层，就是 `history[-n:]`。示例里保留最近四条：
+
+```python
+messages.extend(history[-recent_n:])
+messages.append({"role": "user", "content": goal})
+```
+
+别小看这几行。多数短任务只需要这一层，加多了反而干扰模型。
+
+## 摘要记忆：旧对话压成线索
+
+当历史超过窗口大小，把较早的部分压成摘要。示例里用了一个很朴素的 `summarize()`，取每条消息前 36 个字：
+
+```python
+def summarize(history: list[dict], keep_from: int = 4) -> str:
+    older = history[:-keep_from]
+    lines = []
+    for msg in older:
+        if msg["role"] in ("user", "assistant"):
+            snippet = msg["content"].replace("\n", " ")
+            lines.append(f"- {msg['role']}: {snippet[:36]}")
+    return "早先对话摘要：\n" + "\n".join(lines)
+```
+
+这里为了零依赖，用的是截断。真实项目里这一步通常交给模型：让它把旧对话压成“做过什么、定过什么、还没解决什么”。摘要要短，别把上下文窗口换个方式塞满。
+
+## 长期记忆：稳定事实单独存
+
+“用户在杭州”“对花生过敏”“项目用 Python 3.11”这类信息，值得单独存。示例里用一个 `MemoryStore`，按相邻两字做关键词重叠检索：
+
+```python
+store = MemoryStore()
+store.add("用户在杭州，出门常带伞", tags=("偏好", "天气"))
+store.add("用户对花生过敏", tags=("偏好", "健康"))
+
+hits = store.search("明天出门要带伞吗？")
+```
+
+中文没有天然空格，这里用相邻两字当 token，够跑通演示。数据量上来之后，可以换成 SQLite 全文检索或向量检索；插件接口不用变，只换 `search()` 里面的实现。
+
+## 把三层拼成一轮上下文
+
+真正送给模型的消息，是三层拼出来的：
+
+```python
+def build_context(goal, history, store, recent_n=4):
+    messages = [{"role": "system", "content": "你是一个记得住用户偏好的助手。"}]
+
+    recalled = store.search(goal)
+    if recalled:
+        facts = "\n".join(f"- {item['text']}" for item in recalled)
+        messages.append({"role": "system", "content": "相关记忆：\n" + facts})
+
+    if len(history) > recent_n:
+        messages.append({"role": "system", "content": summarize(history, recent_n)})
+
+    messages.extend(history[-recent_n:])
+    messages.append({"role": "user", "content": goal})
+    return messages
+```
+
+跑起来看到的是这样：
+
+```text
+[system] 你是一个记得住用户偏好的助手。
+
+[system] 相关记忆：
+- 用户在杭州，出门常带伞
+
+[system] 早先对话摘要：
+- user: 我住在杭州。
+- assistant: 记下了，杭州。
+
+[user] 最近老下雨。
+[assistant] 出门记得看天气。
+[user] 昨天那把伞找不到了。
+[assistant] 要不要我提醒你买一把？
+[user] 明天出门要带伞吗？
+```
+
+用户没重复“我在杭州”，模型也看得见。这就是记忆插件该干的事。
+
+## 该忘的时候也要忘
+
+长期记忆不是垃圾桶。写入之前最好过一遍：
+
+- **会过期的**：今天在杭州出差，不等于永远住杭州。
+- **会冲突的**：先说不吃香菜，后来说现在可以了，后一条要覆盖前一条。
+- **不该留的**：密码、验证码、身份证号，别往记忆里塞。
+
+示例里没有做删除和覆盖，因为这里要讲的是结构。真上生产，`add()` 旁边至少要配一个 `update()` 和 `forget()`。
+
+## 完整代码
+
+<CollapsibleCode
+  src="examples/agent_memory.py"
+  title="记忆插件完整源码"
+  filename="agent_memory.py"
+/>
+
+记忆解决的是“知道什么”。下一篇解决“先干什么”：技能插件、任务规划和什么时候真的需要多个 Agent。

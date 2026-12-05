@@ -1,0 +1,154 @@
+---
+title: "工具不是普通函数：超时、重试和人工确认"
+description: "模型学会按格式说话之后，轮到工具自己靠谱。给工具加一层外壳，处理超时、重试、幂等和危险操作。"
+pubDate: 2026-12-05
+tags: ["AI Agent", "Python", "工程实践"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 2
+draft: false
+references:
+  - title: "Building effective agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/building-effective-agents"
+    note: "工具描述、简单可组合的工作流和人工介入的思路参考了这篇。"
+---
+
+import ChoiceLab from "../../components/ChoiceLab.astro";
+import StepFlow from "../../components/StepFlow.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+上一篇解决的是模型说话不规范。这一篇换个方向：模型已经说对了，工具自己却抽风。
+
+搜索接口偶尔超时，删除命令手一抖执行两遍，写文件这种操作模型自己说了不算。这些都不是提示词能解决的，得在工具调用的外壳里处理。
+
+<ChoiceLab
+  eyebrow="先看一眼"
+  title="哪些错误值得重试？"
+  prompt="同一个工具调用失败，下面四种情况，哪种最适合原样重试？"
+  options={[
+    { label: "A. 搜索接口超时", result: "可以。超时通常是暂时性的，重试几次有希望成功。" },
+    { label: "B. 参数少了一个字段", result: "别重试。参数错了重试一百次还是错，应该让模型改参数。" },
+    { label: "C. 权限不足", result: "别重试。缺权限不是等一会儿就能好的。" },
+    { label: "D. 删除文件", result: "先问人。就算参数全对，也不能让模型自己拍板。" },
+  ]}
+/>
+
+## 工具先要有一张能读懂的说明
+
+给 Agent 用的工具，和给程序内部用的函数不是一回事。模型只看得见你写给它的描述，所以名字、参数、返回值都要说清楚。
+
+一份够用的工具说明长这样：
+
+```python
+TOOL_SCHEMAS = {
+    "search": {"query": "str"},
+    "delete_file": {"path": "str"},
+}
+```
+
+真实项目里可以用 JSON Schema 写得更细，包括类型、枚举、必填项。这里先保持最小：模型知道要传什么，校验器知道该查什么。
+
+还有一个小习惯很值钱：**工具失败时返回 `Error: ...` 字符串，不要直接抛异常让 Loop 崩掉。** 上一轮的修复循环已经演示过，错误变成观察，模型才有机会自己改。
+
+## 统一外壳里放什么
+
+不要在每个工具函数里重复写重试和日志。把工具本体写简单，外面套一层统一入口：
+
+<StepFlow
+  eyebrow="调用外壳"
+  title="一次工具调用要经过什么"
+  steps={[
+    { title: "查名字和参数", body: "工具不在白名单里直接拒绝；参数名对不上也别往下走。" },
+    { title: "看是否需要确认", body: "删除、付款、发消息这类操作，先拦一下，等人点头。" },
+    { title: "失败分类处理", body: "超时可以重试；参数错、权限错不要重试，把原因还给模型。" },
+    { title: "记一笔日志", body: "call_id、工具名、第几次尝试、耗时、错误原因，都留下。" },
+  ]}
+  hint="外壳稳定了，换掉里面的具体工具不会影响 Agent 主循环。"
+/>
+
+## 重试要有边界
+
+超时能重试，但要有次数上限。示例里的搜索接口前两次故意失败，第三次才成功：
+
+```python
+for attempt in range(1, max_retries + 1):
+    try:
+        result = TOOLS[name](**args)
+        log("tool_ok", tool=name, attempt=attempt)
+        return result
+    except TimeoutError as exc:
+        log("tool_timeout", tool=name, attempt=attempt, error=str(exc))
+        if attempt == max_retries:
+            return f"Error: 重试 {attempt} 次仍然超时"
+```
+
+注意这里只对 `TimeoutError` 重试。参数错误走另一个分支，直接返回 `Error:`，把修改参数的机会交还给模型。
+
+真实环境里还要注意“超时”不等于“没执行”。上游可能已经完成，只是响应丢了。所以**有副作用的工具不能盲目重试**，这也是下一个话题。
+
+## 幂等：同一件事别做两遍
+
+模型可能因为没收到结果而重复调用工具。删除文件尤其危险：第二次调用如果真执行，可能删掉别的东西。
+
+示例里的处理很粗暴但有效：
+
+```python
+DELETED: set[str] = set()
+
+def delete_file(path: str) -> str:
+    if path in DELETED:
+        return f"已删除过 {path}，跳过重复执行"
+    DELETED.add(path)
+    return f"已删除 {path}"
+```
+
+生产环境会用更稳的幂等键，比如请求里带一个 `request_id`，服务端保证同一个键只处理一次。思路是一样的：**重复调用的结果，应该和调用一次一样。**
+
+## 危险操作先问人
+
+工具清单里总有几类不该让模型自己决定：
+
+- 删除文件、覆盖数据库
+- 付款、下单、发消息
+- 改权限、发工单给真人
+
+示例里把这些工具放进 `CONFIRM_REQUIRED`，没有确认就拦下来：
+
+```python
+if name in CONFIRM_REQUIRED and not human_confirmed:
+    log("blocked", tool=name, reason="需要人工确认")
+    return f"Error: {name} 需要人工确认后才能执行"
+```
+
+这一步在终端里只是个布尔参数，到了产品里应该是一张清楚的确认卡片：要执行什么、参数是什么、点确认才走。
+
+## 调用日志别省
+
+Agent 出问题时，最常听到的一句话是“它刚才到底干了啥”。没有日志就只能猜。
+
+每条调用至少留下这些：`call_id`、工具名、参数摘要、第几次尝试、耗时、错误原因。示例里用了一个极简的 `log()`，跑完能看到完整轨迹：
+
+```text
+[tool_timeout] call_id=b624c1aa tool=search attempt=1 error=上游搜索接口超时
+[tool_timeout] call_id=b624c1aa tool=search attempt=2 error=上游搜索接口超时
+[tool_ok] call_id=b624c1aa tool=search attempt=3 ms=0.1
+找到关于「MCP 教程」的 3 条结果
+
+[blocked] call_id=065179d8 tool=delete_file reason=需要人工确认
+Error: delete_file 需要人工确认后才能执行
+```
+
+有了这个，调试时不用再对着聊天记录猜。
+
+## 完整代码
+
+<CollapsibleCode
+  src="examples/agent_toolkit.py"
+  title="工具调用外壳完整源码"
+  filename="agent_toolkit.py"
+/>
+
+到这里，Agent 的三个核心零件都稳了一点：模型输出会校验，工具有统一外壳，长任务有防转圈措施。
+
+下一篇写记忆。上下文窗口不是无限大的，聊天记录越堆越长之后，该留什么、该扔什么，得有个章法。

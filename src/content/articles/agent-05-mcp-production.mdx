@@ -1,0 +1,168 @@
+---
+title: "MCP、沙箱和流式输出：把 Agent 装进生产环境"
+description: "前面几篇把 Agent 跑通了。最后一篇看它怎么跟外部工具标准化对接，以及上线后怎么别把自己搞崩。"
+pubDate: 2026-12-05
+tags: ["AI Agent", "Python", "工程实践", "MCP"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 5
+draft: false
+references:
+  - title: "MCP Architecture · 2026-07-28"
+    author: "Model Context Protocol"
+    url: "https://modelcontextprotocol.io/specification/2026-07-28/architecture"
+    note: "Host、Client、Server 三层结构和能力协商参考了这一节。"
+  - title: "MCP Tools · 2026-07-28"
+    author: "Model Context Protocol"
+    url: "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+    note: "tools/list、tools/call、inputSchema 和结果格式参考了这一节。"
+---
+
+import ChoiceLab from "../../components/ChoiceLab.astro";
+import StepFlow from "../../components/StepFlow.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+前面几篇里，插件都是我们自己在 Python 字典里注册的。自己写的小玩具没问题，真要接文件系统、数据库、浏览器、内部工单系统，每接一个就写一套适配，很快就会烦。
+
+MCP（Model Context Protocol）想解决的就是这件事：让工具提供方按同一个协议暴露能力，Agent 这边只写一次客户端。
+
+<ChoiceLab
+  eyebrow="先看一眼"
+  title="MCP 里的三个角色分别是谁？"
+  prompt="下面哪种对应关系最接近 MCP 的设计？"
+  options={[
+    { label: "A. 模型 = Client，工具 = Server，IDE = Host", result: "接近。Host 管多个 Client，每个 Client 连一个 Server；模型本身不直接连工具。" },
+    { label: "B. 模型 = Server，工具 = Client", result: "反了。工具提供方是 Server。" },
+    { label: "C. 只有一个 Server，所有 Agent 共用", result: "不对。Host 会为不同 Server 建立独立 Client，彼此隔离。" },
+    { label: "D. MCP 就是另一种提示词写法", result: "不对。它是基于 JSON-RPC 的上下文交换协议。" },
+  ]}
+/>
+
+## Host、Client、Server
+
+MCP 把职责拆得很清楚：
+
+<StepFlow
+  eyebrow="三层结构"
+  title="谁管什么"
+  steps={[
+    { title: "Host", body: "AI 应用本体。创建并管理多个 Client，掌握权限、授权和安全边界。" },
+    { title: "Client", body: "由 Host 创建，只连一个 Server。负责协议版本、能力声明和消息路由。" },
+    { title: "Server", body: "提供具体能力。通过 tools、resources、prompts 暴露内容，只拿到必要的上下文。" },
+  ]}
+  hint="Server 看不到完整对话，也看不到别的 Server。这条隔离边界是协议设计的一部分。"
+/>
+
+底层用 JSON-RPC 2.0。传输层常见两种：本地进程用 stdio，远程服务用 Streamable HTTP。2026-07-28 规范里，每个请求都要带 `_meta`，里面有协议版本、客户端信息和能力声明。
+
+## tools/list 和 tools/call
+
+工具发现和执行，靠两个方法就够了。先看列出工具：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list",
+  "params": {},
+  "_meta": {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": {"name": "mini-host", "version": "0.1.0"},
+    "io.modelcontextprotocol/clientCapabilities": {}
+  }
+}
+```
+
+Server 返回每个工具的名字、说明和 `inputSchema`。模型拿到这些，才知道有什么能调、参数怎么传。
+
+调用工具时换成 `tools/call`：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "search",
+    "arguments": {"query": "MCP 教程"}
+  }
+}
+```
+
+结果放在 `content` 数组里，同时用 `isError` 标明是不是失败：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "content": [{"type": "text", "text": "找到关于「MCP 教程」的 3 条资料"}],
+    "isError": false
+  }
+}
+```
+
+这个形状和前面几篇的 `Error: ...` 字符串是一回事，只是换成了协议里的标准字段。规范里还有 `elicitation/create`，用来向用户要额外输入或确认；示例先把工具调用这条主线跑通。
+
+## 沙箱不是靠一句“别乱跑”
+
+只要工具能执行代码，就得假设模型会传进来奇怪的东西。示例里的 `run_snippet` 做了两件事：白名单和子进程超时。
+
+```python
+ALLOWED_SNIPPETS = {"ping": "print('pong')"}
+
+def tool_run_snippet(code: str) -> str:
+    if code not in ALLOWED_SNIPPETS:
+        return "Error: 这段代码不在白名单里"
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", ALLOWED_SNIPPETS[code]],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
+    except subprocess.TimeoutExpired:
+        return "Error: 代码执行超时"
+    return proc.stdout.strip() or proc.stderr.strip()
+```
+
+注意这里执行的是白名单里的内容，不是模型传来的原始字符串。这是 demo 的做法，不是完整沙箱。真要让模型写任意代码，得放进容器或虚拟机，限 CPU、内存、文件系统和网络。
+
+安全这条线，宁可写清楚边界，也别装作已经解决了。
+
+## 流式输出：别让用户盯着空白等
+
+Agent 跑多步时，等完整答案再显示，用户会以为卡死了。把最终回答做成生成器，边生成边吐：
+
+```python
+def stream_answer(text: str):
+    for part in text.split("。"):
+        if not part:
+            continue
+        time.sleep(0.02)
+        yield part + "。"
+```
+
+真实项目里接的是模型的流式接口。前端拿到一段就渲染一段，体感差别很大。
+
+## 日志要能串成一条线
+
+生产环境里，一次用户请求会穿过 Host、多个 Client、多个工具。给它一个 `trace_id`，每一步都带上：
+
+```text
+trace_id=aaa27ce2
+→ tools/call run_snippet(code="ping")
+← {"content":[{"type":"text","text":"pong"}],"isError":false}
+```
+
+再配上工具名、耗时、重试次数、是否走人工确认，事后排查就不用靠猜。上一篇的 `call_id` 是单次调用的身份，这里的 `trace_id` 是整条链路的身份，两个都要有。
+
+## 完整代码
+
+<CollapsibleCode
+  src="examples/mcp_mini.py"
+  title="MCP 风格工具服务器完整源码"
+  filename="mcp_mini.py"
+/>
+
+这个系列到这篇就收住了。从 `LLM + Loop + Plugin` 开始，一路补上结构化输出、工具外壳、记忆、技能规划和生产组装。能跑通的小 Agent 不神秘，难的是让它在外面老老实实干活。
