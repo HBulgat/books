@@ -1,0 +1,212 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  tokens?: string[];
+  next?: string;
+}
+
+const {
+  eyebrow = "语言模型在做什么",
+  title = "把一句话拆开，再猜下一个",
+  tokens = ["今天", "天气", "很"],
+  next = "好",
+} = Astro.props;
+const uid = `token-flow-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="token-flow is-playing" data-token-flow aria-labelledby={`${uid}-title`}>
+  <div class="tf-head">
+    <p class="tf-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="tf-tokens">
+    {tokens.map((token, index) => (
+      <span class="tf-token" style={`--i: ${index}`}>{token}</span>
+    ))}
+  </div>
+
+  <div class="tf-pipe">
+    <span class="tf-dot"></span>
+    <span class="tf-model">语言模型</span>
+  </div>
+
+  <div class="tf-output" style={`--i: ${tokens.length}`}>
+    <span class="tf-unknown">?</span>
+    <span class="tf-next">{next}</span>
+  </div>
+
+  <button type="button" class="tf-replay" data-replay>↻ 重播一次</button>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-token-flow]").forEach((root) => {
+    const replay = root.querySelector<HTMLButtonElement>("[data-replay]");
+    replay?.addEventListener("click", () => {
+      root.classList.remove("is-playing");
+      void root.offsetWidth;
+      root.classList.add("is-playing");
+    });
+  });
+</script>
+
+<style>
+  .token-flow {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+    text-align: center;
+  }
+
+  .tf-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .tf-head h3 {
+    margin: 0 0 24px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .tf-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .tf-token {
+    padding: 10px 16px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    font-family: var(--serif);
+    font-size: 17px;
+  }
+
+  .is-playing .tf-token {
+    animation: token-in 0.5s calc(var(--i) * 0.25s) both;
+  }
+
+  .tf-pipe {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 20px auto;
+  }
+
+  .tf-pipe::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: var(--line-strong);
+  }
+
+  .tf-dot {
+    position: relative;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: none;
+  }
+
+  .is-playing .tf-dot {
+    animation: travel 1.6s 1s ease-in-out both;
+  }
+
+  .tf-model {
+    position: relative;
+    padding: 8px 16px;
+    border: 2px solid var(--ink);
+    background: var(--paper-bright);
+    font-family: var(--serif);
+    font-size: 15px;
+  }
+
+  .tf-output {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 56px;
+    min-height: 48px;
+    padding: 8px 16px;
+    border: 2px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 22px;
+  }
+
+  .tf-next {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .is-playing .tf-unknown {
+    animation: fade-out 0.25s 2.1s both;
+  }
+
+  .is-playing .tf-next {
+    animation: pop-in 0.45s 2.35s both;
+  }
+
+  .tf-replay {
+    display: block;
+    margin: 18px auto 0;
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tf-replay:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  @keyframes token-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes travel {
+    0% { transform: translateX(-120px); }
+    50% { transform: translateX(0); }
+    100% { transform: translateX(120px); }
+  }
+
+  @keyframes fade-out {
+    to { opacity: 0; transform: scale(0.7); }
+  }
+
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  @media (max-width: 640px) {
+    .token-flow {
+      padding: 22px 18px 18px;
+    }
+
+    .is-playing .tf-dot {
+      animation: none;
+    }
+  }
+</style>

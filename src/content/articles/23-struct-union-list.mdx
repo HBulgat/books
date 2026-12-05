@@ -1,0 +1,95 @@
+---
+title: "结构体、联合体与链表：把零散数据拼成一个整体"
+description: "用 typedef 给类型起名，用结构体打包字段，用联合体节省空间，再用指针串起链表。"
+pubDate: 2026-12-05
+tags: ["C语言", "教材第9章"]
+category: "c-language"
+series: "教材同步"
+order: 23
+draft: false
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+
+## 像整理学生档案袋一样整理数据
+
+如果只有一个学生的姓名、年龄和分数，你可以开三个变量。可是如果有 50 个学生，三个变量就管不过来了。生活里我们会给每个学生建一个档案袋，把相关的几张纸装进去；C 语言里的结构体就是这个档案袋，里面的姓名、年龄、分数叫字段。
+
+`typedef` 像给档案袋类型贴一个好记的标签，以后不必每次都说很长的名字。联合体则更像一个多用途展示柜：柜子里有多块牌子，但同一时刻通常只展示其中一块，因为大家共用同一块空间。链表不把档案袋一个挨一个固定摆好，而是在每个袋子上写“下一个袋子在哪里”，用指针把它们串起来。
+
+## 最小可运行例子
+
+```c
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    char name[20];
+    int age;
+} Student;
+
+typedef union {
+    int i;
+    double d;
+} Number;
+
+typedef struct Node {
+    int data;
+    struct Node *next;
+} Node;
+
+int main(void) {
+    Student s;
+    strcpy(s.name, "Lin");
+    s.age = 18;
+    printf("%s %d\n", s.name, s.age);
+
+    Number n;
+    n.i = 7;
+    printf("n.i = %d\n", n.i);
+
+    Node a = {10, NULL};
+    Node b = {20, NULL};
+    a.next = &b;
+    printf("%d -> %d\n", a.data, a.next->data);
+
+    return 0;
+}
+```
+
+这段代码里，Student 把名字和年龄装在一起；Number 的两个成员共用空间，刚写入 i，就读 i；Node 里的 next 保存下一个节点的地址。a.next 指向 b，于是 `a.next->data` 就取到了 b 里的 20。这里的 `->` 可以读成“通过指针访问字段”。
+
+下面按步骤看这些字段是怎样拼成一个结构的。
+
+<StepFlow
+  eyebrow="内存布局"
+  title="从零散字段到结构体和链表"
+  steps={[
+    { title: "零散字段", file: "before.c", body: "char name[20]; int age; 像两张分开的卡片，彼此看不出属于同一个学生。" },
+    { title: "起短名", file: "typedef", body: "typedef struct Student Student; 给类型起短名，后面写 Student s; 就清楚多了。" },
+    { title: "拼成结构", file: "student.c", body: "struct Student { char name[20]; int age; double score; }; 把字段装进同一个包裹，访问时用 s.name、s.age、s.score。" },
+    { title: "联合体重叠", file: "union.c", body: "union Value { int i; double d; }; 成员从同一地址开始，任一时刻只把最后一次写入的成员当成有效值。" },
+    { title: "串成链表", file: "list.c", body: "struct Node { int data; struct Node *next; }; next 保存下一个节点地址，NULL 表示后面没有节点了。" }
+  ]}
+  hint="结构体成员各自占空间，联合体成员共用空间；链表的 next 存的是地址，不是下一个节点本身。"
+/>
+
+## 容易踩的坑
+
+- 写 `s.name = "Lin";`。数组不能整体赋值，应使用初始化，或者用 `strcpy` 复制字符串。
+- 想做自引用结构时写成普通别名。链表节点需要写 `struct Node *next;`，这样编译器才知道引用的结构类型是谁。
+- 刚写 `n.i = 7` 又读 `n.d`。联合体的成员共用空间，不要同时依赖多个成员的值。
+- 写 `a.next = b;`。next 需要地址，应写 `a.next = &b;`。
+- 遍历链表时忘记判断空指针。访问 `p->data` 前，要先确认 p 不是 NULL。
+
+## 小练习
+
+1. 给 Student 再加一个 `int score` 字段，并打印它。
+2. 再建一个 `Node c = {30, NULL};`，把它接在 b 后面。
+3. 说清楚结构体和联合体在“空间使用”上的最大区别。
+
+<details><summary>参考思路</summary><p>1. 在结构体定义中加字段，再用 <code>s.score = 95;</code> 赋值并打印。</p><p>2. 写 <code>b.next = &amp;c;</code>，链表就变成 10 到 20 再到 30。</p><p>3. 结构体成员各自有空间，联合体成员共用同一块空间。</p></details>
+
+## 下一篇
+
+下一篇我们把数据从内存写到文件里，并学会用多文件、调试和测试把小程序养成可维护的程序。

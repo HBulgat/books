@@ -1,0 +1,78 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { categories, getCategory } from "../../utils/categories";
+import { siteBase } from "../../utils/site";
+
+export async function getStaticPaths() {
+  const articles = await getCollection("articles", ({ data }) => !data.draft);
+  const ids = new Set<string>([
+    ...categories.map((category) => category.id),
+    ...articles.map((article) => article.data.category || "未分类"),
+  ]);
+  return Array.from(ids).map((id) => ({
+    params: { category: id },
+    props: { id },
+  }));
+}
+
+const { id } = Astro.props;
+const base = siteBase;
+const category = getCategory(id);
+const articles = (await getCollection("articles", ({ data }) => !data.draft))
+  .filter((article) => (article.data.category || "未分类") === id)
+  .sort((a, b) => a.data.order - b.data.order || b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const formatDate = (date: Date) =>
+  `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
+---
+
+<BaseLayout title={category.name} description={category.description}>
+  <section class="page-heading">
+    <a class="back-link" href={`${base}categories/`}>所有分类</a>
+    <p class="page-kicker">分类</p>
+    <h1>{category.name}</h1>
+    <p class="page-lede">{category.description}</p>
+  </section>
+
+  <div class="category-list">
+    {
+      articles.length > 0 ? (
+        <section class="category-section">
+          <div class="archive-heading">
+            <h2>全部文章</h2>
+            <span class="archive-count">{String(articles.length).padStart(2, "0")} 篇</span>
+          </div>
+          <ol class="post-list">
+            {articles.map((article, index) => (
+              <li class="post-list-item" style={`--item-index: ${index}`}>
+                <span class="post-number" aria-hidden="true">
+                  {String(article.data.order).padStart(2, "0")}
+                </span>
+                <div class="post-content">
+                  <p class="post-series">
+                    {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
+                    <time datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+                      {formatDate(article.data.pubDate)}
+                    </time>
+                  </p>
+                  <h3 class="post-title">
+                    <a href={`${base}articles/${article.id}/`}>
+                      {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
+                    </a>
+                  </h3>
+                  <p class="post-description">{article.data.description}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : (
+        <div class="archive-empty">
+          <p class="empty-label">写作中</p>
+          <p class="empty-text">这个分类还没有文章。<br />第一篇写好后，会放在这里。</p>
+        </div>
+      )
+    }
+  </div>
+</BaseLayout>

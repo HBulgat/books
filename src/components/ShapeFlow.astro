@@ -1,0 +1,197 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  steps: { label: string; shape: string; note: string }[];
+}
+
+const {
+  eyebrow = "形状变化",
+  title = "数据一路怎么变形",
+  steps,
+} = Astro.props;
+const uid = `shape-flow-${Math.random().toString(36).slice(2, 8)}`;
+
+const parseShape = (shape: string) => {
+  const match = shape.match(/(\d+)\s*[×x]\s*(\d+)/);
+  const rows = match ? Math.min(Number(match[1]), 6) : 3;
+  const cols = match ? Math.min(Number(match[2]), 8) : 4;
+  return { rows, cols };
+};
+---
+
+<section class="shape-flow" data-shape-flow aria-labelledby={`${uid}-title`}>
+  <div class="sh-head">
+    <p class="sh-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="sh-rail">
+    <span class="sh-packet" aria-hidden="true"></span>
+    {
+      steps.map((step, index) => {
+        const { rows, cols } = parseShape(step.shape);
+        return (
+          <button
+            type="button"
+            class="sh-step"
+            data-shape-step={index}
+            data-note={step.note}
+            aria-pressed={index === 0}
+          >
+            <span class="sh-grid" style={`--rows: ${rows}; --cols: ${cols}`}>
+              {Array.from({ length: rows * cols }).map(() => <i></i>)}
+            </span>
+            <span class="sh-shape">{step.shape}</span>
+            <span class="sh-label">{step.label}</span>
+          </button>
+        );
+      })
+    }
+  </div>
+
+  <p class="sh-note" data-shape-note aria-live="polite">{steps[0]?.note}</p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-shape-flow]").forEach((root) => {
+    const steps = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-shape-step]"));
+    const note = root.querySelector<HTMLElement>("[data-shape-note]");
+    const packet = root.querySelector<HTMLElement>(".sh-packet");
+    const notes = steps.map((step) => step.dataset.note ?? "");
+
+    const show = (index: number) => {
+      steps.forEach((step, i) => step.setAttribute("aria-pressed", String(i === index)));
+      if (note) note.textContent = notes[index];
+      if (packet) {
+        const ratio = steps.length > 1 ? index / (steps.length - 1) : 0;
+        packet.style.left = `${ratio * 100}%`;
+      }
+    };
+
+    steps.forEach((step, index) => step.addEventListener("click", () => show(index)));
+    show(0);
+  });
+</script>
+
+<style>
+  .shape-flow {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .sh-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .sh-head h3 {
+    margin: 0 0 24px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .sh-rail {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+    gap: 10px;
+    padding-top: 18px;
+  }
+
+  .sh-rail::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 8px;
+    height: 1px;
+    background: var(--line-strong);
+  }
+
+  .sh-packet {
+    position: absolute;
+    top: 4px;
+    left: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translateX(-50%);
+    transition: left 0.45s cubic-bezier(.2,.7,.2,1);
+    z-index: 2;
+  }
+
+  .sh-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--sans);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .sh-step[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .sh-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 5px);
+    grid-template-rows: repeat(var(--rows), 5px);
+    gap: 2px;
+    padding: 5px;
+    background: var(--paper-sunk);
+  }
+
+  .sh-grid i {
+    display: block;
+    width: 5px;
+    height: 5px;
+    background: var(--ink-faint);
+  }
+
+  .sh-step[aria-pressed="true"] .sh-grid i {
+    background: var(--accent);
+  }
+
+  .sh-shape {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .sh-label {
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .sh-note {
+    margin: 18px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 640px) {
+    .shape-flow {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

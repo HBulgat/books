@@ -1,0 +1,219 @@
+---
+interface Props {
+  start?: number;
+}
+
+const { start = 18 } = Astro.props;
+const uid = `variable-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="variable-box" data-variable-box aria-labelledby={`${uid}-title`}>
+  <div class="vb-head">
+    <p class="vb-eyebrow">变量是一个盒子</p>
+    <h3 id={`${uid}-title`}>把数字放进去</h3>
+  </div>
+
+  <div class="vb-control">
+    <label for={`${uid}-range`}>拖动滑块，改变 <code>age</code> 的值</label>
+    <input
+      id={`${uid}-range`}
+      type="range"
+      min="0"
+      max="255"
+      step="1"
+      value={start}
+      data-range
+    />
+  </div>
+
+  <div class="vb-grid">
+    <div class="vb-code">
+      <span class="vb-keyword">int</span> age = <span class="vb-literal" data-code-value>{start}</span>;
+    </div>
+    <div class="vb-memory">
+      <div class="vb-box">
+        <span class="vb-box-label">age</span>
+        <strong class="vb-box-value" data-box-value aria-live="polite">{start}</strong>
+      </div>
+      <p class="vb-binary">
+        二进制（示意 8 位）
+        <code data-binary>{start.toString(2).padStart(8, "0")}</code>
+      </p>
+    </div>
+  </div>
+
+  <p class="vb-note">
+    真实的 <code>int</code> 通常占 4 字节；这里只画 8 位，方便你看清每一位的变化。
+  </p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-variable-box]").forEach((box) => {
+    const range = box.querySelector<HTMLInputElement>("[data-range]");
+    const codeValue = box.querySelector<HTMLElement>("[data-code-value]");
+    const boxValue = box.querySelector<HTMLElement>("[data-box-value]");
+    const binary = box.querySelector<HTMLElement>("[data-binary]");
+
+    if (!range || !codeValue || !boxValue || !binary) return;
+
+    const render = () => {
+      const value = Number(range.value);
+      codeValue.textContent = String(value);
+      boxValue.textContent = String(value);
+      binary.textContent = value.toString(2).padStart(8, "0");
+
+      boxValue.classList.remove("is-bumped");
+      void boxValue.offsetWidth;
+      boxValue.classList.add("is-bumped");
+    };
+
+    range.addEventListener("input", render);
+  });
+</script>
+
+<style>
+  .variable-box {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .vb-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .vb-head h3 {
+    margin: 0 0 24px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .vb-control label {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .vb-control code,
+  .vb-note code {
+    color: var(--accent);
+    font-family: var(--mono);
+  }
+
+  .vb-control input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .vb-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 22px;
+    align-items: center;
+    margin-top: 22px;
+    padding-block: 20px;
+    border-block: 1px solid var(--line);
+  }
+
+  .vb-code {
+    font-family: var(--mono);
+    font-size: 15px;
+    line-height: 1.8;
+  }
+
+  .vb-keyword {
+    color: var(--accent);
+  }
+
+  .vb-literal {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .vb-memory {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .vb-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 108px;
+    height: 76px;
+    border: 2px solid var(--ink);
+    border-radius: 2px;
+    background: var(--paper-sunk);
+  }
+
+  .vb-box-label {
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+
+  .vb-box-value {
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 27px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .vb-box-value.is-bumped {
+    animation: bump 0.25s ease;
+  }
+
+  .vb-binary {
+    margin: 0;
+    color: var(--ink-faint);
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .vb-binary code {
+    display: block;
+    margin-top: 3px;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+  }
+
+  .vb-note {
+    margin: 16px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  @keyframes bump {
+    50% {
+      transform: translateY(-3px);
+      color: var(--accent);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .variable-box {
+      padding: 22px 18px 18px;
+    }
+
+    .vb-grid {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+  }
+</style>

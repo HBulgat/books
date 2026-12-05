@@ -1,0 +1,80 @@
+---
+title: "函数：把一段能力装进名字里"
+description: "从配方和厨房分工说起，跟着一次 add 调用看清形参与实参、返回值，以及调用栈怎样生成和销毁。"
+pubDate: 2026-12-05
+tags: ["C语言", "函数"]
+category: "c-language"
+series: "教材同步"
+order: 17
+draft: false
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+
+## 先像使用配方一样想问题
+
+做菜时，你不需要每次重新发明“切菜、加热、调味”的全过程。你把成熟的做法写成配方，写清楚需要什么材料、最后给出什么成品。下次想吃这道菜，只要按配方准备材料，拿回成品就行。
+
+函数就是程序里的配方。它有名字，有输入，也有输出。`main` 像总调度，负责安排流程；函数负责把某一件小事做好。调用函数时，`main` 暂停在调用那一行，CPU 去执行函数；函数执行完，把结果带回来，`main` 再从暂停处继续。
+
+## 一个最小可运行例子
+
+```c
+#include <stdio.h>
+
+int add(int a, int b) {
+    int sum = a + b;
+    return sum;
+}
+
+int main(void) {
+    int x = 2;
+    int y = 3;
+    int result = add(x, y);
+
+    printf("%d\n", result);
+    return 0;
+}
+```
+
+程序从 `main` 开始，最后打印 5。`add` 定义中的 `a` 和 `b` 叫形参，也就是形式参数；调用时传入的 `x` 和 `y` 叫实参，也就是实际参数。函数头的 `int add(int a, int b)` 说明：`add` 接收两个 `int`，最后返回一个 `int`。`return sum;` 就是把计算好的值交回调用处。
+
+每调用一次函数，系统都会在内存栈上给它分配一块独立的空间，叫栈帧。形参和函数内部的局部变量住在这块空间里。函数返回后，栈帧销毁，里面的变量也跟着消失。正因为每块栈帧彼此独立，`main` 里的 `x`、`y` 和 `add` 里的 `a`、`b` 不会混在一起。
+
+<StepFlow
+  eyebrow="调用栈"
+  title="add(x, y) 这一刻发生了什么"
+  steps={[
+    { id: "enter-main", title: "进入 main", file: "main.c", body: "程序从 main 开始。系统给 main 分配一块栈帧，里面放着局部变量 x=2、y=3，以及接下来要执行的指令位置。" },
+    { id: "call-add", title: "调用 add", file: "main.c", body: "执行 add(x, y) 时，先取出实参 x 和 y 的值 2、3，再把控制权交给 add；main 暂停在这一行，等待结果。" },
+    { id: "parameters", title: "形参与实参", file: "add.c", body: "add 有了自己的栈帧。形参 a 得到 2，形参 b 得到 3。它们和 main 里的 x、y 不是同一批变量。" },
+    { id: "return-value", title: "计算并返回", file: "add.c", body: "sum = a + b 得到 5。return sum 把值 5 带回调用处；add 的任务完成。" },
+    { id: "destroy-frame", title: "栈帧销毁", file: "main.c", body: "add 的栈帧被销毁，a、b、sum 随之消失；main 用返回值让 result=5，随后 printf 输出 5。" }
+  ]}
+  hint="调用栈像一叠餐盘：最后放上去的 add 最先被取走；回到 main 后，程序从暂停处继续。"
+/>
+
+## 容易踩的坑
+
+- 函数定义在 `main` 后面却没有提前声明，编译器在调用时可能还不知道这个函数的存在。要么把定义写到调用之前，要么先写函数原型。
+- 函数头说好返回 `int`，却忘记写 `return`，或者在某些分支上没有返回值，结果是不可靠的。
+- `void` 函数表示不返回值，不要写 `return 某个值;`。
+- 在函数里定义的局部变量默认只在这个函数内部可见。出了函数，名字就不能再用了。
+- 形参和实参名字可以相同也可以不同，但它们通常不是同一个变量。想在函数里改调用者的数据，需要后面学到的地址相关知识。
+
+## 小练习
+
+1. 写一个 `max(int a, int b)` 函数，返回两个数中较大的那个，并在 `main` 中调用它。
+2. 写一个 `void print_line(void)` 函数，打印一行分隔线，然后调用两次。
+3. 猜一猜：如果某个函数里写 `a = 100;`，而调用处传入的变量叫 `a`，调用结束后外面的 `a` 会变成 100 吗？
+
+<details>
+  <summary>参考思路</summary>
+  <p>1. 在 max 里用 if 比较 a 和 b，分别返回较大值；main 中写 <code>int m = max(7, 12);</code>。</p>
+  <p>2. 函数体里写一条 printf 打印分隔线；参数列表为空时写 <code>void print_line(void)</code> 更清楚。</p>
+  <p>3. 不会。对于普通 int 参数，函数拿到的是值的副本；函数里改的是自己的形参，外面的变量不受影响。</p>
+</details>
+
+## 下一篇
+
+下一篇我们继续看参数：为什么改形参常常不影响实参，以及递归调用怎样一层层展开又一层层返回。

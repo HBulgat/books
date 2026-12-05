@@ -1,0 +1,97 @@
+---
+title: "循环：让同一段代码跑很多遍"
+description: "用跑圈和门禁作类比，单步理解 while、for、do-while 的差别，并看清 break 与 continue 的去向。"
+pubDate: 2026-12-05
+tags: ["C语言", "循环"]
+category: "c-language"
+series: "教材同步"
+order: 16
+draft: false
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+
+## 先像跑圈一样想问题
+
+体育课上老师说“跑 3 圈”。你不会把“第一圈、第二圈、第三圈”写成三句不同的指令，而是写成一条规则：现在开始跑，每跑完一圈就数一次，数到 3 就停。
+
+程序里的循环也是这条规则。`while` 像门口的检查员：每次进门之前先看条件，条件为真才让进。`do-while` 像先让你跑一圈再说：至少执行一次，然后才检查要不要继续。`for` 把起点、继续条件和每圈后的动作都写在圆括号里，适合次数比较清楚的任务。
+
+## 一个最小可运行例子
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    int i;
+
+    for (i = 1; i <= 3; i++) {
+        printf("%d\n", i);
+    }
+
+    return 0;
+}
+```
+
+这个程序会打印 1、2、3。`for` 括号里的三部分用分号隔开：`i = 1` 是开始的准备动作，`i <= 3` 是每轮开始前的检查，`i++` 是每轮结束后的更新。更新完成后，程序回到检查那一步，直到条件为假。
+
+`while` 把这三件事拆开写：
+
+```c
+int i = 1;
+while (i <= 3) {
+    printf("%d\n", i);
+    i++;
+}
+```
+
+`do-while` 则把检查放到最后：
+
+```c
+int i = 1;
+do {
+    printf("%d\n", i);
+    i++;
+} while (i <= 3);
+```
+
+注意 `do-while` 末尾的分号不能漏。循环里还有两个常用控制词：`break` 表示直接离开整个循环，`continue` 表示跳过本轮剩下的语句，继续下一轮判断或更新。
+
+<StepFlow
+  eyebrow="单步执行"
+  title="三种循环和控制词各往哪里走"
+  steps={[
+    { id: "while-enter", title: "while 先判断", file: "while.c", body: "设 i = 0；while (i < 2)。开始时不立刻执行循环体，先看 0 < 2 为真，于是进入；执行后 i 变为 1。" },
+    { id: "while-next", title: "while 回到条件", file: "while.c", body: "第二轮先看 1 < 2 仍为真，再执行一次，i 变为 2；第三轮看 2 < 2 为假，循环结束。如果一开始就是 2，while 一次也不执行。" },
+    { id: "for-flow", title: "for 把三件事写齐", file: "for.c", body: "for (i = 1; i <= 3; i++) 先令 i = 1；每轮先判断 i <= 3，再执行循环体，最后 i++。所以打印 1、2、3，之后 i = 4，判断为假。" },
+    { id: "do-while", title: "do-while 先做一次", file: "do-while.c", body: "设 i = 2；do { printf...; i++; } while (i < 2); 虽然 2 < 2 为假，但循环体已经先执行了一次；然后判断为假，结束。" },
+    { id: "break", title: "break 直接出门", file: "control.c", body: "循环体里遇到 break，马上结束整个循环，不再判断条件，也不再执行后面的轮次，程序跳到循环之后的第一条语句。" },
+    { id: "continue", title: "continue 跳过本轮", file: "control.c", body: "循环体里遇到 continue，本轮后面的语句不执行。for 会先做 i++ 再判断；while 要看清变量更新是否已经写过，否则可能一直停在同一轮。" }
+  ]}
+  hint="记忆口诀：while 先看门，do-while 先进门，for 把准备、检查、更新写在一行；break 出门，continue 跳过这一圈。"
+/>
+
+## 容易踩的坑
+
+- `while` 的条件永远不会变假，循环就停不下来。进入循环前先问一句：哪个语句会让条件接近结束？
+- `do-while` 的 `while (条件);` 后面必须写分号，普通 `while (条件)` 后面不要多写分号。多写的那个分号会让循环体变成空语句。
+- `for` 的三个部分之间是分号，不是逗号。写成 `for (i = 0, i < 3, i++)` 少了分号，编译器会报错；逗号表达式本身虽然合法，但不能替代这里的分号。
+- 在 `while` 里把 `continue` 放在 `i++` 前面，可能导致 `i++` 永远执行不到。
+- 把判断相等写成赋值，例如 `while (i = 3)`，会把 3 赋给 `i`，并且条件通常一直为真。
+
+## 小练习
+
+1. 用 `while` 写一段程序，打印 1 到 5。
+2. 把第一个例子的 `for` 改成倒着打印 5、4、3、2、1。
+3. 用 `for` 加 `continue` 打印 1 到 10 中的奇数。
+
+<details>
+  <summary>参考思路</summary>
+  <p>1. 先写 <code>int i = 1;</code>，再写 <code>while (i &lt;= 5)</code>，记得在循环体里 <code>i++</code>。</p>
+  <p>2. 初始化改成 <code>i = 5</code>，条件改成 <code>i &gt;= 1</code>，更新改成 <code>i--</code>。</p>
+  <p>3. 在循环体开头判断 <code>i % 2 == 0</code>，成立就 <code>continue</code>，否则打印 i。</p>
+</details>
+
+## 下一篇
+
+下一篇我们把一段反复使用的代码装进函数里，看看调用时调用栈发生了什么。

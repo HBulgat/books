@@ -1,0 +1,151 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  labels?: string[];
+  scores?: number[];
+}
+
+const {
+  eyebrow = "从分数到概率",
+  title = "Softmax 把分数变成选择",
+  labels = ["猫", "狗", "桌子", "跑"],
+  scores = [2.4, 1.2, 0.3, -0.5],
+} = Astro.props;
+const uid = `softmax-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="softmax-bars" data-softmax data-scores={JSON.stringify(scores)} aria-labelledby={`${uid}-title`}>
+  <div class="sb-head">
+    <p class="sb-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="sb-rows">
+    {
+      labels.map((label, index) => (
+        <div class="sb-row">
+          <span class="sb-label">{label}</span>
+          <span class="sb-track"><span class="sb-fill" data-sb-fill={index}></span></span>
+          <span class="sb-value" data-sb-value={index}>—</span>
+        </div>
+      ))
+    }
+  </div>
+
+  <button type="button" class="sb-replay" data-replay>↻ 重播一次</button>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-softmax]").forEach((root) => {
+    const fills = Array.from(root.querySelectorAll<HTMLElement>("[data-sb-fill]"));
+    const values = Array.from(root.querySelectorAll<HTMLElement>("[data-sb-value]"));
+    const replay = root.querySelector<HTMLButtonElement>("[data-replay]");
+    const scoresData = root.dataset.scores;
+    if (!scoresData) return;
+    const scores = JSON.parse(scoresData) as number[];
+    const max = Math.max(...scores);
+    const exp = scores.map((score) => Math.exp(score - max));
+    const sum = exp.reduce((a, b) => a + b, 0);
+    const probs = exp.map((value) => value / sum);
+
+    const render = () => {
+      fills.forEach((fill, i) => {
+        fill.style.transition = "none";
+        fill.style.width = "0%";
+      });
+      void root.offsetWidth;
+      fills.forEach((fill, i) => {
+        fill.style.transition = "width 0.8s cubic-bezier(.2,.7,.2,1)";
+        fill.style.width = `${(probs[i] * 100).toFixed(1)}%`;
+        values[i].textContent = `${(probs[i] * 100).toFixed(1)}%`;
+      });
+    };
+
+    replay?.addEventListener("click", render);
+    render();
+  });
+</script>
+
+<style>
+  .softmax-bars {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .sb-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .sb-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .sb-rows {
+    display: grid;
+    gap: 12px;
+  }
+
+  .sb-row {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr) 3.5em;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .sb-label {
+    font-family: var(--serif);
+    font-size: 14px;
+  }
+
+  .sb-track {
+    height: 10px;
+    background: var(--paper-sunk);
+    border: 1px solid var(--line);
+  }
+
+  .sb-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .sb-value {
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .sb-replay {
+    margin-top: 18px;
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .sb-replay:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .softmax-bars {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

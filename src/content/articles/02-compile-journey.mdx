@@ -1,0 +1,85 @@
+---
+title: "从文本到程序：gcc 背后的六站旅程"
+description: "用编辑、预处理、编译、汇编、链接、运行六个站点，拆开 gcc hello.c -o hello 这条命令背后的真实过程。"
+pubDate: 2026-12-05
+tags: ["C语言", "教材第2章"]
+category: "c-language"
+series: "教材同步"
+order: 2
+draft: false
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+
+> 对应教材第 2 章「从源代码到可执行文件」。这篇不要求你会用所有 gcc 参数，只要求你知道那条命令到底替你做了哪些事。
+
+## 先把它想成一次投稿
+
+你写好一篇文章，不会直接变成书架上的书。编辑先看稿子，排版师处理格式，印刷机印出纸张，装订厂把散页订起来，最后书才到你手上。C 程序也差不多：你写下的 `hello.c` 只是稿子，`gcc hello.c -o hello` 像一条流水线，把稿子变成能运行的 `hello`。
+
+所以“编译”不是一个瞬间完成的魔法。它里面至少有六个站点，我们挨个走过。
+
+## 最小可运行例子
+
+先把下面内容保存为 `hello.c`：
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    printf("Hello, C.\n");
+    return 0;
+}
+```
+
+然后在终端输入：
+
+```bash
+gcc hello.c -o hello
+./hello
+```
+
+第一行负责把文本变成可执行文件，第二行负责让它真的跑起来。屏幕会显示一行 `Hello, C.`。
+
+## 点开六站旅程
+
+<StepFlow
+  eyebrow="编译链路"
+  title="gcc hello.c -o hello 背后发生了什么"
+  steps={[
+    { id: "edit", title: "编辑", file: "hello.c", body: "你在编辑器里写下 hello.c。它现在只是一段文本：人能读，CPU 还读不懂。" },
+    { id: "preprocess", title: "预处理", file: "hello.i", body: "预处理器先处理以 # 开头的指令：把 #include <stdio.h> 换成需要的说明，展开宏，删掉注释。想单独看结果，可以试 gcc -E hello.c -o hello.i。" },
+    { id: "compile", title: "编译", file: "hello.s", body: "编译器检查语法，再把预处理后的 C 翻译成汇编代码。这里的“编译”是狭义的一步；想看汇编，可以试 gcc -S hello.c -o hello.s。" },
+    { id: "assemble", title: "汇编", file: "hello.o", body: "汇编器把汇编代码变成机器指令，并把它们打包成目标文件 hello.o。它已经很接近机器能懂的话，但还不能直接运行。" },
+    { id: "link", title: "链接", file: "hello", body: "链接器把 hello.o、启动代码和标准库里的 printf 等拼在一起，生成可执行文件 hello。-o hello 就是在给这一步的输出起名。" },
+    { id: "run", title: "运行", file: "./hello", body: "操作系统把 hello 装进内存，CPU 按机器指令执行，于是屏幕出现 Hello, C.。运行是另一条命令，不包含在 gcc 那一行里。" }
+  ]}
+  hint="记住这条线：.c 是源码，.i 是预处理结果，.s 是汇编，.o 是目标文件，hello 才是可执行文件；./hello 才是在运行。"
+/>
+
+回头看 `gcc hello.c -o hello`，它其实是一个总调度：从预处理开始，一路做到链接，并把最终文件命名为 `hello`。`-o` 不是“打开”的意思，而是“输出成这个名字”。如果你不写 `-o`，gcc 通常会把结果叫作 `a.out`。
+
+## 容易踩的坑
+
+- `.c` 文件是源码，不是可执行文件；在多数系统里直接输入 `hello.c` 不会运行。
+- 以为 `gcc hello.c -o hello` 会顺便运行程序。它只生成文件，运行还要输入 `./hello`。
+- 把换行符 `\n` 写成 `/n`。屏幕上会多出两个普通字符，而不是换行。
+- 漏写 `return 0;`。有些编译器会替你补上，但初学阶段最好按完整格式写。
+- 把 `printf` 写成 `Printf`。C 语言区分大小写，这两个名字不是一回事。
+
+## 小练习
+
+1. 把输出里的 `Hello, C.` 改成你的名字，重新编译并运行。
+2. 去掉 `-o hello`，只输入 `gcc hello.c`，观察默认生成的可执行文件名。
+3. 在 `printf` 后面再加一行 `printf("第二行\n");`，猜屏幕会显示几行。
+
+<details>
+  <summary>参考思路</summary>
+  <p>1. 只改引号里的文字，其余结构保持不变，然后重新执行 <code>gcc hello.c -o hello</code> 和 <code>./hello</code>。</p>
+  <p>2. 在 macOS 和 Linux 上通常是 <code>a.out</code>，运行时要写 <code>./a.out</code>。</p>
+  <p>3. 会显示两行，因为每个 <code>\n</code> 都把光标带到下一行开头。</p>
+</details>
+
+## 下一篇
+
+下一篇我们会把这条会说话的代码逐行拆开，看清 `main`、`printf`、`return`、分号和大括号各自在做什么。

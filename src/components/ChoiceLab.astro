@@ -1,0 +1,151 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  prompt: string;
+  options: { label: string; result: string }[];
+}
+
+const {
+  eyebrow = "选一个看看",
+  title = "结果会怎么变？",
+  prompt,
+  options,
+} = Astro.props;
+const uid = `choice-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="choice-lab" data-choice-lab aria-labelledby={`${uid}-title`}>
+  <div class="cl-head">
+    <p class="cl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+  <p class="cl-prompt">{prompt}</p>
+
+  <div class="cl-options">
+    {
+      options.map((option, index) => (
+        <button type="button" class="cl-option" data-choice={index} data-result={option.result} aria-pressed="false">
+          <span class="cl-option-no">{String.fromCharCode(65 + index)}</span>
+          <span>{option.label}</span>
+        </button>
+      ))
+    }
+  </div>
+
+  <div class="cl-result" aria-live="polite">
+    <span class="cl-result-label">结果</span>
+    <p data-choice-result>先选一个，看看会发生什么。</p>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-choice-lab]").forEach((lab) => {
+    const buttons = Array.from(lab.querySelectorAll<HTMLButtonElement>("[data-choice]"));
+    const result = lab.querySelector<HTMLElement>("[data-choice-result]");
+    const options = buttons.map((button) => button.dataset.result ?? "");
+
+    buttons.forEach((button, index) => {
+      button.addEventListener("click", () => {
+        buttons.forEach((item, i) => {
+          item.setAttribute("aria-pressed", String(i === index));
+          item.classList.toggle("is-active", i === index);
+        });
+        if (result) result.textContent = options[index];
+      });
+    });
+  });
+</script>
+
+<style>
+  .choice-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .cl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .cl-head h3 {
+    margin: 0 0 16px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .cl-prompt {
+    margin: 0 0 18px;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .cl-options {
+    display: grid;
+    gap: 8px;
+  }
+
+  .cl-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .cl-option:hover,
+  .cl-option.is-active {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .cl-option-no {
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 13px;
+  }
+
+  .cl-result {
+    display: flex;
+    gap: 14px;
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+  }
+
+  .cl-result-label {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+  }
+
+  .cl-result p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 640px) {
+    .choice-lab {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

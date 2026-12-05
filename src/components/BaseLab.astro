@@ -1,0 +1,137 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  label?: string;
+  min?: number;
+  max?: number;
+  value?: number;
+  step?: number;
+}
+
+const {
+  eyebrow = "进制观察",
+  title = "同一个数，换几种写法",
+  label = "拖动数值",
+  min = 0,
+  max = 255,
+  value = 18,
+  step = 1,
+} = Astro.props;
+const uid = `base-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="base-lab" data-base-lab aria-labelledby={`${uid}-title`}>
+  <div class="bl-head">
+    <p class="bl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <label class="bl-control" for={`${uid}-range`}>{label}</label>
+  <input id={`${uid}-range`} type="range" min={min} max={max} step={step} value={value} data-base-range />
+
+  <dl class="bl-results">
+    <div><dt>十进制</dt><dd data-base-dec>{value}</dd></div>
+    <div><dt>二进制</dt><dd data-base-bin>{value.toString(2)}</dd></div>
+    <div><dt>八进制</dt><dd data-base-oct>{value.toString(8)}</dd></div>
+    <div><dt>十六进制</dt><dd data-base-hex>0x{value.toString(16).toUpperCase()}</dd></div>
+  </dl>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-base-lab]").forEach((lab) => {
+    const range = lab.querySelector<HTMLInputElement>("[data-base-range]");
+    const dec = lab.querySelector<HTMLElement>("[data-base-dec]");
+    const bin = lab.querySelector<HTMLElement>("[data-base-bin]");
+    const oct = lab.querySelector<HTMLElement>("[data-base-oct]");
+    const hex = lab.querySelector<HTMLElement>("[data-base-hex]");
+
+    if (!range || !dec || !bin || !oct || !hex) return;
+
+    const render = () => {
+      const n = Number(range.value);
+      const bits = Number(range.max) <= 255 ? 8 : 16;
+      dec.textContent = String(n);
+      bin.textContent = n.toString(2).padStart(bits, "0");
+      oct.textContent = `0${n.toString(8)}`;
+      hex.textContent = `0x${n.toString(16).toUpperCase().padStart(bits / 4, "0")}`;
+    };
+
+    range.addEventListener("input", render);
+    render();
+  });
+</script>
+
+<style>
+  .base-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .bl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .bl-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .bl-control {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .base-lab input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .bl-results {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 22px 0 0;
+  }
+
+  .bl-results div {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .bl-results dt {
+    color: var(--ink-faint);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+  }
+
+  .bl-results dd {
+    margin: 6px 0 0;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 14px;
+    word-break: break-all;
+  }
+
+  @media (max-width: 640px) {
+    .base-lab {
+      padding: 22px 18px 18px;
+    }
+
+    .bl-results {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

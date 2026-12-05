@@ -1,0 +1,42 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { categories } from "../../utils/categories";
+import { siteBase } from "../../utils/site";
+
+const base = siteBase;
+const articles = await getCollection("articles", ({ data }) => !data.draft);
+const countByCategory = (id: string) => articles.filter((article) => article.data.category === id).length;
+---
+
+<BaseLayout title="分类" description="按主题浏览技术笔记。">
+  <section class="page-heading">
+    <p class="page-kicker">Browse by topic</p>
+    <h1>分类</h1>
+    <p class="page-lede">每篇文章都属于一个主题。目前开写的是 C 语言程序设计，更多主题会陆续加进来。</p>
+  </section>
+
+  <div class="category-list">
+    {
+      categories.map((category) => (
+        <a class="category-card" href={`${base}categories/${category.id}/`}>
+          <span class="category-card-mark" aria-hidden="true">◆</span>
+          <span class="category-card-body">
+            <span class="category-card-name">{category.name}</span>
+            <span class="category-card-desc">{category.description}</span>
+          </span>
+          <span class="category-card-count">{countByCategory(category.id)} 篇 →</span>
+        </a>
+      ))
+    }
+
+    <div class="category-card category-card-next">
+      <span class="category-card-mark" aria-hidden="true">＋</span>
+      <span class="category-card-body">
+        <span class="category-card-name">更多分类</span>
+        <span class="category-card-desc">算法、工具、读书笔记……想到就写，写好就放进来。</span>
+      </span>
+      <span class="category-card-count">即将开写</span>
+    </div>
+  </div>
+</BaseLayout>

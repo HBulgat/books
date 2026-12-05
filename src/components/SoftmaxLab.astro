@@ -1,0 +1,196 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  labels?: string[];
+  values?: number[];
+}
+
+const {
+  eyebrow = "温度与分布",
+  title = "拖分数、拖温度，看概率怎么变",
+  labels = ["好", "热", "不错", "桌子"],
+  values = [2.6, 1.8, 1.2, -1.5],
+} = Astro.props;
+const uid = `softmax-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="softmax-lab" data-softmax-lab data-values={JSON.stringify(values)} aria-labelledby={`${uid}-title`}>
+  <div class="sl-head">
+    <p class="sl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="sl-inputs">
+    {
+      labels.map((label, index) => (
+        <label class="sl-row">
+          <span class="sl-label">{label}</span>
+          <input type="range" min="-3" max="3" step="0.1" value={values[index]} data-logit={index} />
+          <output data-logit-out={index}>{values[index]}</output>
+        </label>
+      ))
+    }
+  </div>
+
+  <label class="sl-temp">
+    <span>温度 <output data-temp-out>1.0</output></span>
+    <input type="range" min="0.2" max="2" step="0.1" value="1" data-temp />
+  </label>
+
+  <div class="sl-bars">
+    {
+      labels.map((label, index) => (
+        <div class="sl-bar-row">
+          <span>{label}</span>
+          <span class="sl-track"><span class="sl-fill" data-prob={index}></span></span>
+          <span class="sl-prob" data-prob-text={index}>—</span>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-softmax-lab]").forEach((root) => {
+    const logits = Array.from(root.querySelectorAll<HTMLInputElement>("[data-logit]"));
+    const logitOuts = Array.from(root.querySelectorAll<HTMLOutputElement>("[data-logit-out]"));
+    const fills = Array.from(root.querySelectorAll<HTMLElement>("[data-prob]"));
+    const probTexts = Array.from(root.querySelectorAll<HTMLElement>("[data-prob-text]"));
+    const temp = root.querySelector<HTMLInputElement>("[data-temp]");
+    const tempOut = root.querySelector<HTMLOutputElement>("[data-temp-out]");
+
+    if (!temp || !tempOut) return;
+
+    const render = () => {
+      const t = Number(temp.value);
+      tempOut.textContent = t.toFixed(1);
+      logits.forEach((input, i) => {
+        logitOuts[i].textContent = Number(input.value).toFixed(1);
+      });
+
+      const raw = logits.map((input) => Number(input.value) / t);
+      const max = Math.max(...raw);
+      const exp = raw.map((value) => Math.exp(value - max));
+      const sum = exp.reduce((a, b) => a + b, 0);
+      exp.forEach((value, i) => {
+        const p = value / sum;
+        fills[i].style.width = `${(p * 100).toFixed(1)}%`;
+        probTexts[i].textContent = `${(p * 100).toFixed(1)}%`;
+      });
+    };
+
+    [...logits, temp].forEach((input) => input.addEventListener("input", render));
+    render();
+  });
+</script>
+
+<style>
+  .softmax-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .sl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .sl-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .sl-inputs {
+    display: grid;
+    gap: 10px;
+  }
+
+  .sl-row {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr) 3em;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .sl-label {
+    font-family: var(--serif);
+    font-size: 14px;
+  }
+
+  .sl-row input,
+  .sl-temp input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .sl-row output,
+  .sl-temp output {
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .sl-temp {
+    display: grid;
+    grid-template-columns: 8em minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .sl-temp span {
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .sl-bars {
+    display: grid;
+    gap: 9px;
+    margin-top: 18px;
+  }
+
+  .sl-bar-row {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr) 3.5em;
+    gap: 10px;
+    align-items: center;
+    font-size: 12px;
+  }
+
+  .sl-track {
+    height: 9px;
+    background: var(--paper-sunk);
+    border: 1px solid var(--line);
+  }
+
+  .sl-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.2s ease;
+  }
+
+  .sl-prob {
+    color: var(--ink-faint);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 640px) {
+    .softmax-lab {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

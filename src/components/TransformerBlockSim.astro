@@ -1,0 +1,404 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · Transformer Block 数据流",
+  title = "点击“下一步”，看一组向量如何穿过残差高速路与前馈网络",
+} = Astro.props;
+const uid = `tb-sim-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="tb-sim" data-tb-sim aria-labelledby={`${uid}-title`}>
+  <div class="tb-head">
+    <p class="tb-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="tb-controls">
+    <button type="button" class="tb-btn primary" data-tb-next>下一步 →</button>
+    <button type="button" class="tb-btn" data-tb-auto>自动演示</button>
+    <button type="button" class="tb-btn ghost" data-tb-reset>回到起点</button>
+    <span class="tb-step-badge" data-tb-badge>第 1 / 6 站</span>
+  </div>
+
+  <div class="tb-diagram">
+    <div class="tb-highway" data-tb-highway>
+      <span>残差高速路（Residual Highway：直接把原始 x 送到前方相加，防止深层梯度消失）</span>
+    </div>
+    <div class="tb-nodes">
+      <button type="button" class="tb-node" data-tb-node="0" aria-pressed="true">
+        <span class="tb-n-tag">输入</span>
+        <span class="tb-n-name">x</span>
+        <span class="tb-n-shape">(T, C)</span>
+      </button>
+      <span class="tb-conn">→</span>
+      <button type="button" class="tb-node" data-tb-node="1" aria-pressed="false">
+        <span class="tb-n-tag">稳住数值</span>
+        <span class="tb-n-name">LayerNorm 1</span>
+        <span class="tb-n-shape">(T, C)</span>
+      </button>
+      <span class="tb-conn">→</span>
+      <button type="button" class="tb-node" data-tb-node="2" aria-pressed="false">
+        <span class="tb-n-tag">看上下文</span>
+        <span class="tb-n-name">Multi-Head Attn</span>
+        <span class="tb-n-shape">(T, C)</span>
+      </button>
+      <span class="tb-conn">→</span>
+      <button type="button" class="tb-node is-add" data-tb-node="3" aria-pressed="false">
+        <span class="tb-n-tag">残差相加</span>
+        <span class="tb-n-name">x + Attn</span>
+        <span class="tb-n-shape">(T, C)</span>
+      </button>
+      <span class="tb-conn">→</span>
+      <button type="button" class="tb-node" data-tb-node="4" aria-pressed="false">
+        <span class="tb-n-tag">稳住 + 思考</span>
+        <span class="tb-n-name">LN2 → FFN</span>
+        <span class="tb-n-shape">(T,4C)→(T,C)</span>
+      </button>
+      <span class="tb-conn">→</span>
+      <button type="button" class="tb-node is-add" data-tb-node="5" aria-pressed="false">
+        <span class="tb-n-tag">再次相加</span>
+        <span class="tb-n-name">x + FFN</span>
+        <span class="tb-n-shape">(T, C)</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="tb-inspector" aria-live="polite">
+    <div class="tb-ins-row">
+      <div>
+        <div class="tb-ins-label" data-tb-label></div>
+        <p class="tb-ins-desc" data-tb-desc></p>
+      </div>
+      <div class="tb-preview">
+        <div class="tb-pre-title">当前张量数值预览（第 1 个 token 前 4 维）</div>
+        <code class="tb-pre-vec" data-tb-vec></code>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const STAGES = [
+    {
+      label: "1. 刚进入 Block 的输入向量 x",
+      desc: "此时 x 已经包含了“词向量 + 位置向量”。形状是 (T, C)，比如 8 个词、每个词 32 维。",
+      vec: "[0.42, -0.18, 0.76, 0.05, ...]",
+      highway: false,
+    },
+    {
+      label: "2. LayerNorm 1（层归一化）",
+      desc: "把每个 token 的 32 个数字拉回到均值为 0、标准差为 1 的舒适区间，避免后续点积出现极大值把梯度搞炸。",
+      vec: "[0.31, -0.89, 1.12, -0.54, ...]",
+      highway: false,
+    },
+    {
+      label: "3. Multi-Head Causal Self-Attention（看上下文）",
+      desc: "每个位置用 Q 去找前面位置的 K，按分数从 V 抄来相关信息。这一步是唯一让不同 token 互相“说话”的地方。",
+      vec: "[0.15, 0.44, -0.22, 0.61, ...]",
+      highway: false,
+    },
+    {
+      label: "4. 第一次残差连接（x = x + attn）",
+      desc: "把注意力算出的增量加回原来的 x！这样即便注意力这一层刚初始化时效果很差，原始信息也能沿着“高速路”无损传下去。",
+      vec: "[0.57, 0.26, 0.54, 0.66, ...]",
+      highway: true,
+    },
+    {
+      label: "5. LayerNorm 2 + FFN（前馈神经网络：C → 4C → C）",
+      desc: "Attention 负责“收集资料”，FFN 负责“消化思考”。它把每个词独立升维到 4 倍宽度（比如 32 → 128），过激活函数后再压回 32 维，储存事实知识。",
+      vec: "[0.19, -0.33, 0.85, 0.12, ...]",
+      highway: false,
+    },
+    {
+      label: "6. 第二次残差连接（x = x + ffn）—— 输出形状仍是 (T, C)",
+      desc: "输出形状和输入一模一样！正因为接口完全对齐，我们可以把 12 层、32 层甚至 96 层这样的 Block 像乐高一样叠起来。",
+      vec: "[0.76, -0.07, 1.39, 0.78, ...]",
+      highway: true,
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-tb-sim]").forEach((root) => {
+    const nextBtn = root.querySelector<HTMLButtonElement>("[data-tb-next]");
+    const autoBtn = root.querySelector<HTMLButtonElement>("[data-tb-auto]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-tb-reset]");
+    const badge = root.querySelector<HTMLElement>("[data-tb-badge]");
+    const highway = root.querySelector<HTMLElement>("[data-tb-highway]");
+    const nodes = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-tb-node]"));
+    const labelEl = root.querySelector<HTMLElement>("[data-tb-label]");
+    const descEl = root.querySelector<HTMLElement>("[data-tb-desc]");
+    const vecEl = root.querySelector<HTMLElement>("[data-tb-vec]");
+
+    if (!nextBtn || !autoBtn || !resetBtn || !badge || !highway || !labelEl || !descEl || !vecEl) return;
+
+    let idx = 0;
+    let timer: number | null = null;
+
+    const render = () => {
+      const s = STAGES[idx];
+      badge.textContent = `第 ${idx + 1} / ${STAGES.length} 站`;
+      labelEl.textContent = s.label;
+      descEl.textContent = s.desc;
+      vecEl.textContent = s.vec;
+      highway.classList.toggle("is-active", s.highway);
+      nodes.forEach((n, i) => {
+        n.setAttribute("aria-pressed", String(i === idx));
+        n.classList.toggle("is-done", i < idx);
+      });
+    };
+
+    const stopAuto = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      autoBtn.textContent = "自动演示";
+      autoBtn.setAttribute("aria-pressed", "false");
+    };
+
+    nextBtn.addEventListener("click", () => {
+      stopAuto();
+      idx = (idx + 1) % STAGES.length;
+      render();
+    });
+
+    autoBtn.addEventListener("click", () => {
+      if (timer !== null) {
+        stopAuto();
+      } else {
+        autoBtn.textContent = "暂停";
+        autoBtn.setAttribute("aria-pressed", "true");
+        timer = window.setInterval(() => {
+          idx = (idx + 1) % STAGES.length;
+          render();
+        }, 1600);
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopAuto();
+      idx = 0;
+      render();
+    });
+
+    nodes.forEach((node, i) => {
+      node.addEventListener("click", () => {
+        stopAuto();
+        idx = i;
+        render();
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .tb-sim {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .tb-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .tb-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .tb-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .tb-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tb-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .tb-btn.ghost {
+    background: transparent;
+  }
+
+  .tb-btn[aria-pressed="true"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .tb-step-badge {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  .tb-diagram {
+    padding: 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .tb-highway {
+    margin-bottom: 12px;
+    padding: 6px 10px;
+    border: 1px dashed var(--line-strong);
+    color: var(--ink-faint);
+    font-size: 11px;
+    text-align: center;
+    transition: all 0.25s ease;
+  }
+
+  .tb-highway.is-active {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .tb-nodes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tb-node {
+    flex: 1 1 88px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 10px 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .tb-node.is-done {
+    border-color: var(--line-strong);
+    opacity: 0.78;
+  }
+
+  .tb-node[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+    transform: translateY(-2px);
+  }
+
+  .tb-n-tag {
+    font-size: 10px;
+    opacity: 0.75;
+  }
+
+  .tb-n-name {
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .tb-n-shape {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent);
+  }
+
+  .tb-node[aria-pressed="true"] .tb-n-shape {
+    color: var(--paper-bright);
+  }
+
+  .tb-conn {
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  .tb-inspector {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+  }
+
+  .tb-ins-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .tb-ins-label {
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .tb-ins-desc {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .tb-preview {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    background: var(--paper-bright);
+  }
+
+  .tb-pre-title {
+    margin-bottom: 6px;
+    font-size: 11px;
+    color: var(--ink-faint);
+  }
+
+  .tb-pre-vec {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  @media (max-width: 720px) {
+    .tb-sim {
+      padding: 22px 18px 18px;
+    }
+    .tb-ins-row {
+      grid-template-columns: 1fr;
+    }
+    .tb-conn {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,178 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  operator?: "&" | "|" | "^";
+}
+
+const {
+  eyebrow = "位运算",
+  title = "按位算一遍",
+  operator = "&",
+} = Astro.props;
+const uid = `bitwise-lab-${Math.random().toString(36).slice(2, 8)}`;
+const operators = ["&", "|", "^"];
+---
+
+<section class="bitwise-lab" data-bitwise-lab aria-labelledby={`${uid}-title`}>
+  <div class="bw-head">
+    <p class="bw-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="bw-inputs">
+    <label>A <input type="range" min="0" max="255" value="12" data-bw-a /></label>
+    <label>B <input type="range" min="0" max="255" value="10" data-bw-b /></label>
+  </div>
+
+  <div class="bw-operators" role="group" aria-label="选择运算符">
+    {
+      operators.map((op) => (
+        <button type="button" data-bw-op={op} aria-pressed={op === operator}>{op}</button>
+      ))
+    }
+  </div>
+
+  <div class="bw-result" aria-live="polite">
+    <p><span>A</span><code data-bw-a-bin>00001100</code></p>
+    <p><span>B</span><code data-bw-b-bin>00001010</code></p>
+    <p class="bw-out"><span>结果</span><code data-bw-out>00001000 (8)</code></p>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-bitwise-lab]").forEach((lab) => {
+    const aRange = lab.querySelector<HTMLInputElement>("[data-bw-a]");
+    const bRange = lab.querySelector<HTMLInputElement>("[data-bw-b]");
+    const aBin = lab.querySelector<HTMLElement>("[data-bw-a-bin]");
+    const bBin = lab.querySelector<HTMLElement>("[data-bw-b-bin]");
+    const out = lab.querySelector<HTMLElement>("[data-bw-out]");
+    const buttons = Array.from(lab.querySelectorAll<HTMLButtonElement>("[data-bw-op]"));
+
+    if (!aRange || !bRange || !aBin || !bBin || !out) return;
+
+    let operator = buttons.find((button) => button.getAttribute("aria-pressed") === "true")?.dataset.bwOp ?? "&";
+
+    const render = () => {
+      const a = Number(aRange.value);
+      const b = Number(bRange.value);
+      const result = operator === "&" ? a & b : operator === "|" ? a | b : a ^ b;
+      aBin.textContent = a.toString(2).padStart(8, "0");
+      bBin.textContent = b.toString(2).padStart(8, "0");
+      out.textContent = `${result.toString(2).padStart(8, "0")} (${result})`;
+    };
+
+    aRange.addEventListener("input", render);
+    bRange.addEventListener("input", render);
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        operator = button.dataset.bwOp ?? "&";
+        buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+        render();
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .bitwise-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .bw-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .bw-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .bw-inputs {
+    display: grid;
+    gap: 12px;
+  }
+
+  .bw-inputs label {
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .bw-inputs input {
+    width: 100%;
+    margin-left: 10px;
+    accent-color: var(--accent);
+    vertical-align: middle;
+  }
+
+  .bw-operators {
+    display: flex;
+    gap: 8px;
+    margin: 18px 0;
+  }
+
+  .bw-operators button {
+    width: 44px;
+    height: 36px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .bw-operators button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .bw-result p {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 8px 0;
+    padding: 10px 14px;
+    border-left: 2px solid var(--line-strong);
+    background: var(--paper-sunk);
+  }
+
+  .bw-result span {
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  .bw-result code {
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .bw-out {
+    border-left-color: var(--accent) !important;
+  }
+
+  .bw-out code {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  @media (max-width: 640px) {
+    .bitwise-lab {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

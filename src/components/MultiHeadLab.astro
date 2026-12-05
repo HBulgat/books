@@ -1,0 +1,292 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 多头注意力",
+  title = "为什么需要“多头”？切换 4 个注意力头，看它们各司其职",
+} = Astro.props;
+const uid = `mha-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="mha-lab" data-mha-lab aria-labelledby={`${uid}-title`}>
+  <div class="mh-head">
+    <p class="mh-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="mh-tabs" role="tablist" aria-label="选择注意力头">
+    <button type="button" data-mh-head="0" aria-pressed="true">Head 1 · 指代关系</button>
+    <button type="button" data-mh-head="1" aria-pressed="false">Head 2 · 局部邻近</button>
+    <button type="button" data-mh-head="2" aria-pressed="false">Head 3 · 因果动作</button>
+    <button type="button" data-mh-head="3" aria-pressed="false">Head 4 · 句首锚点</button>
+  </div>
+
+  <div class="mh-body">
+    <div class="mh-matrix-wrap">
+      <div class="mh-matrix-caption">句子：「小 猫 累 了 所 以 它 睡」</div>
+      <div class="mh-matrix" data-mh-matrix></div>
+    </div>
+    <div class="mh-info">
+      <div class="mh-shape-box">
+        <span class="mh-shape-label">张量拆分与合并</span>
+        <code>(T=8, C=32)</code>
+        <span class="mh-arrow">→ split_heads(4) →</span>
+        <code>4 × (8, 8)</code>
+        <span class="mh-arrow">→ concat @ Wo →</span>
+        <code>(8, 32)</code>
+      </div>
+      <p class="mh-desc" data-mh-desc></p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const TOKENS = ["小", "猫", "累", "了", "所", "以", "它", "睡"];
+  const HEADS = [
+    {
+      desc: "Head 1 专门负责“指代消解”：当处理第 7 个字「它」时，把绝大部分注意力都投向了前面的「猫」，这样模型才知道「它」是谁。",
+      weights: [
+        [1.00, 0, 0, 0, 0, 0, 0, 0],
+        [0.45, 0.55, 0, 0, 0, 0, 0, 0],
+        [0.10, 0.60, 0.30, 0, 0, 0, 0, 0],
+        [0.05, 0.25, 0.45, 0.25, 0, 0, 0, 0],
+        [0.05, 0.15, 0.40, 0.10, 0.30, 0, 0, 0],
+        [0.05, 0.10, 0.25, 0.10, 0.30, 0.20, 0, 0],
+        [0.12, 0.68, 0.05, 0.02, 0.03, 0.03, 0.07, 0],
+        [0.05, 0.35, 0.15, 0.02, 0.03, 0.05, 0.25, 0.10],
+      ],
+    },
+    {
+      desc: "Head 2 专门关注“紧邻的前一个字”：用来捕捉「小+猫」「所+以」这类固定搭配和局部词组。",
+      weights: [
+        [1.00, 0, 0, 0, 0, 0, 0, 0],
+        [0.80, 0.20, 0, 0, 0, 0, 0, 0],
+        [0.05, 0.75, 0.20, 0, 0, 0, 0, 0],
+        [0.02, 0.08, 0.72, 0.18, 0, 0, 0, 0],
+        [0.02, 0.03, 0.10, 0.70, 0.15, 0, 0, 0],
+        [0.02, 0.03, 0.05, 0.05, 0.75, 0.10, 0, 0],
+        [0.02, 0.03, 0.03, 0.04, 0.08, 0.65, 0.15, 0],
+        [0.02, 0.02, 0.03, 0.03, 0.05, 0.08, 0.65, 0.12],
+      ],
+    },
+    {
+      desc: "Head 3 专门捕捉“因果与状态”：「睡」强烈关注前面的「累」和「所以」，理解为什么会发生这个动作。",
+      weights: [
+        [1.00, 0, 0, 0, 0, 0, 0, 0],
+        [0.30, 0.70, 0, 0, 0, 0, 0, 0],
+        [0.10, 0.35, 0.55, 0, 0, 0, 0, 0],
+        [0.05, 0.15, 0.60, 0.20, 0, 0, 0, 0],
+        [0.05, 0.10, 0.55, 0.10, 0.20, 0, 0, 0],
+        [0.05, 0.10, 0.45, 0.10, 0.20, 0.10, 0, 0],
+        [0.05, 0.20, 0.40, 0.05, 0.15, 0.05, 0.10, 0],
+        [0.03, 0.10, 0.52, 0.05, 0.15, 0.05, 0.05, 0.05],
+      ],
+    },
+    {
+      desc: "Head 4 总是保留一部分注意力给句首（第 1、2 个字），在长句子里充当“全局背景锚点”。",
+      weights: [
+        [1.00, 0, 0, 0, 0, 0, 0, 0],
+        [0.70, 0.30, 0, 0, 0, 0, 0, 0],
+        [0.55, 0.30, 0.15, 0, 0, 0, 0, 0],
+        [0.50, 0.30, 0.10, 0.10, 0, 0, 0, 0],
+        [0.48, 0.28, 0.08, 0.06, 0.10, 0, 0, 0],
+        [0.45, 0.28, 0.07, 0.05, 0.08, 0.07, 0, 0],
+        [0.42, 0.30, 0.06, 0.05, 0.06, 0.05, 0.06, 0],
+        [0.40, 0.30, 0.06, 0.04, 0.05, 0.05, 0.05, 0.05],
+      ],
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-mha-lab]").forEach((root) => {
+    const btns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mh-head]"));
+    const matrixEl = root.querySelector<HTMLElement>("[data-mh-matrix]");
+    const descEl = root.querySelector<HTMLElement>("[data-mh-desc]");
+    if (!matrixEl || !descEl) return;
+
+    let headIdx = 0;
+
+    const render = () => {
+      const head = HEADS[headIdx];
+      descEl.textContent = head.desc;
+
+      matrixEl.innerHTML = "";
+      matrixEl.style.gridTemplateColumns = `2em repeat(${TOKENS.length}, minmax(0, 1fr))`;
+
+      const corner = document.createElement("div");
+      corner.className = "mh-corner";
+      matrixEl.appendChild(corner);
+
+      TOKENS.forEach((t) => {
+        const c = document.createElement("div");
+        c.className = "mh-col";
+        c.textContent = t;
+        matrixEl.appendChild(c);
+      });
+
+      TOKENS.forEach((rowTok, i) => {
+        const r = document.createElement("div");
+        r.className = "mh-row";
+        r.textContent = rowTok;
+        matrixEl.appendChild(r);
+
+        TOKENS.forEach((_, j) => {
+          const cell = document.createElement("div");
+          cell.className = "mh-cell" + (j > i ? " is-masked" : "");
+          const w = head.weights[i][j];
+          if (j <= i) {
+            cell.style.background = `rgba(156, 63, 43, ${(0.08 + w * 0.85).toFixed(2)})`;
+            cell.style.color = w > 0.45 ? "#fcf9f2" : "var(--ink)";
+            cell.textContent = w.toFixed(2).replace("0.", ".");
+          } else {
+            cell.textContent = "—";
+          }
+          matrixEl.appendChild(cell);
+        });
+      });
+    };
+
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        headIdx = Number(btn.dataset.mhHead ?? 0);
+        btns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        render();
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .mha-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .mh-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .mh-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .mh-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .mh-tabs button {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mh-tabs button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .mh-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .mh-matrix-caption {
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  .mh-matrix {
+    display: grid;
+    gap: 3px;
+  }
+
+  .mh-matrix :global(.mh-col),
+  .mh-matrix :global(.mh-row) {
+    font-family: var(--serif);
+    font-size: 12px;
+    color: var(--ink-soft);
+    text-align: center;
+    padding: 4px 0;
+  }
+
+  .mh-matrix :global(.mh-cell) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 11px;
+    transition: background-color 0.25s ease;
+  }
+
+  .mh-matrix :global(.mh-cell.is-masked) {
+    background: transparent;
+    border-style: dashed;
+    color: var(--ink-faint);
+    opacity: 0.45;
+  }
+
+  .mh-shape-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+    font-size: 12px;
+  }
+
+  .mh-shape-label {
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .mh-arrow {
+    color: var(--accent);
+    font-size: 11px;
+  }
+
+  .mh-desc {
+    margin: 14px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  @media (max-width: 720px) {
+    .mha-lab {
+      padding: 22px 18px 18px;
+    }
+    .mh-body {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

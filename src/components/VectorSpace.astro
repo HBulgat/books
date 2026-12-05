@@ -1,0 +1,153 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  points?: { label: string; x: number; y: number }[];
+  pairs?: { from: string; to: string }[];
+}
+
+const {
+  eyebrow = "词向量",
+  title = "词语在心里是有位置的",
+  points = [
+    { label: "国王", x: 22, y: 55 },
+    { label: "男人", x: 20, y: 25 },
+    { label: "女王", x: 72, y: 55 },
+    { label: "女人", x: 70, y: 25 },
+  ],
+  pairs = [
+    { from: "国王", to: "女王" },
+    { from: "男人", to: "女人" },
+  ],
+} = Astro.props;
+const uid = `vector-space-${Math.random().toString(36).slice(2, 8)}`;
+const byLabel = (label: string) => points.find((point) => point.label === label);
+---
+
+<section class="vector-space" aria-labelledby={`${uid}-title`}>
+  <div class="vs-head">
+    <p class="vs-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <svg viewBox="0 0 100 70" role="img" aria-label="词向量平面示意图">
+    <defs>
+      <marker id={`${uid}-arrow`} markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto">
+        <path d="M0,0 L4,2 L0,4 z" fill="var(--accent)"></path>
+      </marker>
+    </defs>
+
+    {[10, 30, 50, 70, 90].map((x) => <line class="vs-grid" x1={x} y1="4" x2={x} y2="66" />)}
+    {[10, 30, 50, 66].map((y) => <line class="vs-grid" x1="4" y1={y} x2="96" y2={y} />)}
+
+    {
+      pairs.map((pair, index) => {
+        const from = byLabel(pair.from);
+        const to = byLabel(pair.to);
+        if (!from || !to) return null;
+        return (
+          <line
+            class="vs-arrow"
+            style={`--i: ${index}`}
+            x1={from.x}
+            y1={70 - from.y}
+            x2={to.x}
+            y2={70 - to.y}
+            marker-end={`url(#${uid}-arrow)`}
+          />
+        );
+      })
+    }
+
+    {
+      points.map((point, index) => (
+        <g class="vs-point" style={`--i: ${index}`}>
+          <circle cx={point.x} cy={70 - point.y} r="2.4" />
+          <text x={point.x + 3} y={70 - point.y - 3}>{point.label}</text>
+        </g>
+      ))
+    }
+  </svg>
+
+  <p class="vs-note">位置只是示意。真实模型里的“位置”有成百上千个维度，这里压成二维方便想象。</p>
+</section>
+
+<style>
+  .vector-space {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .vs-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .vs-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  svg {
+    width: 100%;
+    height: auto;
+    background: var(--paper-sunk);
+    border: 1px solid var(--line);
+  }
+
+  .vs-grid {
+    stroke: var(--line);
+    stroke-width: 0.25;
+  }
+
+  .vs-arrow {
+    stroke: var(--accent);
+    stroke-width: 0.8;
+    stroke-dasharray: 3 1.5;
+    animation: dash 2.2s linear infinite;
+    opacity: 0.75;
+  }
+
+  .vs-point circle {
+    fill: var(--ink);
+  }
+
+  .vs-point text {
+    fill: var(--ink);
+    font-size: 3.6px;
+    font-family: var(--serif);
+  }
+
+  .vs-point {
+    animation: rise 0.45s calc(0.15s + var(--i) * 0.18s) both;
+  }
+
+  .vs-note {
+    margin: 14px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -9; }
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (max-width: 640px) {
+    .vector-space {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

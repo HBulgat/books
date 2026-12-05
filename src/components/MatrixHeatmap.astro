@@ -1,0 +1,183 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  tokens?: string[];
+  heads?: number[][][];
+}
+
+const {
+  eyebrow = "注意力矩阵",
+  title = "一个头就是一张 T×T 的表",
+  tokens = ["我", "昨天", "把"],
+  heads = [
+    [[1, 0, 0], [0.3775, 0.6225, 0], [0.2741, 0.2741, 0.4519]],
+    [[0.6, 0.3, 0.1], [0.2, 0.7, 0.1], [0.1, 0.2, 0.7]],
+  ],
+} = Astro.props;
+const uid = `heatmap-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="heatmap" data-heatmap data-heads={JSON.stringify(heads)} aria-labelledby={`${uid}-title`}>
+  <div class="hm-head">
+    <p class="hm-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="hm-tabs" role="group" aria-label="选择注意力头">
+    {heads.map((_, i) => <button type="button" data-head={i} aria-pressed={i === 0}>Head {i + 1}</button>)}
+  </div>
+
+  <div class="hm-body" style={`--n: ${tokens.length}`}>
+    <div class="hm-corner"></div>
+    {tokens.map((token) => <div class="hm-col-label">{token}</div>)}
+
+    {
+      tokens.map((rowToken, i) => (
+        <>
+          <div class="hm-row-label">{rowToken}</div>
+          {tokens.map((_, j) => (
+            <button type="button" class="hm-cell" data-cell={`${i}-${j}`} aria-label={`${rowToken} 看 ${tokens[j]}`}>
+              <span data-cell-value>—</span>
+            </button>
+          ))}
+        </>
+      ))
+    }
+  </div>
+
+  <p class="hm-note" data-heatmap-note aria-live="polite">点一个格子，看这一对 token 的权重。</p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-heatmap]").forEach((root) => {
+    const heads = JSON.parse(root.dataset.heads ?? "[]") as number[][][];
+    const headButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-head]"));
+    const cells = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-cell]"));
+    const note = root.querySelector<HTMLElement>("[data-heatmap-note]");
+    let current = 0;
+
+    const render = () => {
+      const matrix = heads[current] ?? [];
+      cells.forEach((cell) => {
+        const [i, j] = (cell.dataset.cell ?? "0-0").split("-").map(Number);
+        const value = matrix[i]?.[j] ?? 0;
+        const label = cell.querySelector<HTMLElement>("[data-cell-value]");
+        if (label) label.textContent = value.toFixed(2);
+        cell.style.background = `rgba(156, 63, 43, ${(0.06 + value * 0.75).toFixed(3)})`;
+        cell.dataset.value = String(value);
+      });
+    };
+
+    headButtons.forEach((button, index) => {
+      button.addEventListener("click", () => {
+        current = index;
+        headButtons.forEach((item, i) => item.setAttribute("aria-pressed", String(i === index)));
+        render();
+      });
+    });
+
+    cells.forEach((cell) => {
+      cell.addEventListener("click", () => {
+        if (note) note.textContent = `当前 Head ${current + 1}：权重 = ${cell.dataset.value}。颜色越深，这一格取回的信息越多。`;
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .heatmap {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .hm-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .hm-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .hm-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .hm-tabs button {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .hm-tabs button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .hm-body {
+    display: grid;
+    grid-template-columns: 2.5em repeat(var(--n), minmax(0, 1fr));
+    gap: 4px;
+    align-items: center;
+  }
+
+  .hm-corner {
+    height: 1.5em;
+  }
+
+  .hm-col-label,
+  .hm-row-label {
+    color: var(--ink-faint);
+    font-family: var(--serif);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .hm-cell {
+    min-height: 42px;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+
+  .hm-cell:hover {
+    transform: scale(1.05);
+  }
+
+  .hm-note {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  @media (max-width: 640px) {
+    .heatmap {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

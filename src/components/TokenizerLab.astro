@@ -1,0 +1,361 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 分词与词向量",
+  title = "实时输入文本，看文字如何变成 ID 与 8 维向量",
+} = Astro.props;
+const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="tok-lab" data-tok-lab aria-labelledby={`${uid}-title`}>
+  <div class="tl-head">
+    <p class="tl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="tl-input-wrap">
+    <label for={`${uid}-input`}>输入任意中英文句子：</label>
+    <input
+      id={`${uid}-input`}
+      type="text"
+      value="猫喜欢吃鱼，狗喜欢骨头"
+      maxlength="32"
+      data-tok-input
+    />
+    <div class="tl-samples">
+      <button type="button" data-tok-sample="猫喜欢吃鱼，狗喜欢骨头">中文示例</button>
+      <button type="button" data-tok-sample="hello transformer">英文示例</button>
+      <button type="button" data-tok-sample="国王和女王">语义对比</button>
+    </div>
+  </div>
+
+  <div class="tl-tokens-box">
+    <div class="tl-sub">1. 切分 Token 并查表映射为整数 ID（点击任意 Token 查看它的词向量）：</div>
+    <div class="tl-chips" data-tok-chips></div>
+  </div>
+
+  <div class="tl-vec-panel">
+    <div class="tl-sub">
+      2. 词向量（Embedding）—— <strong data-tok-selected>请选择上方 Token</strong>
+    </div>
+    <div class="tl-heatmap" data-tok-heatmap></div>
+    <p class="tl-vec-note" data-tok-sim></p>
+  </div>
+</section>
+
+<script>
+  // 预设语义向量（8 维），让同义词/同类词具有真实可感的余弦相似度
+  const SEMANTIC_VECS: Record<string, number[]> = {
+    "猫": [0.85, 0.72, -0.30, 0.15, 0.65, -0.40, 0.22, 0.55],
+    "狗": [0.82, 0.68, -0.25, 0.18, 0.60, -0.35, 0.28, 0.52],
+    "鱼": [0.40, 0.80, 0.55, -0.20, 0.15, 0.30, -0.45, 0.10],
+    "骨头": [0.38, 0.75, 0.50, -0.15, 0.20, 0.28, -0.40, 0.12],
+    "喜欢": [-0.20, 0.30, 0.82, 0.60, -0.15, 0.45, 0.35, -0.25],
+    "吃": [-0.10, 0.45, 0.78, 0.52, -0.20, 0.38, 0.20, -0.10],
+    "国王": [0.70, -0.40, 0.20, 0.85, 0.50, -0.10, 0.62, 0.30],
+    "女王": [0.68, -0.35, 0.25, 0.82, -0.48, -0.08, 0.60, 0.33],
+    "和": [-0.60, -0.50, 0.10, -0.30, 0.05, 0.70, -0.20, -0.40],
+    "，": [-0.75, -0.60, -0.20, -0.40, 0.10, 0.80, -0.30, -0.50],
+  };
+
+  function tokenizeText(text: string): string[] {
+    // 简易演示分词：识别常见词组与英文单词，其余按单字切分
+    const dict = ["transformer", "hello", "喜欢", "骨头", "国王", "女王"];
+    const result: string[] = [];
+    let i = 0;
+    while (i < text.length) {
+      let matched = "";
+      for (const word of dict) {
+        if (text.slice(i).toLowerCase().startsWith(word)) {
+          matched = text.slice(i, i + word.length);
+          break;
+        }
+      }
+      if (matched) {
+        result.push(matched);
+        i += matched.length;
+      } else {
+        result.push(text[i]);
+        i += 1;
+      }
+    }
+    return result;
+  }
+
+  function hashId(token: string): number {
+    let h = 0;
+    for (let i = 0; i < token.length; i++) {
+      h = (h * 131 + token.charCodeAt(i)) % 997;
+    }
+    return h + 10;
+  }
+
+  function getVec(token: string): number[] {
+    if (SEMANTIC_VECS[token]) return SEMANTIC_VECS[token];
+    const id = hashId(token);
+    return Array.from({ length: 8 }, (_, d) => {
+      const val = Math.sin(id * 1.7 + d * 2.3) * 0.85;
+      return Number(val.toFixed(2));
+    });
+  }
+
+  function cosineSim(a: number[], b: number[]): number {
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      na += a[i] * a[i];
+      nb += b[i] * b[i];
+    }
+    return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-tok-lab]").forEach((root) => {
+    const input = root.querySelector<HTMLInputElement>("[data-tok-input]");
+    const sampleBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-tok-sample]"));
+    const chipsEl = root.querySelector<HTMLElement>("[data-tok-chips]");
+    const selectedEl = root.querySelector<HTMLElement>("[data-tok-selected]");
+    const heatmapEl = root.querySelector<HTMLElement>("[data-tok-heatmap]");
+    const simEl = root.querySelector<HTMLElement>("[data-tok-sim]");
+
+    if (!input || !chipsEl || !selectedEl || !heatmapEl || !simEl) return;
+
+    let selectedIndex = 0;
+
+    const render = () => {
+      const tokens = tokenizeText(input.value || " ");
+      if (selectedIndex >= tokens.length) selectedIndex = 0;
+
+      chipsEl.innerHTML = "";
+      tokens.forEach((tok, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tl-chip";
+        btn.setAttribute("aria-pressed", String(idx === selectedIndex));
+        const display = tok === " " ? "␣" : tok;
+        btn.innerHTML = `<span class="tl-tok">${display}</span><span class="tl-id">#${hashId(tok)}</span>`;
+        btn.addEventListener("click", () => {
+          selectedIndex = idx;
+          render();
+        });
+        chipsEl.appendChild(btn);
+      });
+
+      const activeTok = tokens[selectedIndex];
+      const vec = getVec(activeTok);
+      selectedEl.textContent = `「${activeTok === " " ? "空格" : activeTok}」 (ID: ${hashId(activeTok)})`;
+
+      heatmapEl.innerHTML = "";
+      vec.forEach((v, d) => {
+        const cell = document.createElement("div");
+        cell.className = "tl-dim";
+        const intensity = Math.min(1, Math.abs(v));
+        const bg = v >= 0
+          ? `rgba(156, 63, 43, ${(0.15 + intensity * 0.75).toFixed(2)})`
+          : `rgba(45, 90, 120, ${(0.15 + intensity * 0.75).toFixed(2)})`;
+        const textColor = intensity > 0.5 ? "#fcf9f2" : "var(--ink)";
+        cell.style.background = bg;
+        cell.style.color = textColor;
+        cell.innerHTML = `<span class="tl-d-idx">d${d}</span><span class="tl-d-val">${v.toFixed(2)}</span>`;
+        heatmapEl.appendChild(cell);
+      });
+
+      // 计算与句子中其他 Token 的最高相似度
+      let bestTok = "";
+      let bestSim = -2;
+      tokens.forEach((other, idx) => {
+        if (idx === selectedIndex || other === activeTok) return;
+        const s = cosineSim(vec, getVec(other));
+        if (s > bestSim) {
+          bestSim = s;
+          bestTok = other;
+        }
+      });
+
+      if (bestTok) {
+        simEl.textContent = `在当前句子中，与「${activeTok}」向量方向最接近的是「${bestTok}」（余弦相似度 ${bestSim.toFixed(2)}）。`;
+      } else {
+        simEl.textContent = "输入多个不同的词，可以看到词与词之间的余弦相似度。";
+      }
+    };
+
+    input.addEventListener("input", () => {
+      selectedIndex = 0;
+      render();
+    });
+
+    sampleBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        input.value = btn.dataset.tokSample ?? "";
+        selectedIndex = 0;
+        render();
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .tok-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .tl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .tl-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .tl-input-wrap {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .tl-input-wrap label {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .tl-input-wrap input {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 15px;
+  }
+
+  .tl-samples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tl-samples button {
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tl-samples button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tl-sub {
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .tl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .tl-chips :global(.tl-chip) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 7px 11px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .tl-chips :global(.tl-chip[aria-pressed="true"]) {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+    transform: translateY(-2px);
+  }
+
+  .tl-chips :global(.tl-tok) {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .tl-chips :global(.tl-id) {
+    font-family: var(--mono);
+    font-size: 11px;
+    opacity: 0.72;
+  }
+
+  .tl-vec-panel {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .tl-heatmap {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .tl-heatmap :global(.tl-dim) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 4px;
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    transition: background-color 0.25s ease;
+  }
+
+  .tl-heatmap :global(.tl-d-idx) {
+    font-size: 10px;
+    opacity: 0.8;
+  }
+
+  .tl-heatmap :global(.tl-d-val) {
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tl-vec-note {
+    margin: 14px 0 0;
+    padding: 10px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  @media (max-width: 640px) {
+    .tok-lab {
+      padding: 22px 18px 18px;
+    }
+    .tl-heatmap {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>

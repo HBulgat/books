@@ -1,0 +1,220 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  steps: { id?: string; title: string; file?: string; body: string }[];
+  hint?: string;
+}
+
+const {
+  eyebrow = "分步看懂",
+  title = "点开每一步",
+  steps,
+  hint,
+} = Astro.props;
+const uid = `step-flow-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="step-flow" data-step-flow aria-labelledby={`${uid}-title`}>
+  <div class="sf-head">
+    <p class="sf-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="sf-tabs" role="tablist" aria-label={title}>
+    {
+      steps.map((step, index) => {
+        const stepId = step.id ?? `step-${index}`;
+        return (
+          <button
+            class="sf-tab"
+            type="button"
+            role="tab"
+            id={`${uid}-tab-${stepId}`}
+            aria-controls={`${uid}-panel-${stepId}`}
+            aria-selected={index === 0}
+            data-step-tab={index}
+          >
+            <span class="sf-num">{String(index + 1).padStart(2, "0")}</span>
+            <span class="sf-name">{step.title}</span>
+          </button>
+        );
+      })
+    }
+  </div>
+
+  <div class="sf-panels">
+    {
+      steps.map((step, index) => {
+        const stepId = step.id ?? `step-${index}`;
+        return (
+          <div
+            class="sf-panel"
+            role="tabpanel"
+            id={`${uid}-panel-${stepId}`}
+            aria-labelledby={`${uid}-tab-${stepId}`}
+            hidden={index !== 0}
+            data-step-panel={index}
+          >
+            {step.file && <p class="sf-file">{step.file}</p>}
+            <p class="sf-body">{step.body}</p>
+          </div>
+        );
+      })
+    }
+  </div>
+
+  {hint && <p class="sf-hint">{hint}</p>}
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-step-flow]").forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-step-tab]"));
+    const panels = Array.from(root.querySelectorAll<HTMLElement>("[data-step-panel]"));
+    const tablist = root.querySelector<HTMLElement>(".sf-tabs");
+
+    const show = (target: number) => {
+      tabs.forEach((tab, index) => {
+        const active = index === target;
+        tab.setAttribute("aria-selected", String(active));
+        tab.classList.toggle("is-active", active);
+        tab.tabIndex = active ? 0 : -1;
+      });
+      panels.forEach((panel, index) => {
+        panel.hidden = index !== target;
+      });
+    };
+
+    tabs.forEach((tab, index) => tab.addEventListener("click", () => show(index)));
+
+    tablist?.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      const current = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+      const delta = event.key === "ArrowRight" ? 1 : -1;
+      const next = (current + delta + tabs.length) % tabs.length;
+      tabs[next].focus();
+      show(next);
+    });
+
+    show(0);
+  });
+</script>
+
+<style>
+  .step-flow {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .sf-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .sf-head h3 {
+    margin: 0 0 22px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .sf-tabs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 6px;
+  }
+
+  .sf-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px 8px 11px;
+    border: 1px solid var(--line);
+    border-top: 2px solid transparent;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .sf-tab.is-active {
+    border-color: var(--ink);
+    border-top-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .sf-num {
+    font-family: var(--serif);
+    font-size: 11px;
+    opacity: 0.7;
+  }
+
+  .sf-name {
+    font-size: 13px;
+    letter-spacing: 0.06em;
+  }
+
+  .sf-panels {
+    min-height: 110px;
+    margin-top: 12px;
+  }
+
+  .sf-panel {
+    padding: 16px 18px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    animation: sf-in 0.3s ease both;
+  }
+
+  .sf-panel[hidden] {
+    display: none;
+  }
+
+  .sf-file {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .sf-body {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.85;
+  }
+
+  .sf-hint {
+    margin: 16px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  @keyframes sf-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .step-flow {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

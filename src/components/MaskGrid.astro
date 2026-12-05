@@ -1,0 +1,184 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  tokens?: string[];
+}
+
+const {
+  eyebrow = "因果掩码",
+  title = "开关一拨，看谁被挡住",
+  tokens = ["我", "昨天", "把", "书"],
+} = Astro.props;
+const uid = `mask-grid-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="mask-grid" data-mask-grid aria-labelledby={`${uid}-title`}>
+  <div class="mg-head">
+    <p class="mg-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="mg-toggle" role="group" aria-label="掩码开关">
+    <button type="button" data-mask="on" aria-pressed="true">因果掩码：开</button>
+    <button type="button" data-mask="off" aria-pressed="false">因果掩码：关</button>
+  </div>
+
+  <div class="mg-grid" style={`--n: ${tokens.length}`}>
+    <div class="mg-corner"></div>
+    {tokens.map((token) => <div class="mg-col">{token}</div>)}
+    {
+      tokens.map((rowToken, i) => (
+        <>
+          <div class="mg-row">{rowToken}</div>
+          {tokens.map((_, j) => (
+            <button type="button" class="mg-cell" data-i={i} data-j={j} aria-label={`${rowToken} 看 ${tokens[j]}`}>
+              <span data-mark>{j <= i ? "✓" : "×"}</span>
+            </button>
+          ))}
+        </>
+      ))
+    }
+  </div>
+
+  <p class="mg-note" data-mask-note aria-live="polite">行是“正在预测的位置”，列是“能看的位置”。</p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-mask-grid]").forEach((root) => {
+    const toggles = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mask]"));
+    const cells = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-i]"));
+    const note = root.querySelector<HTMLElement>("[data-mask-note]");
+    let masked = true;
+
+    const render = () => {
+      cells.forEach((cell) => {
+        const i = Number(cell.dataset.i);
+        const j = Number(cell.dataset.j);
+        const allowed = masked ? j <= i : true;
+        const mark = cell.querySelector<HTMLElement>("[data-mark]");
+        if (mark) mark.textContent = allowed ? "✓" : "×";
+        cell.classList.toggle("is-blocked", !allowed);
+        cell.dataset.allowed = String(allowed);
+      });
+    };
+
+    toggles.forEach((button) => {
+      button.addEventListener("click", () => {
+        masked = button.dataset.mask === "on";
+        toggles.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+        render();
+      });
+    });
+
+    cells.forEach((cell) => {
+      cell.addEventListener("click", () => {
+        const allowed = cell.dataset.allowed === "true";
+        if (note) {
+          note.textContent = `第 ${Number(cell.dataset.i) + 1} 个位置看第 ${Number(cell.dataset.j) + 1} 个位置：${
+            allowed ? "允许，分数保留" : "被挡住，分数加 -1e9"
+          }。`;
+        }
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .mask-grid {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .mg-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .mg-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .mg-toggle {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .mg-toggle button {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mg-toggle button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .mg-grid {
+    display: grid;
+    grid-template-columns: 2.5em repeat(var(--n), minmax(0, 1fr));
+    gap: 4px;
+    align-items: center;
+  }
+
+  .mg-corner {
+    height: 1.5em;
+  }
+
+  .mg-col,
+  .mg-row {
+    color: var(--ink-faint);
+    font-family: var(--serif);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .mg-cell {
+    min-height: 38px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .mg-cell.is-blocked {
+    color: var(--ink-faint);
+    background: transparent;
+    border-style: dashed;
+  }
+
+  .mg-note {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  @media (max-width: 640px) {
+    .mask-grid {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

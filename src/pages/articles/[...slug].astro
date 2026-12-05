@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import { getCategory } from "../../utils/categories";
 import { siteBase } from "../../utils/site";
 
 export async function getStaticPaths() {
@@ -14,12 +15,25 @@ export async function getStaticPaths() {
 const { article } = Astro.props;
 const { Content } = await render(article);
 const base = siteBase;
+const categoryId = article.data.category || "未分类";
+const category = getCategory(categoryId);
+
+const allArticles = (await getCollection("articles", ({ data }) => !data.draft))
+  .filter((item) => (item.data.category || "未分类") === categoryId)
+  .sort((a, b) => a.data.order - b.data.order || b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const index = allArticles.findIndex((item) => item.id === article.id);
+const previous = index > 0 ? allArticles[index - 1] : undefined;
+const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined;
 ---
 
 <BaseLayout title={article.data.title} description={article.data.description}>
   <article class="article-page">
-    <a class="back-link" href={`${base}articles/`}>← 所有文章</a>
+    <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
     <header class="article-header">
+      <a class="article-category" href={`${base}categories/${categoryId}/`}>{category.name}</a>
+      <p class="article-series">
+        {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
+      </p>
       <p class="article-date">
         {article.data.pubDate.toLocaleDateString("zh-CN", {
           year: "numeric",
@@ -36,5 +50,29 @@ const base = siteBase;
     <div class="prose">
       <Content />
     </div>
+    {(previous || next) && (
+      <nav class="article-nav" aria-label="文章导航">
+        {
+          previous ? (
+            <a class="article-nav-link" href={`${base}articles/${previous.id}/`}>
+              <span class="article-nav-label">← 上一篇</span>
+              <span class="article-nav-title">{previous.data.title}</span>
+            </a>
+          ) : (
+            <span />
+          )
+        }
+        {
+          next ? (
+            <a class="article-nav-link next" href={`${base}articles/${next.id}/`}>
+              <span class="article-nav-label">下一篇 →</span>
+              <span class="article-nav-title">{next.data.title}</span>
+            </a>
+          ) : (
+            <span />
+          )
+        }
+      </nav>
+    )}
   </article>
 </BaseLayout>

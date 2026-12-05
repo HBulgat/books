@@ -8,6 +8,9 @@ const articles = defineCollection({
     description: z.string(),
     pubDate: z.coerce.date(),
     tags: z.array(z.string()).default([]),
+    category: z.string().default("未分类"),
+    series: z.string().default(""),
+    order: z.number().int().default(0),
     draft: z.boolean().default(false),
   }),
 });

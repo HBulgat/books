@@ -1,0 +1,223 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  tokens?: string[];
+  weights?: number[][];
+  focus?: number;
+}
+
+const {
+  eyebrow = "注意力",
+  title = "点一个词，看它都在看谁",
+  tokens = ["我", "昨天", "把", "书", "放在", "桌子", "上"],
+  focus = 3,
+} = Astro.props;
+
+const defaultWeights = tokens.map((_, i) =>
+  tokens.map((__, j) => (i === j ? 0.7 : Math.max(0.05, 0.6 / (Math.abs(i - j) + 1)))),
+) as number[][];
+const weights = Astro.props.weights ?? defaultWeights;
+const uid = `attention-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="attention-links" data-attention data-weights={JSON.stringify(weights)} data-focus={focus} aria-labelledby={`${uid}-title`}>
+  <div class="al-head">
+    <p class="al-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="al-stage" style={`--count: ${tokens.length}`}>
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
+      <g data-att-links></g>
+    </svg>
+    <div class="al-tokens">
+      {
+        tokens.map((token, index) => (
+          <button
+            type="button"
+            class="al-token"
+            data-att-token={index}
+            aria-pressed={index === focus}
+          >{token}</button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="al-bars" data-att-bars aria-live="polite"></div>
+  <p class="al-note">线的粗细代表注意力权重：被点中的 token 会从其他位置取回多少信息，全看这张表。</p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-attention]").forEach((root) => {
+    const tokenButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-att-token]"));
+    const links = root.querySelector<SVGGElement>("[data-att-links]");
+    const bars = root.querySelector<HTMLElement>("[data-att-bars]");
+    const weightsData = root.dataset.weights;
+
+    if (!links || !bars || !weightsData) return;
+    const weights = JSON.parse(weightsData) as number[][];
+    const tokenLabels = tokenButtons.map((button) => button.textContent ?? "");
+
+    const x = (i: number) => 6 + i * (88 / Math.max(1, tokenButtons.length - 1));
+
+    const show = (focus: number) => {
+      tokenButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === focus)));
+      links.innerHTML = "";
+      weights[focus]?.forEach((weight, j) => {
+        if (j === focus) return;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const mid = (x(focus) + x(j)) / 2;
+        path.setAttribute("d", `M ${x(focus)} 25 Q ${mid} 3 ${x(j)} 25`);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "var(--accent)");
+        path.setAttribute("stroke-width", String(0.2 + weight * 1.8));
+        path.setAttribute("opacity", String(0.25 + weight * 0.6));
+        path.classList.add("al-link");
+        links.appendChild(path);
+      });
+
+      bars.innerHTML = "";
+      weights[focus]?.forEach((weight, j) => {
+        const row = document.createElement("div");
+        row.className = "al-bar-row";
+        const label = document.createElement("span");
+        label.textContent = tokenLabels[j];
+        const track = document.createElement("span");
+        track.className = "al-bar-track";
+        const fill = document.createElement("span");
+        fill.className = "al-bar-fill";
+        fill.style.width = `${Math.round(weight * 100)}%`;
+        track.appendChild(fill);
+        const value = document.createElement("span");
+        value.textContent = weight.toFixed(2);
+        row.append(label, track, value);
+        bars.appendChild(row);
+      });
+    };
+
+    tokenButtons.forEach((button, index) => button.addEventListener("click", () => show(index)));
+    show(Number(root.dataset.focus ?? "0"));
+  });
+</script>
+
+<style>
+  .attention-links {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .al-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .al-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .al-stage {
+    position: relative;
+    height: 112px;
+    padding-top: 42px;
+  }
+
+  .al-stage svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .al-tokens {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .al-token {
+    min-width: 0;
+    flex: 1;
+    padding: 8px 2px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .al-token[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .al-link {
+    animation: link-in 0.4s ease both;
+  }
+
+  .al-bars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+    margin-top: 8px;
+  }
+
+  .al-bar-row {
+    display: grid;
+    grid-template-columns: 2.5em minmax(0, 1fr) 2.5em;
+    gap: 8px;
+    align-items: center;
+    font-size: 11px;
+    color: var(--ink-faint);
+  }
+
+  .al-bar-track {
+    height: 5px;
+    background: var(--line);
+  }
+
+  .al-bar-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    animation: bar-in 0.4s ease both;
+  }
+
+  .al-note {
+    margin: 16px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  @keyframes link-in {
+    from { opacity: 0; }
+  }
+
+  @keyframes bar-in {
+    from { transform: scaleX(0); transform-origin: left; }
+  }
+
+  @media (max-width: 640px) {
+    .attention-links {
+      padding: 22px 18px 18px;
+    }
+
+    .al-bars {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

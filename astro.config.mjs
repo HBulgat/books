@@ -8,6 +8,7 @@ const isUserSite = repositoryName?.endsWith(".github.io") ?? false;
 
 export default defineConfig({
   integrations: [mdx()],
+  devToolbar: { enabled: false },
   site: isGitHubPages && owner ? `https://${owner}.github.io` : undefined,
   base: isGitHubPages && repositoryName && !isUserSite ? `/${repositoryName}` : "/",
 });

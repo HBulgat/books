@@ -1,0 +1,144 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  values: string[];
+  caption?: string;
+}
+
+const {
+  eyebrow = "数组索引",
+  title = "点一个格子，看看下标和值",
+  values,
+  caption,
+} = Astro.props;
+const uid = `array-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="array-lab" data-array-lab aria-labelledby={`${uid}-title`}>
+  <div class="al-head">
+    <p class="al-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="al-cells">
+    {
+      values.map((value, index) => (
+        <button
+          type="button"
+          class="al-cell"
+          data-cell={index}
+          data-value={value}
+          aria-pressed="false"
+        >
+          <span class="al-value">{value}</span>
+          <span class="al-index">{index}</span>
+        </button>
+      ))
+    }
+  </div>
+
+  <p class="al-note" data-array-note aria-live="polite">点一个格子开始。</p>
+  {caption && <p class="al-caption">{caption}</p>}
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-array-lab]").forEach((lab) => {
+    const cells = Array.from(lab.querySelectorAll<HTMLButtonElement>("[data-cell]"));
+    const note = lab.querySelector<HTMLElement>("[data-array-note]");
+
+    cells.forEach((cell, index) => {
+      cell.addEventListener("click", () => {
+        cells.forEach((item, i) => {
+          item.setAttribute("aria-pressed", String(i === index));
+          item.classList.toggle("is-active", i === index);
+        });
+        if (note) note.textContent = `a[${index}] = ${cell.dataset.value}；下标从 0 开始。`;
+      });
+    });
+  });
+</script>
+
+<style>
+  .array-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .al-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .al-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .al-cells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .al-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    height: 72px;
+    padding: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    font-family: var(--mono);
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+  }
+
+  .al-cell:hover,
+  .al-cell.is-active {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    transform: translateY(-3px);
+  }
+
+  .al-value {
+    font-size: 16px;
+  }
+
+  .al-index {
+    margin-top: 6px;
+    color: var(--ink-faint);
+    font-size: 11px;
+  }
+
+  .al-note {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .al-caption {
+    margin: 10px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  @media (max-width: 640px) {
+    .array-lab {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

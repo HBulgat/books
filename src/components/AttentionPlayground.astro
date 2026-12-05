@@ -1,0 +1,341 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 自注意力计算台",
+  title = "点选 Query 词，看 Q·Kᵀ、缩放、因果掩码与 Softmax 权重连线",
+} = Astro.props;
+const uid = `attn-play-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="attn-play" data-attn-play aria-labelledby={`${uid}-title`}>
+  <div class="ap-head">
+    <p class="ap-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="ap-toolbar">
+    <div class="ap-sents">
+      <button type="button" data-ap-sent="0" aria-pressed="true">我 把 书 放 在 桌 上</button>
+      <button type="button" data-ap-sent="1" aria-pressed="false">猫 累 了 所 以 它 睡 了</button>
+    </div>
+    <button type="button" class="ap-mask-btn" data-ap-mask aria-pressed="true">
+      因果掩码：开（不能偷看未来）
+    </button>
+  </div>
+
+  <div class="ap-canvas">
+    <div class="ap-tokens" data-ap-tokens></div>
+    <svg class="ap-arcs" viewBox="0 0 560 110" data-ap-svg aria-hidden="true"></svg>
+  </div>
+
+  <div class="ap-pipeline">
+    <div class="ap-pipe-title" data-ap-pipe-title></div>
+    <div class="ap-table-wrap">
+      <table class="ap-table">
+        <thead>
+          <tr>
+            <th>Key 位置</th>
+            <th>1. 原始点积 Q·Kᵀ</th>
+            <th>2. 缩放 / √d_k</th>
+            <th>3. 因果掩码</th>
+            <th>4. Softmax 权重</th>
+          </tr>
+        </thead>
+        <tbody data-ap-tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+  const SENTENCES = [
+    {
+      tokens: ["我", "把", "书", "放", "在", "桌", "上"],
+      // 7x7 模拟 Q·K^T 原始点积
+      raw: [
+        [2.4, 0.6, 0.8, 0.5, 0.2, 0.3, 0.1],
+        [0.8, 1.8, 1.9, 1.2, 0.4, 0.3, 0.2],
+        [0.9, 1.2, 2.8, 2.2, 0.8, 2.1, 0.9],
+        [1.1, 1.0, 2.6, 2.4, 1.5, 2.3, 1.1],
+        [0.4, 0.5, 1.1, 2.0, 2.2, 2.5, 1.8],
+        [0.5, 0.4, 2.2, 1.8, 1.4, 2.9, 2.4],
+        [0.4, 0.3, 1.4, 1.7, 2.1, 2.8, 2.5],
+      ],
+    },
+    {
+      tokens: ["猫", "累", "了", "所", "以", "它", "睡"],
+      raw: [
+        [2.6, 1.4, 0.5, 0.3, 0.2, 1.8, 1.1],
+        [2.3, 2.5, 1.1, 0.6, 0.4, 1.2, 2.0],
+        [0.7, 2.1, 2.0, 0.9, 0.5, 0.6, 1.1],
+        [0.5, 1.3, 0.8, 2.1, 1.9, 0.7, 0.9],
+        [0.4, 1.1, 0.7, 2.2, 2.0, 0.8, 1.0],
+        [3.4, 1.5, 0.4, 0.6, 0.5, 2.4, 1.6],
+        [2.2, 2.4, 0.8, 0.5, 0.4, 2.7, 2.6],
+      ],
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-attn-play]").forEach((root) => {
+    const sentBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ap-sent]"));
+    const maskBtn = root.querySelector<HTMLButtonElement>("[data-ap-mask]");
+    const tokensEl = root.querySelector<HTMLElement>("[data-ap-tokens]");
+    const svg = root.querySelector<SVGSVGElement>("[data-ap-svg]");
+    const pipeTitle = root.querySelector<HTMLElement>("[data-ap-pipe-title]");
+    const tbody = root.querySelector<HTMLElement>("[data-ap-tbody]");
+
+    if (!maskBtn || !tokensEl || !svg || !pipeTitle || !tbody) return;
+
+    let sentIdx = 0;
+    let queryIdx = 5;
+    let causalMask = true;
+    const sqrtDk = 2; // 假设 d_k = 4, sqrt(4) = 2
+
+    const render = () => {
+      const data = SENTENCES[sentIdx];
+      const n = data.tokens.length;
+      if (queryIdx >= n) queryIdx = n - 1;
+
+      tokensEl.innerHTML = "";
+      data.tokens.forEach((tok, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ap-tok";
+        btn.textContent = tok;
+        btn.setAttribute("aria-pressed", String(idx === queryIdx));
+        btn.addEventListener("click", () => {
+          queryIdx = idx;
+          render();
+        });
+        tokensEl.appendChild(btn);
+      });
+
+      const rawRow = data.raw[queryIdx];
+      const scaledRow = rawRow.map((v) => v / sqrtDk);
+      const maskedRow = scaledRow.map((v, j) => (causalMask && j > queryIdx ? -1e9 : v));
+      const maxVal = Math.max(...maskedRow);
+      const exps = maskedRow.map((v) => (v < -1e8 ? 0 : Math.exp(v - maxVal)));
+      const sum = exps.reduce((a, b) => a + b, 0);
+      const weights = exps.map((e) => e / sum);
+
+      // 绘制 SVG 弧线
+      const W = 560;
+      const stepX = W / n;
+      const qx = stepX * queryIdx + stepX / 2;
+      let arcs = "";
+      weights.forEach((w, j) => {
+        const kx = stepX * j + stepX / 2;
+        const blocked = causalMask && j > queryIdx;
+        if (blocked) {
+          arcs += `<path d="M ${qx} 6 Q ${(qx + kx) / 2} 72 ${kx} 6" fill="none" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="3 3" opacity="0.45" />`;
+          return;
+        }
+        const cx = (qx + kx) / 2;
+        const cy = 18 + Math.abs(j - queryIdx) * 14;
+        const strokeW = Math.max(1, w * 11);
+        const opacity = Math.max(0.18, Math.min(0.98, w * 2.2));
+        arcs += `<path d="M ${qx} 6 Q ${cx} ${cy} ${kx} 6" fill="none" stroke="var(--accent)" stroke-width="${strokeW.toFixed(1)}" opacity="${opacity.toFixed(2)}" />`;
+        if (w >= 0.08) {
+          arcs += `<text x="${kx}" y="102" text-anchor="middle" font-size="11" font-family="var(--mono)" fill="var(--accent)">${(w * 100).toFixed(0)}%</text>`;
+        }
+      });
+      svg.innerHTML = arcs;
+
+      pipeTitle.textContent = `当前 Query：「${data.tokens[queryIdx]}」（第 ${queryIdx + 1} 位）向每个 Key 询问匹配度（假设 d_k = 4，即 √d_k = 2）：`;
+
+      tbody.innerHTML = "";
+      data.tokens.forEach((tok, j) => {
+        const blocked = causalMask && j > queryIdx;
+        const tr = document.createElement("tr");
+        if (blocked) tr.className = "is-blocked";
+        tr.innerHTML = `
+          <td><strong>${tok}</strong> <small>(pos ${j})</small></td>
+          <td>${rawRow[j].toFixed(2)}</td>
+          <td>${scaledRow[j].toFixed(2)}</td>
+          <td>${blocked ? "-∞ (已屏蔽)" : scaledRow[j].toFixed(2)}</td>
+          <td>
+            <div class="ap-wcell">
+              <span class="ap-wbar" style="width: ${(weights[j] * 100).toFixed(1)}%"></span>
+              <span>${(weights[j] * 100).toFixed(1)}%</span>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    };
+
+    sentBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sentIdx = Number(btn.dataset.apSent ?? 0);
+        sentBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        queryIdx = sentIdx === 1 ? 5 : 2;
+        render();
+      });
+    });
+
+    maskBtn.addEventListener("click", () => {
+      causalMask = !causalMask;
+      maskBtn.setAttribute("aria-pressed", String(causalMask));
+      maskBtn.textContent = causalMask ? "因果掩码：开（不能偷看未来）" : "因果掩码：关（双向可见）";
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .attn-play {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .ap-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .ap-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .ap-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .ap-sents {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ap-sents button,
+  .ap-mask-btn {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .ap-sents button[aria-pressed="true"],
+  .ap-mask-btn[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .ap-canvas {
+    padding: 14px 12px 6px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .ap-tokens {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ap-tokens :global(.ap-tok) {
+    padding: 8px 4px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .ap-tokens :global(.ap-tok[aria-pressed="true"]) {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    transform: translateY(-2px);
+  }
+
+  .ap-arcs {
+    width: 100%;
+    height: auto;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .ap-pipeline {
+    margin-top: 18px;
+  }
+
+  .ap-pipe-title {
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .ap-table-wrap {
+    overflow-x: auto;
+  }
+
+  .ap-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+
+  .ap-table th,
+  .ap-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .ap-table th {
+    font-family: var(--sans);
+    color: var(--ink-faint);
+    font-weight: 600;
+  }
+
+  .ap-table :global(tr.is-blocked) {
+    opacity: 0.45;
+  }
+
+  .ap-table :global(.ap-wcell) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ap-table :global(.ap-wbar) {
+    display: inline-block;
+    height: 8px;
+    max-width: 72px;
+    background: var(--accent);
+    transition: width 0.25s ease;
+  }
+
+  @media (max-width: 640px) {
+    .attn-play {
+      padding: 22px 18px 18px;
+    }
+  }
+</style>

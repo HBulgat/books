@@ -1,0 +1,236 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  lines?: { text: string; note: string }[];
+}
+
+const defaultLines = [
+  {
+    text: "#include <stdio.h>",
+    note: "这一行把标准输入输出库的说明拿进来。printf 就定义在这里；不写它，编译器会不知道 printf 是谁。",
+  },
+  {
+    text: "",
+    note: "空行只是排版，编译器会忽略。写代码时留白，是写给人看的。",
+  },
+  {
+    text: "int main(void)",
+    note: "main 是程序的入口。int 表示运行结束要交回一个整数；void 表示不接收参数。",
+  },
+  {
+    text: "{",
+    note: "大括号圈出函数体，也就是 main 要做的事。",
+  },
+  {
+    text: '    printf("你好，C 语言。\\n");',
+    note: "把引号里的文字送到屏幕。\\n 是换行，分号表示这句话说完了。",
+  },
+  {
+    text: "    return 0;",
+    note: "交回 0，意思是“我正常结束”。操作系统会收到这个返回值。",
+  },
+  {
+    text: "}",
+    note: "函数体到此结束。程序也从这里跑完。",
+  },
+];
+
+const {
+  eyebrow = "逐行读懂",
+  title = "点一点，看看每行在说什么",
+  lines = defaultLines,
+} = Astro.props;
+const uid = `code-tour-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="code-tour" data-code-tour aria-labelledby={`${uid}-title`}>
+  <div class="ct-head">
+    <p class="ct-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <pre class="ct-code"><code>{
+    lines.map((line, index) => (
+      <button
+        class="ct-line"
+        type="button"
+        data-note={line.note}
+        aria-pressed="false"
+      >
+        <span class="ct-line-no" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+        <span class="ct-line-text">{line.text}</span>
+      </button>
+    ))
+  }</code></pre>
+
+  <div class="ct-note" aria-live="polite">
+    <span class="ct-note-no" data-note-no>第 1 行</span>
+    <p class="ct-note-text" data-note-text></p>
+  </div>
+
+  <div class="ct-controls">
+    <button type="button" data-prev>← 上一句</button>
+    <button type="button" data-next>下一句 →</button>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-code-tour]").forEach((tour) => {
+    const lines = Array.from(tour.querySelectorAll<HTMLButtonElement>(".ct-line"));
+    const noteNo = tour.querySelector<HTMLElement>("[data-note-no]");
+    const noteText = tour.querySelector<HTMLElement>("[data-note-text]");
+    const prev = tour.querySelector<HTMLButtonElement>("[data-prev]");
+    const next = tour.querySelector<HTMLButtonElement>("[data-next]");
+
+    if (!lines.length || !noteNo || !noteText) return;
+
+    let current = 0;
+
+    const show = (index: number) => {
+      current = (index + lines.length) % lines.length;
+      lines.forEach((line, i) => {
+        const active = i === current;
+        line.classList.toggle("is-active", active);
+        line.setAttribute("aria-pressed", String(active));
+      });
+      noteNo.textContent = `第 ${current + 1} 行`;
+      noteText.textContent = lines[current].dataset.note ?? "";
+    };
+
+    lines.forEach((line, index) => {
+      line.addEventListener("click", () => show(index));
+    });
+    prev?.addEventListener("click", () => show(current - 1));
+    next?.addEventListener("click", () => show(current + 1));
+
+    show(0);
+  });
+</script>
+
+<style>
+  .code-tour {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .ct-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .ct-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .ct-code {
+    overflow-x: auto;
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.9;
+  }
+
+  .ct-line {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    padding: 1px 6px;
+    border: 0;
+    border-left: 2px solid transparent;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .ct-line:hover {
+    background: var(--accent-wash);
+  }
+
+  .ct-line.is-active {
+    border-left-color: var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .ct-line-no {
+    flex: 0 0 1.6em;
+    color: var(--ink-faint);
+    text-align: right;
+    user-select: none;
+  }
+
+  .ct-line-text {
+    white-space: pre;
+  }
+
+  .ct-note {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    padding: 14px 16px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+  }
+
+  .ct-note-no {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 12px;
+  }
+
+  .ct-note-text {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  .ct-controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .ct-controls button {
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .ct-controls button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .code-tour {
+      padding: 22px 18px 18px;
+    }
+
+    .ct-line {
+      gap: 8px;
+    }
+  }
+</style>

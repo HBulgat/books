@@ -1,0 +1,177 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+  values?: string[];
+  baseAddress?: number;
+}
+
+const {
+  eyebrow = "指针与地址",
+  title = "移动指针，看看它指向谁",
+  values = ["10", "20", "30", "40"],
+  baseAddress = 1000,
+} = Astro.props;
+const uid = `pointer-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="pointer-lab" data-pointer-lab aria-labelledby={`${uid}-title`}>
+  <div class="pl-head">
+    <p class="pl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <label class="pl-control" for={`${uid}-range`}>移动指针 p</label>
+  <input
+    id={`${uid}-range`}
+    type="range"
+    min="0"
+    max={values.length - 1}
+    value="0"
+    step="1"
+    data-pointer-range
+  />
+
+  <div class="pl-memory">
+    {
+      values.map((value, index) => (
+        <div class="pl-cell" data-pointer-cell={index}>
+          <span class="pl-address">{baseAddress + index * 4}</span>
+          <span class="pl-value">{value}</span>
+          <span class="pl-label">a[{index}]</span>
+        </div>
+      ))
+    }
+  </div>
+
+  <p class="pl-result" aria-live="polite">
+    <code data-pointer-p>&a[0] = 1000</code>
+    <span data-pointer-value>*p = 10</span>
+  </p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-pointer-lab]").forEach((lab) => {
+    const range = lab.querySelector<HTMLInputElement>("[data-pointer-range]");
+    const cells = Array.from(lab.querySelectorAll<HTMLElement>("[data-pointer-cell]"));
+    const p = lab.querySelector<HTMLElement>("[data-pointer-p]");
+    const value = lab.querySelector<HTMLElement>("[data-pointer-value]");
+    const base = Number(cells[0]?.querySelector<HTMLElement>(".pl-address")?.textContent ?? "0");
+
+    if (!range || !p || !value) return;
+
+    const render = () => {
+      const index = Number(range.value);
+      const cell = cells[index];
+      cells.forEach((item, i) => item.classList.toggle("is-active", i === index));
+      p.textContent = `&a[${index}] = ${base + index * 4}`;
+      value.textContent = `*p = ${cell?.querySelector<HTMLElement>(".pl-value")?.textContent ?? ""}`;
+    };
+
+    range.addEventListener("input", render);
+    render();
+  });
+</script>
+
+<style>
+  .pointer-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .pl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .pl-head h3 {
+    margin: 0 0 20px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .pl-control {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .pointer-lab input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+
+  .pl-memory {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  .pl-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .pl-cell.is-active {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .pl-address {
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .pl-value {
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 20px;
+  }
+
+  .pl-label {
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+
+  .pl-result {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    font-size: 13px;
+  }
+
+  .pl-result code {
+    color: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .pointer-lab {
+      padding: 22px 18px 18px;
+    }
+
+    .pl-memory {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

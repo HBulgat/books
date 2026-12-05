@@ -1,0 +1,315 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 位置编码",
+  title = "为什么“猫追狗”和“狗追猫”需要位置编码",
+} = Astro.props;
+const uid = `pos-lab-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="pos-lab" data-pos-lab aria-labelledby={`${uid}-title`}>
+  <div class="pl-head">
+    <p class="pl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="pl-top">
+    <div class="pl-toggle" role="group" aria-label="位置编码开关">
+      <button type="button" data-pos-mode="on" aria-pressed="true">加上位置编码</button>
+      <button type="button" data-pos-mode="off" aria-pressed="false">去掉位置编码</button>
+    </div>
+    <p class="pl-status" data-pos-status></p>
+  </div>
+
+  <div class="pl-compare">
+    <div class="pl-sent">
+      <span class="pl-tag">句子 A</span>
+      <div class="pl-row" data-pos-sent="a"></div>
+    </div>
+    <div class="pl-sent">
+      <span class="pl-tag">句子 B</span>
+      <div class="pl-row" data-pos-sent="b"></div>
+    </div>
+  </div>
+
+  <div class="pl-wave-box">
+    <div class="pl-wave-head">
+      <span>点击下方位置编号，查看每个位置独特的正弦/余弦“指纹波形”：</span>
+      <div class="pl-pos-btns" data-pos-btns>
+        {[0, 1, 2, 3, 4, 5].map((p) => (
+          <button type="button" data-pos-idx={p} aria-pressed={p === 0}>pos={p}</button>
+        ))}
+      </div>
+    </div>
+    <svg viewBox="0 0 320 96" class="pl-svg" data-pos-svg role="img" aria-label="位置编码正弦余弦波形图"></svg>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-pos-lab]").forEach((root) => {
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-pos-mode]"));
+    const statusEl = root.querySelector<HTMLElement>("[data-pos-status]");
+    const sentA = root.querySelector<HTMLElement>('[data-pos-sent="a"]');
+    const sentB = root.querySelector<HTMLElement>('[data-pos-sent="b"]');
+    const posBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-pos-idx]"));
+    const svg = root.querySelector<SVGSVGElement>("[data-pos-svg]");
+
+    if (!statusEl || !sentA || !sentB || !svg) return;
+
+    let usePos = true;
+    let activePos = 0;
+
+    const baseVecs: Record<string, number[]> = {
+      "猫": [0.8, 0.2, -0.3],
+      "追": [0.1, 0.9, 0.4],
+      "狗": [0.7, -0.1, 0.6],
+    };
+
+    const posVec = (pos: number) => [
+      Number((Math.sin(pos * 0.9) * 0.45).toFixed(2)),
+      Number((Math.cos(pos * 0.6) * 0.45).toFixed(2)),
+      Number((Math.sin(pos * 1.4) * 0.45).toFixed(2)),
+    ];
+
+    const renderSentence = (container: HTMLElement, words: string[]) => {
+      container.innerHTML = "";
+      words.forEach((w, pos) => {
+        const b = baseVecs[w];
+        const p = posVec(pos);
+        const final = usePos ? b.map((v, i) => Number((v + p[i]).toFixed(2))) : b;
+        const card = document.createElement("div");
+        card.className = "pl-card";
+        card.innerHTML = `
+          <div class="pl-word">${w} <small>pos=${pos}</small></div>
+          <div class="pl-vec">[${final.map((n) => n.toFixed(2)).join(", ")}]</div>
+        `;
+        container.appendChild(card);
+      });
+    };
+
+    const renderWave = () => {
+      const W = 320, H = 96;
+      const dims = 16;
+      let bars = "";
+      let pathD = "";
+      for (let d = 0; d < dims; d++) {
+        const freq = 1 / Math.pow(10000, (2 * Math.floor(d / 2)) / dims);
+        const val = d % 2 === 0 ? Math.sin(activePos * freq * 8) : Math.cos(activePos * freq * 8);
+        const x = 14 + d * 19;
+        const barH = Math.abs(val) * 32;
+        const y = val >= 0 ? 48 - barH : 48;
+        bars += `<rect x="${x}" y="${y.toFixed(1)}" width="12" height="${Math.max(2, barH).toFixed(1)}" fill="${val >= 0 ? "var(--accent)" : "var(--ink-soft)"}" opacity="0.82" />`;
+        const px = x + 6;
+        const py = 48 - val * 32;
+        pathD += (d === 0 ? `M ${px} ${py.toFixed(1)}` : ` L ${px} ${py.toFixed(1)}`);
+      }
+      svg.innerHTML = `
+        <line x1="8" y1="48" x2="${W - 8}" y2="48" stroke="var(--line-strong)" stroke-dasharray="3 2" />
+        ${bars}
+        <path d="${pathD}" fill="none" stroke="var(--ink)" stroke-width="1.4" opacity="0.65" />
+        <text x="12" y="14" font-size="10" fill="var(--ink-faint)">pos = ${activePos} 的 16 维位置编码指纹</text>
+      `;
+    };
+
+    const render = () => {
+      renderSentence(sentA, ["猫", "追", "狗"]);
+      renderSentence(sentB, ["狗", "追", "猫"]);
+      statusEl.textContent = usePos
+        ? "已叠加位置编码：两句话里同一个“猫”字因为位置不同（pos=0 vs pos=2），最终向量完全不同！"
+        : "已关闭位置编码：两句话里的“猫”“追”“狗”向量一模一样，打乱顺序模型也分不清！";
+      renderWave();
+    };
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        usePos = btn.dataset.posMode === "on";
+        modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        render();
+      });
+    });
+
+    posBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activePos = Number(btn.dataset.posIdx ?? 0);
+        posBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        renderWave();
+      });
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .pos-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .pl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .pl-head h3 {
+    margin: 0 0 18px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .pl-top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .pl-toggle {
+    display: flex;
+    gap: 8px;
+  }
+
+  .pl-toggle button {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .pl-toggle button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .pl-status {
+    margin: 0;
+    padding: 10px 14px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .pl-compare {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .pl-sent {
+    display: grid;
+    grid-template-columns: 4.5em minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+
+  .pl-tag {
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .pl-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pl-row :global(.pl-card) {
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .pl-row :global(.pl-word) {
+    font-family: var(--serif);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .pl-row :global(.pl-word small) {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--ink-faint);
+  }
+
+  .pl-row :global(.pl-vec) {
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  .pl-wave-box {
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .pl-wave-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .pl-pos-btns {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pl-pos-btns button {
+    padding: 4px 8px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .pl-pos-btns button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+  }
+
+  .pl-svg {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  @media (max-width: 640px) {
+    .pos-lab {
+      padding: 22px 18px 18px;
+    }
+    .pl-sent {
+      grid-template-columns: 1fr;
+    }
+    .pl-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

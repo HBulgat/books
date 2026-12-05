@@ -1,11 +1,15 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { categories } from "../utils/categories";
 import { siteBase } from "../utils/site";
 
 const base = siteBase;
 const articles = (await getCollection("articles", ({ data }) => !data.draft))
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+
+const recentArticles = articles.slice(0, 5);
+const countByCategory = (id: string) => articles.filter((article) => article.data.category === id).length;
 
 const formatDate = (date: Date) =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
@@ -20,22 +24,54 @@ const formatDate = (date: Date) =>
     </div>
     <div class="intro-stamp" aria-hidden="true">
       <span class="stamp-number">01</span>
-      <span class="stamp-label">目录 <br /> CONTENTS</span>
+      <span class="stamp-label">分类 <br /> TOPICS</span>
+    </div>
+  </section>
+
+  <section class="home-categories" aria-labelledby="categories-heading">
+    <div class="archive-heading">
+      <h2 id="categories-heading">分类</h2>
+      <a href={`${base}categories/`}>所有分类 →</a>
+    </div>
+    <div class="category-list">
+      {
+        categories.map((category) => (
+          <a class="category-card" href={`${base}categories/${category.id}/`}>
+            <span class="category-card-mark" aria-hidden="true">◆</span>
+            <span class="category-card-body">
+              <span class="category-card-name">{category.name}</span>
+              <span class="category-card-desc">{category.description}</span>
+            </span>
+            <span class="category-card-count">{countByCategory(category.id)} 篇 →</span>
+          </a>
+        ))
+      }
+      <div class="category-card category-card-next">
+        <span class="category-card-mark" aria-hidden="true">＋</span>
+        <span class="category-card-body">
+          <span class="category-card-name">更多分类</span>
+          <span class="category-card-desc">想到就写，写好就放进来。</span>
+        </span>
+        <span class="category-card-count">即将开写</span>
+      </div>
     </div>
   </section>
 
   <section class="home-archive" aria-labelledby="articles-heading">
     <div class="archive-heading">
-      <h2 id="articles-heading">文章</h2>
+      <h2 id="articles-heading">最近更新</h2>
       <span class="archive-count">{String(articles.length).padStart(2, "0")} 篇</span>
     </div>
 
-    {articles.length > 0 ? (
+    {recentArticles.length > 0 ? (
       <ol class="post-list">
-        {articles.map((article, index) => (
+        {recentArticles.map((article, index) => (
           <li class="post-list-item" style={`--item-index: ${index}`}>
-            <span class="post-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+            <span class="post-number" aria-hidden="true">
+              {String(article.data.order).padStart(2, "0")}
+            </span>
             <div class="post-content">
+              <p class="post-series">{article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇</p>
               <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
                 {formatDate(article.data.pubDate)}
               </time>

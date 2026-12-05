@@ -1,0 +1,86 @@
+---
+title: "switch：把多个固定选项排成一列"
+description: "从按编号取餐的生活场景出发，理解 switch、case、break、default，以及忘写 break 导致的贯穿现象。"
+pubDate: 2026-12-05
+tags: ["C语言", "多分支"]
+category: "c-language"
+series: "教材同步"
+order: 15
+draft: false
+---
+
+import ChoiceLab from "../../components/ChoiceLab.astro";
+
+## 先像按编号取餐一样想问题
+
+食堂窗口贴着 1 号、2 号、3 号取餐牌。你手里拿着 3 号，工作人员就直接去 3 号位置拿餐，不会从 1 号开始一个个问。如果编号不在列表里，就走到“其他情况”那一栏。
+
+`switch` 就是这种“按编号分派”的语句。`switch` 后面括号里放一个整数或字符表达式，下面的每个 `case` 写一个可能的固定值。程序会直接跳到匹配的 `case`，从那里开始执行。`default` 表示“上面都不匹配时怎么办”。它像 `else` 一样兜底，但不是必需的。
+
+## 一个最小可运行例子
+
+```c
+#include <stdio.h>
+
+int main(void) {
+    int day = 3;
+
+    switch (day) {
+        case 1:
+            printf("星期一\n");
+            break;
+        case 2:
+            printf("星期二\n");
+            break;
+        case 3:
+            printf("星期三\n");
+            break;
+        default:
+            printf("其他日子\n");
+            break;
+    }
+
+    return 0;
+}
+```
+
+`day` 的值是 3，所以程序跳到 `case 3`，打印“星期三”。执行到 `break` 时，它立刻离开整个 `switch`，后面的 `default` 不会被执行。
+
+如果把 `case 3` 里的 `break` 删掉，情况就变了。程序仍会先跳到 `case 3`，打印“星期三”；但因为没有 `break` 拦住，它会继续往下执行下一个 `case` 的语句。这种现象叫“贯穿”，英文常叫 fall through。它不一定是语法错误，编译可能照样通过，只是结果常常不是你想要的。
+
+<ChoiceLab
+  eyebrow="分支小实验"
+  title="少了一个 break，会怎样？"
+  prompt="day = 3；case 3 里有 printf，但 break 被删掉；case 4 里仍有 printf 和 break。程序会打印什么？"
+  options={[
+    { label: "A：只打印星期三", result: "不会。case 3 后面没有 break，程序会继续往下走。" },
+    { label: "B：打印星期三和星期四", result: "对。switch 先跳到匹配的 case 3，然后一路执行到 case 4 的 break 才离开。" },
+    { label: "C：从 case 1 开始全打印", result: "不会。switch 不会逐个执行所有 case；它先找到匹配项，再从匹配项开始往下走。" },
+    { label: "D：编译一定失败", result: "不会。忘写 break 通常是逻辑错误，不是语法错误，编译器未必提醒你。" }
+  ]}
+/>
+
+## 容易踩的坑
+
+- `case` 后面要写常量，例如 `case 3:` 或 `case 'A':`，不能写一个运行时才变化的变量。
+- `switch` 适合整数和字符这类可以一一列举的值，不能直接拿浮点数来做严格匹配。
+- 忘写 `break` 会导致贯穿。确实想让多个值共用同一段代码时，可以把几个 `case` 叠在一起写，并在旁边注明这是有意为之。
+- `default` 放在最后最符合阅读习惯。虽然 C 允许它放在别处，但读代码的人会更容易误解。
+- 如果要在某个 `case` 里定义新变量，最好用大括号包住这一段，避免跳过初始化带来的问题。
+
+## 小练习
+
+1. 给上面的例子增加 `case 4:`，让它打印“星期四”。
+2. 把 `day` 改成 7，观察程序会不会进入 `default`。
+3. 故意删掉 `case 2` 的 `break`，让 `day` 等于 2，写出你预期的打印结果。
+
+<details>
+  <summary>参考思路</summary>
+  <p>1. 仿照 case 3，写一个 <code>case 4:</code>，里面放 printf 和 break。</p>
+  <p>2. 没有匹配的 case 时，会执行 default，所以打印“其他日子”。</p>
+  <p>3. 会先打印“星期二”，再贯穿到 case 3，继续打印“星期三”，直到遇到 case 3 的 break。</p>
+</details>
+
+## 下一篇
+
+下一篇我们把“重复执行”变成程序的基本能力，用循环让代码跑很多遍。

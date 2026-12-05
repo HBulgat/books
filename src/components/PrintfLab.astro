@@ -1,0 +1,209 @@
+---
+const uid = `printf-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="printf-lab" data-printf-lab aria-labelledby={`${uid}-title`}>
+  <div class="pl-head">
+    <p class="pl-eyebrow">printf 实验室</p>
+    <h3 id={`${uid}-title`}>改一改，看看屏幕说什么</h3>
+  </div>
+
+  <div class="pl-fields">
+    <label>
+      <span>名字</span>
+      <input type="text" data-name value="小明" maxlength="12" />
+    </label>
+    <label>
+      <span>年龄</span>
+      <input type="number" data-age value="18" min="0" max="120" />
+    </label>
+    <label class="pl-score">
+      <span>分数 <output data-score-out>92.5</output></span>
+      <input type="range" data-score value="92.5" min="0" max="100" step="0.5" />
+    </label>
+  </div>
+
+  <div class="pl-results">
+    <div class="pl-block">
+      <p class="pl-label">你会写下的代码</p>
+      <pre class="pl-code"><code data-code></code></pre>
+    </div>
+    <div class="pl-block">
+      <p class="pl-label">屏幕上出现</p>
+      <p class="pl-screen" data-output aria-live="polite"></p>
+    </div>
+  </div>
+
+  <p class="pl-note">
+    <code>%s</code> 占住字符串的位置，<code>%d</code> 占住整数的位置，<code>%.1f</code> 占住保留一位小数的位置。
+  </p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-printf-lab]").forEach((lab) => {
+    const nameInput = lab.querySelector<HTMLInputElement>("[data-name]");
+    const ageInput = lab.querySelector<HTMLInputElement>("[data-age]");
+    const scoreInput = lab.querySelector<HTMLInputElement>("[data-score]");
+    const scoreOut = lab.querySelector<HTMLOutputElement>("[data-score-out]");
+    const code = lab.querySelector<HTMLElement>("[data-code]");
+    const output = lab.querySelector<HTMLElement>("[data-output]");
+
+    if (!nameInput || !ageInput || !scoreInput || !scoreOut || !code || !output) return;
+
+    const escapeQuotes = (text: string) => text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+    const render = () => {
+      const name = nameInput.value.trim() || "小明";
+      const age = ageInput.value.trim() || "0";
+      const score = Number(scoreInput.value).toFixed(1);
+
+      scoreOut.value = score;
+      scoreOut.textContent = score;
+
+      code.textContent =
+        `printf("你好，%s。今年 %d 岁，得分 %.1f。\\n", ` +
+        `"${escapeQuotes(name)}", ${age}, ${score});`;
+
+      output.textContent = `你好，${name}。今年 ${age} 岁，得分 ${score}。`;
+    };
+
+    [nameInput, ageInput, scoreInput].forEach((input) => {
+      input.addEventListener("input", render);
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .printf-lab {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .pl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .pl-head h3 {
+    margin: 0 0 22px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .pl-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1.1fr);
+    gap: 16px;
+  }
+
+  .pl-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    color: var(--ink-soft);
+    font-size: 12px;
+  }
+
+  .pl-fields span {
+    display: flex;
+    justify-content: space-between;
+    letter-spacing: 0.08em;
+  }
+
+  .pl-fields input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+  }
+
+  .pl-score input {
+    padding: 0;
+    accent-color: var(--accent);
+  }
+
+  .pl-score output {
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pl-results {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 18px;
+    margin-top: 22px;
+  }
+
+  .pl-block {
+    min-width: 0;
+  }
+
+  .pl-label {
+    margin: 0 0 8px;
+    color: var(--ink-faint);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+  }
+
+  .pl-code {
+    overflow-x: auto;
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .pl-screen {
+    min-height: 74px;
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.8;
+    word-break: break-word;
+  }
+
+  .pl-note {
+    margin: 16px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  .pl-note code {
+    color: var(--accent);
+    font-family: var(--mono);
+  }
+
+  @media (max-width: 640px) {
+    .printf-lab {
+      padding: 22px 18px 18px;
+    }
+
+    .pl-fields,
+    .pl-results {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

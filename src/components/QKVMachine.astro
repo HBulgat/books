@@ -1,0 +1,187 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const { eyebrow = "QKV 机器", title = "从 X 到输出，中间到底有几站" } = Astro.props;
+const uid = `qkv-machine-${Math.random().toString(36).slice(2, 8)}`;
+
+const stations = [
+  { label: "投影", shape: "X → Q K V", body: "x 分别乘三个矩阵 Wq、Wk、Wv。每个结果形状仍是 (T, C)。" },
+  { label: "打分", shape: "Q Kᵀ / √C", body: "Q 乘 K 的转置，除以 √C。得到 (T, T) 的匹配分数矩阵。" },
+  { label: "掩码", shape: "+ mask", body: "上三角加 -1e9。未来位置的分数变得极小，softmax 后接近 0。" },
+  { label: "混合", shape: "weights @ V", body: "用权重对 V 加权求和，得到每个位置看过上下文后的新向量。" },
+  { label: "投影回", shape: "@ Wo", body: "把混合结果乘 Wo，形状回到 (T, C)，送进残差和 LayerNorm。" },
+];
+---
+
+<section class="qkv-machine" data-qkv aria-labelledby={`${uid}-title`}>
+  <div class="qm-head">
+    <p class="qm-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="qm-rail">
+    <span class="qm-dot" aria-hidden="true"></span>
+    {
+      stations.map((station, index) => (
+        <button type="button" class="qm-station" data-qkv-step={index} data-body={station.body} aria-pressed={index === 0}>
+          <span class="qm-no">{String(index + 1).padStart(2, "0")}</span>
+          <span class="qm-shape">{station.shape}</span>
+          <span class="qm-label">{station.label}</span>
+        </button>
+      ))
+    }
+  </div>
+
+  <div class="qm-detail" aria-live="polite">
+    <span class="qm-detail-tag" data-qkv-tag>第 1 站</span>
+    <p data-qkv-body>{stations[0].body}</p>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-qkv]").forEach((root) => {
+    const steps = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-qkv-step]"));
+    const body = root.querySelector<HTMLElement>("[data-qkv-body]");
+    const tag = root.querySelector<HTMLElement>("[data-qkv-tag]");
+    const dot = root.querySelector<HTMLElement>(".qm-dot");
+    const bodies = steps.map((step) => step.dataset.body ?? "");
+
+    const show = (index: number) => {
+      steps.forEach((step, i) => step.setAttribute("aria-pressed", String(i === index)));
+      if (body) body.textContent = bodies[index];
+      if (tag) tag.textContent = `第 ${index + 1} 站`;
+      if (dot) dot.style.left = `${steps.length > 1 ? (index / (steps.length - 1)) * 100 : 0}%`;
+    };
+
+    steps.forEach((step, index) => step.addEventListener("click", () => show(index)));
+    show(0);
+  });
+</script>
+
+<style>
+  .qkv-machine {
+    margin-block: 32px;
+    padding: 26px 28px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .qm-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .qm-head h3 {
+    margin: 0 0 24px;
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  .qm-rail {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 20px;
+  }
+
+  .qm-rail::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9px;
+    height: 2px;
+    background: var(--line-strong);
+  }
+
+  .qm-dot {
+    position: absolute;
+    top: 5px;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translateX(-50%);
+    transition: left 0.4s ease;
+    z-index: 2;
+  }
+
+  .qm-station {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 11px 7px;
+    border: 1px solid var(--line);
+    border-top: 2px solid transparent;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--sans);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .qm-station[aria-pressed="true"] {
+    border-color: var(--ink);
+    border-top-color: var(--accent);
+    background: var(--paper-sunk);
+  }
+
+  .qm-no {
+    color: var(--ink-faint);
+    font-family: var(--serif);
+    font-size: 11px;
+  }
+
+  .qm-shape {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+  }
+
+  .qm-label {
+    font-size: 12px;
+  }
+
+  .qm-detail {
+    display: flex;
+    gap: 14px;
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-left: 2px solid var(--accent);
+    background: var(--paper-sunk);
+  }
+
+  .qm-detail-tag {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+  }
+
+  .qm-detail p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 640px) {
+    .qkv-machine {
+      padding: 22px 18px 18px;
+    }
+
+    .qm-rail {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

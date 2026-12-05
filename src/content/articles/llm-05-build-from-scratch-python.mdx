@@ -1,0 +1,179 @@
+---
+title: "实战：从零用纯 Python 手搓一个能训练、会说话的 Transformer"
+description: "不装任何第三方库！只用 Python 标准库 math 和 random，从自动求导引擎 Value 到多头因果自注意力、Adam 优化器与完整训练生成，手把手带你写完并跑通。"
+pubDate: 2026-12-05
+tags: ["大语言模型", "Python", "手搓Transformer", "Autograd"]
+category: "llm"
+series: "从零手搓 Transformer"
+order: 5
+draft: false
+---
+
+import ShapeFlow from "../../components/ShapeFlow.astro";
+import CodeTour from "../../components/CodeTour.astro";
+
+前面五篇我们已经把 Transformer 的每一个零件都拆开摸透了。这一篇只有一个目标：**让你合上教程后，自己能打开编辑器，用纯 Python 从第 1 行写到最后 1 行，亲手跑出一个能自己训练、自己说话的微型 GPT。**
+
+为了让你**零环境阻力**（不需要装 PyTorch，甚至不需要装 NumPy），仓库里的 [`examples/micro_gpt.py`](https://github.com) 只用到了 Python 自带的 `math` 和 `random` 两个标准库，一共不到 200 行代码。
+
+---
+
+## 一、先看整体数据流与张量形状
+
+在动笔写代码前，先在脑海里对齐整条流水线的形状变化（点击下方卡片查看每一站的输入输出）：
+
+<ShapeFlow
+  eyebrow="全流程形状图"
+  title="一个字符序列如何穿过 MicroGPT"
+/>
+
+---
+
+## 二、第 1 块积木：60 行写出自动求导引擎 `Value`
+
+为什么很多人能看懂前向传播，却写不出能训练的 Transformer？因为卡在了**反向传播（算梯度）**。
+
+其实 PyTorch 的 `loss.backward()` 并不神秘——它只是把每个加减乘除包装成一个节点，记住自己的输入是谁、局部导数是多少，最后顺着计算图倒着乘一遍（链式法则）。
+
+```python
+import math, random
+
+class Value:
+    __slots__ = ("data", "grad", "_children", "_local_grads")
+
+    def __init__(self, data, _children=(), _local_grads=()):
+        self.data = float(data)
+        self.grad = 0.0
+        self._children = _children
+        self._local_grads = _local_grads
+
+    def __add__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data + other.data, (self, other), (1.0, 1.0))
+
+    def __mul__(self, other):
+        other = other if isinstance(other, Value) else Value(other)
+        return Value(self.data * other.data, (self, other), (other.data, self.data))
+
+    def __pow__(self, power):
+        return Value(self.data ** power, (self,), (power * (self.data ** (power - 1)),))
+
+    def exp(self):
+        e = math.exp(self.data)
+        return Value(e, (self,), (e,))
+
+    def log(self):
+        return Value(math.log(self.data), (self,), (1.0 / self.data,))
+
+    def relu(self):
+        return Value(max(0.0, self.data), (self,), (1.0 if self.data > 0 else 0.0,))
+
+    def backward(self):
+        topo, visited = [], set()
+        def build(v):
+            if v not in visited:
+                visited.add(v)
+                for c in v._children:
+                    build(c)
+                topo.append(v)
+        build(self)
+        self.grad = 1.0
+        for v in reversed(topo):
+            for child, lg in zip(v._children, v._local_grads):
+                child.grad += lg * v.grad
+```
+
+（完整代码里还补上了 `__radd__`、`__sub__`、`__truediv__` 等运算符重载，让我们可以像普通数字一样对 `Value` 做四则运算。）
+
+---
+
+## 三、第 2 块积木：线性层、Softmax 与 RMSNorm
+
+有了 `Value` 之后，神经网络的所有基础算子只需要几行列表推导式：
+
+```python
+def linear(x, w):
+    """向量 x [C] 乘权重矩阵 w [out, C] -> [out]"""
+    return [sum(wi * xi for wi, xi in zip(row, x)) for row in w]
+
+def softmax(logits):
+    max_val = max(v.data for v in logits)
+    exps = [(v - max_val).exp() for v in logits]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+def rmsnorm(x):
+    """均方根归一化：现代大模型（如 LLaMA）常用的稳定层"""
+    ms = sum(xi * xi for xi in x) / len(x)
+    scale = (ms + 1e-5) ** -0.5
+    return [xi * scale for xi in x]
+```
+
+---
+
+## 四、第 3 块积木：核心 `gpt_step`（多头因果自注意力 + MLP + 残差）
+
+把前四篇讲的所有零件放进一个函数：`gpt_step(token_id, pos_id, keys, values, sd)`。
+
+这里采用了一个非常巧妙的工程技巧——**KV Cache 增量前向**：
+第 `pos` 个字进来时，只计算它自己的 `q, k, v`，然后把 `k, v` 追加进 `keys[i]` 和 `values[i]` 列表里。因为未来的字还没追加进来，所以它**天然只能看到自己和之前的字，自动满足因果掩码**！
+
+<CodeTour
+  eyebrow="核心逐行拆解"
+  title="读懂 gpt_step 里的多头注意力与残差连接"
+  lines={[
+    { text: "x = [t + p for t, p in zip(sd['wte'][token_id], sd['wpe'][pos_id])]", note: "查词向量表 wte 与位置向量表 wpe 并相加，得到当前 token 的初始表示。" },
+    { text: "q, k, v = linear(x_norm, wq), linear(x_norm, wk), linear(x_norm, wv)", note: "把归一化后的向量分别投影成 Query、Key、Value。" },
+    { text: "keys[i].append(k); values[i].append(v)", note: "把当前位置的 K 和 V 存进历史缓存，天然实现因果掩码（只能看 <= pos 的位置）。" },
+    { text: "scores = [sum(q_h[j] * k_t[j] ...) / math.sqrt(HEAD_DIM) for k_t in k_hist]", note: "分头计算 Q·K^T 并除以 √d_head，再经过 softmax 得到注意力权重。" },
+    { text: "x = [a + b for a, b in zip(linear(x_attn, wo), x_res)]", note: "拼接所有头并乘 Wo 投影，然后走残差高速路加回 x_res。" },
+    { text: "h = [z.relu() for z in linear(rmsnorm(x), w1)]", note: "进入 FFN 前馈网络：先升维到 4C 并过 ReLU 激活函数。" },
+    { text: "x = [a + b for a, b in zip(linear(h, w2), x_res)]", note: "FFN 降维回 C 后，再次通过残差连接加回主干。" },
+  ]}
+/>
+
+---
+
+## 五、第 4 块积木：训练循环与真实运行结果
+
+完整代码已经放在仓库的 `examples/micro_gpt.py`。直接运行它：
+
+```bash
+python3 examples/micro_gpt.py
+```
+
+你会看到它真实地从随机权重开始训练（4,128 个参数，180 步 Adam 优化），Loss 一路降到 `0.14`，并在训练结束后根据提示词自己把句子接出来：
+
+```text
+词表大小: 19, 总参数量: 4128
+step   1/180 | loss = 3.0482
+step  30/180 | loss = 1.1872
+step  60/180 | loss = 0.3845
+step 120/180 | loss = 0.1510
+step 180/180 | loss = 0.1455
+
+--- 训练后生成测试 ---
+提示 'hello ' -> hello world
+提示 'python ' -> python is fun
+提示 'attention ' -> attention is all you need
+```
+
+另外，仓库里还保留了一份纯矩阵版本的 [`examples/tiny_transformer_numpy.py`](https://github.com)，方便你在过渡到 **PyTorch** 时对照形状 `(T, C)` 和 `(h, T, T)`。
+
+---
+
+## 六、从纯 Python 迈向 PyTorch（只需把循环换成张量）
+
+写完这 200 行纯 Python 后，你再去看真实的 PyTorch 代码（如 Karpathy 的 `nanoGPT`），会发现**概念上没有任何新东西**：
+
+| 你刚才手搓的纯 Python | PyTorch / 工业级大模型里的对应物 |
+| --- | --- |
+| `class Value` + `loss.backward()` | `torch.Tensor(..., requires_grad=True)` + `loss.backward()` |
+| `linear(x, w)` 列表推导式 | `nn.Linear(C, out)`（底层调用 GPU 矩阵乘法） |
+| `sd["wte"][token_id]` | `nn.Embedding(vocab_size, C)` |
+| `rmsnorm(x)` | `nn.RMSNorm(C)` 或 `nn.LayerNorm(C)` |
+| `for step in range(180): ...` 手写 Adam | `torch.optim.AdamW(model.parameters(), lr=3e-4)` |
+
+区别仅仅在于：**PyTorch 把你写的双层 `for` 循环搬到了 GPU 上并行计算，于是 4,000 个参数变成了 700 亿个参数，训练语料从 8 句话变成了整个互联网。**
+
+现在，你已经真正从零理解并手搓出了大语言模型的全部核心。试着改一改 `examples/micro_gpt.py` 里的 `CORPUS`（比如换成几句中文或古诗），或者把 `N_LAYER` 改成 `2`，亲手运行看看它的表现吧！
