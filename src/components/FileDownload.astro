@@ -1,0 +1,79 @@
+---
+import { siteBase } from "../utils/site";
+
+interface Props {
+  href: string;
+  filename: string;
+  title: string;
+  meta?: string;
+}
+
+const { href, filename, title, meta } = Astro.props;
+const cleanHref = href.startsWith("/") ? href.slice(1) : href;
+const url = `${siteBase}${cleanHref}`;
+---
+
+<div class="fd-card">
+  <div class="fd-info">
+    <span class="fd-eyebrow">附件下载 · {filename}</span>
+    <strong class="fd-title">{title}</strong>
+    {meta && <span class="fd-meta">{meta}</span>}
+  </div>
+  <a class="fd-btn" href={url} download={filename}>
+    ↓ 点击下载 {filename}
+  </a>
+</div>
+
+<style>
+  .fd-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-block: 22px;
+    padding: 16px 20px;
+    border: 1px solid var(--line-strong);
+    border-left: 4px solid var(--accent);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .fd-info {
+    display: grid;
+    gap: 4px;
+  }
+
+  .fd-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+
+  .fd-title {
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .fd-meta {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .fd-btn {
+    padding: 9px 16px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .fd-btn:hover {
+    opacity: 0.92;
+  }
+</style>

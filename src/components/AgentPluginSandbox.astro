@@ -1,0 +1,426 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · Plugin 热插拔",
+  title = "亲手拔掉或装上 Plugin：看插件怎么决定 Agent 的能力边界",
+} = Astro.props;
+const uid = `ps-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="ps-lab" data-ps-lab aria-labelledby={`${uid}-title`}>
+  <div class="ps-head">
+    <p class="ps-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="ps-callout" data-ps-callout aria-live="polite">
+    👉 试着勾选或取消下面的 Plugin，再点「组装并运行 Agent」，看看内核不变、能力随插件热插拔的效果。
+  </div>
+
+  <div class="ps-grid">
+    <div class="ps-panel">
+      <div class="ps-panel-title">1. 挂载给 Loop 的 Plugin（点击开关）</div>
+      <div class="ps-plugins">
+        <label class="ps-plugin-card">
+          <input type="checkbox" data-ps-plugin="weather" checked />
+          <span class="ps-plugin-body">
+            <span class="ps-plugin-badge is-tool">Plugin 1</span>
+            <strong>weather(city)</strong>
+            <small>查询城市实时天气</small>
+          </span>
+        </label>
+
+        <label class="ps-plugin-card">
+          <input type="checkbox" data-ps-plugin="calc" checked />
+          <span class="ps-plugin-body">
+            <span class="ps-plugin-badge is-tool">Plugin 2</span>
+            <strong>calc(expression)</strong>
+            <small>精确计算数学表达式</small>
+          </span>
+        </label>
+
+        <label class="ps-plugin-card">
+          <input type="checkbox" data-ps-plugin="note" checked />
+          <span class="ps-plugin-body">
+            <span class="ps-plugin-badge is-tool">Plugin 3</span>
+            <strong>save_note(title, text)</strong>
+            <small>把结果写入本地备忘录</small>
+          </span>
+        </label>
+      </div>
+
+      <div class="ps-prompt-box">
+        <span class="ps-label-inline">当前任务：</span>
+        <span class="ps-prompt-text">“查下杭州明天天气、算下昼夜温差，再帮我记进备忘录。”</span>
+      </div>
+
+      <div class="ps-actions">
+        <button type="button" class="ps-btn primary" data-ps-run>▶ 组装并运行 Agent</button>
+        <button type="button" class="ps-btn ghost" data-ps-all>全装上</button>
+        <button type="button" class="ps-btn ghost" data-ps-none>全拔掉（退化成纯聊天）</button>
+      </div>
+    </div>
+
+    <div class="ps-panel">
+      <div class="ps-panel-title">2. 实时暴露给 LLM 的插件清单 + 执行结果</div>
+      <pre class="ps-manifest" data-ps-manifest></pre>
+      <div class="ps-result" data-ps-result>
+        <div class="ps-result-empty">点击左侧「组装并运行 Agent」查看不同插件组合下的真实表现。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-ps-lab]").forEach((root) => {
+    const checkboxes = Array.from(root.querySelectorAll<HTMLInputElement>("[data-ps-plugin]"));
+    const manifestEl = root.querySelector<HTMLElement>("[data-ps-manifest]");
+    const resultEl = root.querySelector<HTMLElement>("[data-ps-result]");
+    const callout = root.querySelector<HTMLElement>("[data-ps-callout]");
+    const runBtn = root.querySelector<HTMLButtonElement>("[data-ps-run]");
+    const allBtn = root.querySelector<HTMLButtonElement>("[data-ps-all]");
+    const noneBtn = root.querySelector<HTMLButtonElement>("[data-ps-none]");
+
+    if (!manifestEl || !resultEl || !callout || !runBtn || !allBtn || !noneBtn) return;
+
+    const getActive = () => {
+      const state: Record<string, boolean> = {};
+      checkboxes.forEach((cb) => {
+        state[cb.dataset.psPlugin ?? ""] = cb.checked;
+      });
+      return state;
+    };
+
+    const renderManifest = () => {
+      const active = getActive();
+      const list: string[] = [];
+      if (active.weather) list.push("• weather(city)          -> 查城市实时天气");
+      if (active.calc) list.push("• calc(expression)       -> 精确数学计算");
+      if (active.note) list.push("• save_note(title, text) -> 写入本地备忘录");
+
+      manifestEl.textContent =
+        list.length > 0
+          ? `PLUGINS 已挂载 (${list.length} 个)：\n${list.join("\n")}`
+          : "PLUGINS 已挂载 (0 个)：\n（空——此时没有任何插件，退化成纯聊天模型）";
+    };
+
+    const runSimulation = () => {
+      const active = getActive();
+      const logs: { label: string; text: string; kind: string }[] = [];
+
+      if (!active.weather && !active.calc && !active.note) {
+        logs.push({
+          label: "Loop 第 1 轮 · 无可用 Plugin",
+          text: "LLM 环顾四周发现没有任何插件，只能直接凭空回复。",
+          kind: "warn",
+        });
+        logs.push({
+          label: "最终输出（纯聊天退化版）",
+          text: "“我查不到明天天气，也没法帮你写备忘录，建议你自己打开天气 App 看看。”",
+          kind: "bad",
+        });
+        callout.textContent = "⚠️ 拔掉所有 Plugin 后，Agent 立刻退化回普通的聊天机器人。";
+      } else {
+        if (active.weather) {
+          logs.push({
+            label: "Step 1 · 调用 weather('杭州')",
+            text: "返回 → 最低 11°C，最高 19°C，多云转小雨",
+            kind: "ok",
+          });
+        } else {
+          logs.push({
+            label: "Step 1 · 缺少 weather 插件",
+            text: "LLM 拿不到真实温度，后面温差也就没法算准。",
+            kind: "warn",
+          });
+        }
+
+        if (active.calc) {
+          logs.push({
+            label: active.weather ? "Step 2 · 调用 calc('19 - 11')" : "Step 2 · 缺少天气数据",
+            text: active.weather ? "返回 → 8（温差 8°C）" : "虽然有计算器，但不知道明天的最高和最低温。",
+            kind: active.weather ? "ok" : "warn",
+          });
+        } else {
+          logs.push({
+            label: "Step 2 · 缺少 calc 插件",
+            text: "只能靠模型自己心算（简单减法还行，遇到复杂复利就容易算错）。",
+            kind: "warn",
+          });
+        }
+
+        if (active.note) {
+          logs.push({
+            label: "Step 3 · 调用 save_note('杭州天气', ...)",
+            text: "返回 → 已写入备忘录（note_01）",
+            kind: "ok",
+          });
+        } else {
+          logs.push({
+            label: "Step 3 · 缺少 save_note 插件",
+            text: "LLM 碰不到你的本地备忘录，只能在对话里口头提醒你。",
+            kind: "warn",
+          });
+        }
+
+        if (active.weather && active.calc && active.note) {
+          logs.push({
+            label: "最终输出",
+            text: "“杭州明天 11~19°C 多云转小雨，昼夜温差 8°C，已帮你记入备忘录「杭州天气」。”",
+            kind: "final-ok",
+          });
+          callout.textContent = "✅ 三个插件齐备！Loop 内核没改一行代码，Agent 就一口气做完了查、算、记三件事。";
+        } else {
+          const missing: string[] = [];
+          if (!active.weather) missing.push("查不到天气");
+          if (!active.calc) missing.push("没用计算器");
+          if (!active.note) missing.push("写不进备忘录");
+          logs.push({
+            label: "最终输出（能力残缺版）",
+            text: `“任务只完成了一半（${missing.join("、")}）。试着把缺的插件勾上再跑一次！”`,
+            kind: "final-warn",
+          });
+          callout.textContent = `🔍 看到了吗？拔掉哪个 Plugin，Agent 就精准失去哪一块能力（${missing.join("、")}）。`;
+        }
+      }
+
+      resultEl.innerHTML = "";
+      logs.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = `ps-log is-${item.kind}`;
+        div.innerHTML = `<div class="ps-log-label">${item.label}</div><div class="ps-log-text">${item.text}</div>`;
+        resultEl.appendChild(div);
+      });
+    };
+
+    checkboxes.forEach((cb) => cb.addEventListener("change", renderManifest));
+    runBtn.addEventListener("click", runSimulation);
+    allBtn.addEventListener("click", () => {
+      checkboxes.forEach((cb) => (cb.checked = true));
+      renderManifest();
+      runSimulation();
+    });
+    noneBtn.addEventListener("click", () => {
+      checkboxes.forEach((cb) => (cb.checked = false));
+      renderManifest();
+      runSimulation();
+    });
+
+    renderManifest();
+  });
+</script>
+
+<style>
+  .ps-lab {
+    margin-block: 28px;
+    padding: 24px 26px 20px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .ps-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .ps-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .ps-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .ps-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 16px;
+  }
+
+  .ps-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .ps-panel-title {
+    margin-bottom: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .ps-plugins {
+    display: grid;
+    gap: 8px;
+  }
+
+  .ps-plugin-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    cursor: pointer;
+  }
+
+  .ps-plugin-card input {
+    margin-top: 4px;
+    accent-color: var(--accent);
+  }
+
+  .ps-plugin-body {
+    display: grid;
+    gap: 2px;
+  }
+
+  .ps-plugin-body strong {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .ps-plugin-body small {
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .ps-plugin-badge {
+    display: inline-block;
+    width: fit-content;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+  }
+
+  .ps-plugin-badge.is-tool {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .ps-prompt-box {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px dashed var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 13px;
+  }
+
+  .ps-label-inline {
+    color: var(--ink-faint);
+  }
+
+  .ps-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .ps-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .ps-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .ps-btn.ghost {
+    background: transparent;
+  }
+
+  .ps-manifest {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #f5f0e6;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-x: auto;
+  }
+
+  .ps-result {
+    display: grid;
+    gap: 8px;
+  }
+
+  .ps-result-empty {
+    padding: 14px;
+    border: 1px dashed var(--line-strong);
+    font-size: 13px;
+    color: var(--ink-faint);
+    text-align: center;
+  }
+
+  .ps-result :global(.ps-log) {
+    padding: 9px 11px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+  }
+
+  .ps-result :global(.ps-log.is-warn),
+  .ps-result :global(.ps-log.is-bad),
+  .ps-result :global(.ps-log.is-final-warn) {
+    border-style: dashed;
+    border-color: var(--accent);
+  }
+
+  .ps-result :global(.ps-log.is-final-ok) {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .ps-result :global(.ps-log-label) {
+    margin-bottom: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .ps-result :global(.ps-log-text) {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
+  @media (max-width: 760px) {
+    .ps-lab {
+      padding: 20px 16px 16px;
+    }
+    .ps-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

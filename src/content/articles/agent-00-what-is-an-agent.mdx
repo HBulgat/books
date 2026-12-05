@@ -1,0 +1,161 @@
+---
+title: "Agent 到底比聊天机器人多了什么？"
+description: "零基础看懂 Agent 是什么、能干什么、底层怎么跑，再把代码拆成几块 10 行以内的小积木，让你读完就能用纯 Python 从零手搓一个。"
+pubDate: 2026-12-05
+tags: ["AI Agent", "Python", "工程实践", "零基础"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 0
+draft: false
+---
+
+import AgentLoopLab from "../../components/AgentLoopLab.astro";
+import AgentPluginSandbox from "../../components/AgentPluginSandbox.astro";
+import ExplainerVideo from "../../components/ExplainerVideo.astro";
+import FileDownload from "../../components/FileDownload.astro";
+
+用普通聊天机器人时，你一定遇到过这种憋屈的时刻：
+
+你问它“杭州明天适合穿风衣吗”，或者让它“把刚才算出的数字记到我电脑的备忘录里”，它往往会礼貌地摊手——**我做不到，我没有实时信息，也碰不到你的文件。**
+
+因为纯聊天模式只有一锤子买卖：**你问一句，模型吐一段字，对话就结束了。**
+
+而 **AI Agent（智能体）** 做的事情，说穿了特别朴素：<strong>把大模型放进一个 `while` 循环里，再给它挂上能干活的插件（Plugin）。</strong>
+
+先花 18 秒看下面这段手搓动画，把 Agent 到底怎么动起来的画面印在脑子里：
+
+<ExplainerVideo
+  episode="agent-loop"
+  title="18 秒看懂：Agent 是怎么靠「LLM + Loop + Plugin」动起来的"
+/>
+
+## Agent 到底能用来干什么？
+
+很多人以为 Agent 只是“更聪明的聊天”，其实它的真正威力在于**自己去跑完一串多步骤任务**：
+
+- **个人助理**：自己去查明天天气、算一下昼夜温差、再把结果顺手写进你的备忘录。
+- **编程助手（Coding Agent）**：读你的代码仓库 → 发现报错 → 改文件 → 跑测试 → 测试没过自己再改一轮，直到全绿。
+- **线上排障**：自己去日志系统查 `ERROR`、查数据库状态、对比最近一次发布记录，定位出根因再汇报给你。
+- **信息调研**：带着问题去搜网页、点开正文核对数据、把几十页资料整理成一份结构化表格。
+
+下面这个交互实验里，你可以亲自点开「执行下一步」，对比普通聊天模式和 Agent 模式的差别；还可以切到第三个场景，亲眼看 Agent 在工具报错后怎么**自己看懂报错并纠错**：
+
+<AgentLoopLab />
+
+## 一句话公式：Agent = LLM + Loop + Plugin
+
+剥掉各种论文里的复杂术语，一个能干活的 Agent 在工程上只有三层：
+
+1. **LLM（大脑）**：只做一件事——看当前上下文，判断“信息够不够？不够就调哪个插件，够了就给出最终回答”。
+2. **Loop（调度内核）**：一个极简的 `while` 循环。只要大脑说“我要调某个插件”，内核就去执行它、把结果塞回上下文、再喂给大脑做下一轮决定。
+3. **Plugin（可插拔能力层）**：所有让大脑超越“纯聊天”的能力扩展，都可以统一抽象成 **Plugin**——比如查天气、算数学、写备忘录这些工具（Tool）。等后面把内核吃透了，记忆（Memory）和专业技能包（Skill）也都可以用同一套方式作为插件挂进来。
+
+这个抽象最爽的地方在于：**中间的 `Loop` 内核极其稳定**。不管以后给它加多少新能力，内核代码一行不用动，往里注册新的 `Plugin` 就行。
+
+你可以直接在下面这个实验台里**亲自拔掉或装上不同的 Plugin**，看看 Agent 的表现会怎么变化：
+
+<AgentPluginSandbox />
+
+## 底层原理：大脑其实不直接干活
+
+很多初学者会误以为“大模型自己连上了天气接口”或者“大模型自己运行了 Python”。
+
+**其实不是。** 大模型本身永远只能干一件事：接收文本，吐出文本。
+
+在 Agent 里，真正发生的过程是这样的“双人配合”：
+1. **模型只负责“下指令”**：它吐出一小段约定好格式的文本（比如 JSON），写着“请帮我调用 `weather`，参数是 `city='杭州'`”。
+2. **你的 Python 代码负责“真执行”**：`Loop` 读到这段指令，真的去调用 `plugin_weather("杭州")`，拿到结果字符串 `"11°C~19°C，多云转小雨"`。
+3. **把结果塞回上下文**：`Loop` 把这条结果当成新消息拼到历史记录末尾，再重新发给模型——模型就以为自己“刚查完天气”，继续做下一步决定。
+
+点完前面实验的第三个场景「排查报错」你还会发现一个关键现象：当插件报错时，程序**没有直接崩溃**，而是把 `Error: ...` 当成一条普通结果塞回给模型。下一轮模型自己读懂了报错提示，换个正确参数再调一次，就把任务走通了。
+
+## 从零用 Python 手搓：拆成 4 块小积木
+
+直接甩给你几十行完整代码很容易看困。我们像搭积木一样，把它拆成 **4 个每次不超过 10 行的小模块**，每块只干一件事。
+
+### 第 1 块：写一个普通函数，就是第一个 Plugin
+
+先写一个查天气的插件。工程上有一个**非常关键的小技巧**：找不到城市时不要让程序 `raise` 崩溃，而是返回一句人话 `Error: ...`，让模型下一轮自己看懂并纠错。
+
+```python
+def plugin_weather(city: str) -> str:
+    fake_db = {"杭州": "11°C~19°C，多云转小雨", "北京": "2°C~10°C，晴"}
+    if city not in fake_db:
+        return f"Error: 未找到 '{city}'，可选: {list(fake_db.keys())}"
+    return fake_db[city]
+```
+
+### 第 2 块：再加一个计算器，一起放进 `PLUGINS` 字典
+
+再来一个算数学的插件，把它们统一登记到一张 `PLUGINS` 字典里，方便后面的 `Loop` 按名字调用：
+
+```python
+def plugin_calc(expression: str) -> str:
+    try:
+        return str(eval(expression, {"__builtins__": {}}, {}))
+    except Exception as e:
+        return f"Error: 计算失败 ({e})"
+
+PLUGINS = {"weather": plugin_weather, "calc": plugin_calc}
+```
+
+### 第 3 块：请出大模型大脑（`call_llm`）
+
+每一轮循环里，我们把当前对话历史 `messages` 交给大模型，让它返回两种 JSON 之一：要么继续调用某个插件（`"type": "call"`），要么给出最终回答（`"type": "final"`）。我们先写一个 10 行左右的模拟大脑，不用 API Key 也能把流程跑通：
+
+```python
+def call_llm(messages: list[dict]) -> dict:
+    done = len([m for m in messages if m["role"] == "plugin"])
+    if done == 0:
+        return {"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}  # 故意错字
+    if done == 1:
+        return {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}  # 看懂报错后纠错
+    if done == 2:
+        return {"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}
+    return {"type": "final", "content": "杭州明天 11~19°C 有雨，温差 8°C，适合穿风衣带伞。"}
+```
+
+（下一篇我们会把这 9 行 `call_llm` 换成真实大模型的 `API` 调用，外层的 `Loop` 和 `Plugin` 一行都不用改。）
+
+### 第 4 块：把前 3 块串起来的 `Loop` 内核
+
+这就是整个 Agent 最核心的调度引擎——一个带着步数上限 `max_steps`（防止模型卡死烧钱）的 `for` 循环：
+
+```python
+import json
+
+def run_agent(user_goal: str, max_steps: int = 8) -> str:
+    messages = [{"role": "user", "content": user_goal}]
+    for step in range(1, max_steps + 1):
+        decision = call_llm(messages)
+        if decision["type"] == "final":
+            return decision["content"]
+
+        name, args = decision["plugin"], decision["args"]
+        obs = PLUGINS[name](**args) if name in PLUGINS else f"Error: 未知插件 {name}"
+        print(f"[Step {step}] {name}({args}) -> {obs}")
+        messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+        messages.append({"role": "plugin", "content": str(obs)})
+    return "达到最大步数，任务提前结束。"
+```
+
+把上面这 **4 块小积木**按顺序放进同一个 `.py` 文件，在最后加上一句 `print(run_agent("杭州明天适合穿风衣吗？"))`，就能直接跑通一个会思考、会调工具、还会在报错后自我纠错的最小 Agent。
+
+不想自己手动拼的话，也可以直接点下面按钮下载完整脚本（零第三方依赖，支持无 Key 演示和 `OPENAI_API_KEY` 真实大模型两种模式），在终端执行 `python3 mini_agent.py` 即可：
+
+<FileDownload
+  href="downloads/mini_agent.py"
+  filename="mini_agent.py"
+  title="完整可运行源码（零依赖，仅用 Python 标准库）"
+  meta="下载后直接运行 python3 mini_agent.py；设置 OPENAI_API_KEY 即可接入真实大模型"
+/>
+
+## 这个系列接下来会怎么走？
+
+今天你已经拿到了 `Agent = LLM + Loop + Plugin` 的最小骨架。接下来我们会沿着这条主线，从直觉一路深入到工程实战：
+
+1. **Loop 与 Function Calling**：大模型怎么稳定输出结构化指令？JSON Schema、`strict mode` 与死循环防护怎么做？
+2. **Tool Plugin 工程实践**：如何设计对模型友好的工具接口、处理超时重试、以及高危操作的人工确认拦截。
+3. **Memory Plugin 工程实践**：上下文窗口爆了怎么办？如何把短期摘要压缩与长期记忆做成插件挂进 Loop。
+4. **Skill Plugin 与任务规划**：如何把复杂 SOP 打包成按需加载的技能插件，以及什么时候才需要拆出多 Agent。
+5. **生产级组装与 MCP 协议**：接入 **MCP（Model Context Protocol）** 标准插件协议，加上沙箱隔离与流式输出。

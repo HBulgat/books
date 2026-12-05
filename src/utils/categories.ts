@@ -15,6 +15,11 @@ export const categories: Category[] = [
     name: "大语言模型",
     description: "从零理解语言模型、Transformer 和大模型是怎么工作的。",
   },
+  {
+    id: "agent",
+    name: "AI Agent 智能体",
+    description: "从零基础看懂 Agent 怎么思考与调工具，一路深入到 ReAct、记忆、MCP 与工程实践。",
+  },
 ];
 
 const uncategorized: Category = {
