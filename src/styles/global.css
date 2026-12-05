@@ -221,16 +221,6 @@ main,
   line-height: 1.9;
 }
 
-.intro-note {
-  max-width: 42em;
-  margin: 14px 0 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--accent);
-  color: var(--ink-faint);
-  font-size: 12px;
-  line-height: 1.8;
-}
-
 .intro-stamp {
   justify-self: end;
   align-self: center;
@@ -457,13 +447,6 @@ main,
   color: var(--ink-soft);
   font-size: 17px;
   line-height: 1.9;
-}
-
-.article-note {
-  margin: -4px 0 12px;
-  color: var(--ink-faint);
-  font-size: 12px;
-  line-height: 1.8;
 }
 
 .article-references {

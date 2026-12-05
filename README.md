@@ -28,7 +28,7 @@ references: []
 从一个问题或踩过的坑开始写……
 ```
 
-`pubDate` 表示整理/发布日期，不代表逐篇写作用时。`draft: true` 的文章不会出现在已发布站点中。引用了公开资料时，请在 `references` 中列出来源，站点会在文末显示“参考资料”。更多写作和互动组件用法见 [`docs/creating-articles.md`](./docs/creating-articles.md)。
+`pubDate` 会显示在文章页和列表页。`draft: true` 的文章不会出现在已发布站点中。引用了公开资料时，请在 `references` 中列出来源，站点会在文末显示“参考资料”。更多写作和互动组件用法见 [`docs/creating-articles.md`](./docs/creating-articles.md)。
 
 ## GitHub Pages 自动发布
 

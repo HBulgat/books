@@ -38,14 +38,11 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
           {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
         </p>
         <p class="article-date">
-          整理于 {article.data.pubDate.toLocaleDateString("zh-CN", {
+          {article.data.pubDate.toLocaleDateString("zh-CN", {
             year: "numeric",
             month: "long",
             day: "numeric",
           })}
-        </p>
-        <p class="article-note">
-          本站按专题整理发布，日期为整理/发布日期，不代表逐篇写作用时；外部来源会在文末参考资料中列出。
         </p>
         <h1>{article.data.title}</h1>
         <p class="article-lede">{article.data.description}</p>

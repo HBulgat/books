@@ -9,7 +9,7 @@ references: []
 
 <!--
 Copy this file, replace the frontmatter, and write your article below.
-pubDate 表示整理/发布日期，不代表逐篇写作用时。
+pubDate 是文章日期，会显示在页面上。
 references 用于列出借鉴或直接引用的公开资料，例如：
 references:
   - title: "资料标题"

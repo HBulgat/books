@@ -20,8 +20,7 @@ const formatDate = (date: Date) =>
     <div class="intro-main">
       <p class="intro-eyebrow">Reading Notes · 技术笔记</p>
       <h1>技术笔记</h1>
-      <p class="intro-lede">按专题整理读过的资料、做过的实验和想明白的技术问题；来源与整理日期一并写清楚。</p>
-      <p class="intro-note">本站为整理型技术笔记：文章按专题批量发布，日期表示整理或发布日期，不代表逐篇写作用时；引用资料统一列在文末参考资料。</p>
+      <p class="intro-lede">把读过的、做过的、想明白的技术问题，慢慢写下来。</p>
     </div>
     <div class="intro-stamp" aria-hidden="true">
       <span class="stamp-number">01</span>
@@ -60,7 +59,7 @@ const formatDate = (date: Date) =>
 
   <section class="home-archive" aria-labelledby="articles-heading">
     <div class="archive-heading">
-      <h2 id="articles-heading">最新整理</h2>
+      <h2 id="articles-heading">最近更新</h2>
       <span class="archive-count">{String(articles.length).padStart(2, "0")} 篇</span>
     </div>
 
@@ -74,7 +73,7 @@ const formatDate = (date: Date) =>
             <div class="post-content">
               <p class="post-series">{article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇</p>
               <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
-                整理于 {formatDate(article.data.pubDate)}
+                {formatDate(article.data.pubDate)}
               </time>
               <h3 class="post-title">
                 <a href={`${base}articles/${article.id}/`}>

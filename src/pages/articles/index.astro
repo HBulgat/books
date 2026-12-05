@@ -39,7 +39,7 @@ const formatDate = (date: Date) =>
                   <p class="post-series">
                     {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
                     <time datetime={article.data.pubDate.toISOString().slice(0, 10)}>
-                      整理于 {formatDate(article.data.pubDate)}
+                      {formatDate(article.data.pubDate)}
                     </time>
                   </p>
                   <h3 class="post-title">
