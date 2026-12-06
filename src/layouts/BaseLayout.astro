@@ -127,7 +127,7 @@ const base = siteBase;
         text: "Plain Text",
       };
 
-      document.querySelectorAll<HTMLPreElement>(".prose pre").forEach((pre) => {
+      document.querySelectorAll<HTMLPreElement>(".prose pre.astro-code").forEach((pre) => {
         if (pre.parentElement?.classList.contains("code-block-wrap")) return;
         const wrap = document.createElement("div");
         wrap.className = "code-block-wrap";

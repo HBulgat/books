@@ -642,7 +642,7 @@ main,
   color: var(--ink-soft);
 }
 
-.prose pre {
+.prose pre.astro-code {
   overflow-x: auto;
   margin: 1.6em 0;
   padding: 14px 18px 16px;
