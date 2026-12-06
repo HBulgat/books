@@ -1,0 +1,88 @@
+---
+title: "执行计划 EXPLAIN 与 SQL 性能调优"
+description: "梳理慢查询定位流程、EXPLAIN 核心字段与 type/Extra 解读、EXPLAIN ANALYZE 实测、游标分页优化以及 COUNT(*) 与 ORDER BY 调优细节。"
+pubDate: 2026-12-06
+tags: ["MySQL", "EXPLAIN", "慢查询", "深度分页", "SQL优化"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 8
+draft: false
+references:
+  - title: "MySQL 执行计划分析"
+    author: "JavaGuide"
+    url: "https://javaguide.cn/database/mysql/mysql-query-execution-plan.html"
+    note: "参考 EXPLAIN 字段含义、EXPLAIN ANALYZE 与成本模型输出。"
+  - title: "MySQL 面试题 - 性能调优篇"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/interview/mysql.html"
+    note: "参考深分页游标优化、ORDER BY 消除排序与 COUNT 对比。"
+---
+
+线上接口变慢时，不能盲目给表加索引，更不能一上来就喊“分库分表”。标准排查顺序永远是：**先定位慢 SQL 与锁等待 → 再看 `EXPLAIN` 执行计划 → 针对性改写 SQL 或调整索引 → 单机见顶后再评估架构拆分**。
+
+## 慢查询定位与诊断工具
+
+1. **慢查询日志（Slow Query Log）**：开启 `slow_query_log = ON` 并设置阈值 `long_query_time = 1`（秒），记录超过阈值的 SQL、实际扫描行数（`Rows_examined`）与锁等待时间（`Lock_time`）。
+2. **`Performance Schema` 与 `SHOW PROCESSLIST`**：确认当下卡顿究竟是执行计划扫表太慢，还是被长事务或 MDL 锁卡在 `Waiting for ... lock`。
+3. **验证执行计划**：拿到慢 SQL 后，用 `EXPLAIN <SQL>` 查看优化器基于统计信息估算出的执行计划；在测试环境或安全读查询上，MySQL 8.0.18+ 可直接用 **`EXPLAIN ANALYZE`** 真正跑一遍查询，对比估算行数与实际耗时、实际循环次数。
+
+## EXPLAIN 核心字段解读
+
+执行 `EXPLAIN SELECT ...` 后，最需要盯紧的是 `type`、`key`、`key_len`、`rows`、`filtered` 和 `Extra` 六个字段：
+
+### `type`（访问类型，从优到差）
+
+| `type` 值 | 含义 | 典型触发 SQL |
+| :--- | :--- | :--- |
+| **`system` / `const`** | 主键或非空唯一索引等值匹配，最多返回 1 行 | `WHERE id = 1` |
+| **`eq_ref`** | 多表 `JOIN` 时，驱动表的每一行通过主键或唯一索引在被驱动表精确匹配 1 行 | `JOIN orders o ON u.id = o.user_id`（`u.id` 为主键） |
+| **`ref`** | 非唯一索引等值匹配，可能返回多行 | `WHERE name = '张三'` |
+| **`range`** | 索引范围扫描 | `WHERE id BETWEEN 10 AND 100`、`IN (...)`、`LIKE '张%'` |
+| **`index`** | **全索引扫描**（遍历整棵二级索引树，常见于覆盖索引无过滤条件） | `SELECT name FROM users` |
+| **`ALL`** | **全表扫描**（逐页扫描聚簇索引，大表点查时需重点优化） | 条件无索引或命中比例过高 |
+
+### `key_len` 与 `Extra`
+
+- **`key_len`**：实际使用到的索引前缀字节数。对于联合索引 `(a, b, c)`，通过计算 `key_len`（注意加上 `NULL` 标志位 1 字节和 `utf8mb4` 变长字节长度），可以精确反推出这条 SQL 究竟用到了前几列。
+- **`Extra` 高频信号**：
+  - `Using index`：使用了**覆盖索引**，无需回表。
+  - `Using index condition`：启用了**索引下推（ICP）**，在二级索引内先过滤再回表。
+  - `Using filesort`：无法直接利用索引顺序完成 `ORDER BY`，需要额外排序（可能在内存排序缓冲区完成，不一定落磁盘，但大数据量时开销高）。
+  - `Using temporary`：需要使用临时表保存中间结果（常见于复杂 `GROUP BY`、`DISTINCT`）。
+
+如果统计信息过期导致优化器选错了索引，可先尝试 `ANALYZE TABLE table_name;` 刷新统计信息；确有必要时再使用 `FORCE INDEX(idx_name)` 强制指定索引。
+
+## 高频 SQL 优化实战
+
+### 深度分页优化
+
+执行 `SELECT * FROM orders ORDER BY id LIMIT 1000000, 20;` 时，MySQL 依然需要扫描并丢弃前面 100 万条记录，偏移量越大越慢。两种标准改造方式：
+
+1. **游标分页（Seek Pagination，最推荐）**：把上一页末尾记录的排序键带入下一页 `WHERE` 条件。若按非唯一时间排序，必须拼接唯一 `id` 防止同时间戳漏数：
+
+```sql
+SELECT * FROM orders
+WHERE (created_at, id) < ('2026-12-01 10:00:00', 985210)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+游标分页能将扫描量固定在 20 行，缺点是不支持“直接跳到第 500 页”。
+
+2. **延迟关联（必须跳页时）**：先只查覆盖索引拿到目标页的 20 个主键 ID，再回表关联取完整列，大幅减少丢弃前 100 万行时的回表次数：
+
+```sql
+SELECT o.* FROM orders o
+JOIN (
+  SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 1000000, 20
+) page ON o.id = page.id
+ORDER BY o.created_at DESC, o.id DESC;
+```
+
+### `ORDER BY` 消除排序与 `COUNT` 选型
+
+- **`ORDER BY` 避免 `Using filesort`**：让 `WHERE` 等值条件与 `ORDER BY` 排序列按顺序贴合联合索引最左前缀。例如联合索引 `(user_id, status, created_at)` 可以完美消除 `WHERE user_id = 100 AND status = 0 ORDER BY created_at DESC` 的额外排序；但如果跳过了 `status`，或者混合了 `ASC` 与 `DESC`（8.0 前不支持降序索引），就会重新触发 `filesort`。
+- **`COUNT(*)`、`COUNT(1)` 与 `COUNT(字段)`**：
+  - 性能排序（由高到低）：`COUNT(*) ≈ COUNT(1) > COUNT(主键) > COUNT(普通字段)`。
+  - 语义区别：`COUNT(*)` 和 `COUNT(1)` 统计所有行（包含列为 `NULL` 的行），MySQL 8.0 对 `COUNT(*)` 做了专门优化，会自动挑选体积最小的二级索引遍历计数，**日常直接写 `COUNT(*)` 即可**；`COUNT(字段)` 需要把该列值取出判断是否 `NOT NULL`，只统计非 NULL 行。
+- **避免 `SELECT *` 与大批量一次性写**：只查询需要的列既节省网络带宽，也能大幅提高命中**覆盖索引**的概率；大批量删改数据时每次分批处理 500～1000 行并短暂间隔，避免阻塞正常业务与引发主从复制延迟。

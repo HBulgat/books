@@ -20,6 +20,11 @@ export const categories: Category[] = [
     name: "AI Agent 智能体",
     description: "从零基础看懂 Agent 怎么思考与调工具，一路深入到 ReAct、记忆、MCP 与工程实践。",
   },
+  {
+    id: "mysql",
+    name: "MySQL 核心原理",
+    description: "结合高频面试考点，从架构、B+ 树索引、事务与 MVCC、锁、三大日志到 Buffer Pool 与高可用系统讲透。",
+  },
 ];
 
 const uncategorized: Category = {

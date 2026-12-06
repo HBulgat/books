@@ -1,0 +1,108 @@
+---
+title: "MVCC 多版本并发控制与 Read View"
+description: "拆解快照读与当前读的本质差异、聚簇索引隐藏列与 undo 版本链结构、Read View 四步可见性判断，以及 RC/RR 差异与防超卖更新。"
+pubDate: 2026-12-06
+tags: ["MySQL", "MVCC", "ReadView", "快照读", "高并发"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 4
+draft: false
+references:
+  - title: "InnoDB 存储引擎对 MVCC 的实现"
+    author: "JavaGuide"
+    url: "https://javaguide.cn/database/mysql/innodb-implementation-of-mvcc.html"
+    note: "参考 MVCC 读写并发机制与快照读取原理。"
+  - title: "事务隔离级别是怎么实现的？"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/mysql/transaction/mvcc.html"
+    note: "参考隐藏字段、undo log 版本链与 Read View 四字段判定流程。"
+---
+
+import MysqlDiagram from "../../components/MysqlDiagram.astro";
+
+如果只有读写锁，一个事务在更新某一行时，所有想读这一行的查询都必须排队等待，并发能力会断崖式下跌。InnoDB 通过 **MVCC（Multi-Version Concurrency Control，多版本并发控制）**，让普通读操作读取历史快照、写操作更新当前版本，实现“读写互不阻塞”。
+
+## 快照读与当前读的边界
+
+在讨论 MVCC 之前，必须先分清 SQL 走的是哪种读：
+
+- **快照读（一致性非锁定读）**：单纯的 `SELECT ... FROM ...`（仅限 **RC** 和 **RR** 隔离级别）。读取的是通过 MVCC 判定可见的历史版本，即使目标行正被其他事务加上排他锁，快照读也不用等锁。
+- **当前读（一致性锁定读）**：读取记录的最新已提交版本，并立即加锁。所有写操作和显式锁定读都属于当前读：
+
+```sql
+SELECT ... FOR SHARE;           -- 加共享锁（8.0 推荐，5.7 为 LOCK IN SHARE MODE）
+SELECT ... FOR UPDATE;          -- 加排他锁
+INSERT / UPDATE / DELETE ...;   -- 修改前先做当前读并加排他锁
+```
+
+需要记住：**在 RC 和 RR 下，普通 `SELECT` 才使用 MVCC**。`READ UNCOMMITTED` 直接读最新未提交数据，而 `SERIALIZABLE` 会把显式事务中的普通 `SELECT` 隐式转成加共享锁的锁定读。
+
+## 隐藏列与 undo log 版本链
+
+InnoDB 并不是在开启事务时把整张表复制一份快照，而是把版本控制信息直接嵌在聚簇索引记录的隐藏列里：
+
+1. **`trx_id`（6 字节）**：记录最近一次修改该行记录的事务 ID（严格单调递增）。
+2. **`roll_pointer`（7 字节）**：回滚指针，指向这条记录被修改前写入 **undo log** 的历史版本。
+3. **`row_id`（6 字节，可选）**：表既没有主键也没有非空唯一索引时自动生成。
+
+每次一个事务执行 `UPDATE`，InnoDB 都会先把修改前的旧值记入 `undo log`，再原地更新聚簇索引记录，并把新记录的 `roll_pointer` 指向刚才那条 `undo` 记录。多次修改后，同一行记录就在内存和 `undo` 中串成了一条按时间倒序排列的**版本链**。
+
+## Read View 结构与可见性四步判断
+
+有了版本链，当前事务怎么判断链上哪个版本能看、哪个不能看？这就靠 **Read View（一致性视图）**。它由四个核心字段组成：
+
+- **`m_ids`**：创建 Read View 时，当前系统里**所有活跃（已分配事务 ID 但未提交）的读写事务 ID 列表**。
+- **`min_trx_id`**：`m_ids` 中的最小值（若无活跃事务，等于 `max_trx_id`）。
+- **`max_trx_id`**：创建 Read View 时，系统应该分配给**下一个事务的 ID**（即当前最大事务 ID + 1）。
+- **`creator_trx_id`**：创建当前这个 Read View 的事务自己的 ID。
+
+<MysqlDiagram
+  kind="mvcc-readview"
+  caption="Read View 四个关键字段沿 undo log 版本链回溯可见版本"
+/>
+
+当事务沿版本链从最新记录开始逐个检查 `trx_id` 时，严格按下面四条规则判断：
+
+1. **自己改的总是可见**：如果 `trx_id == creator_trx_id`，说明是本事务自己修改的，直接返回该版本。
+2. **早于最老活跃事务的已提交**：如果 `trx_id < min_trx_id`，说明生成该版本的事务在 Read View 创建前早已提交，**可见**。
+3. **晚于快照时刻才开启的事务**：如果 `trx_id >= max_trx_id`，说明该事务是在 Read View 创建之后才启动的，**不可见**，继续沿 `roll_pointer` 往前找。
+4. **落在活跃区间内看是否在列表**：如果 `min_trx_id <= trx_id < max_trx_id`，检查 `trx_id` 是否在 `m_ids` 中：
+   - **在 `m_ids` 中**：创建快照时该事务尚未提交，**不可见**（即使它后来提交了也不可见），继续往前找。
+   - **不在 `m_ids` 中**：创建快照时该事务已经提交，**可见**。
+
+### RC 与 RR 的底层唯一差异
+
+读已提交（RC）和可重复读（RR）共用了完全相同的 Read View 算法，**唯一的区别在于生成 Read View 的时机不同**：
+
+- **READ COMMITTED（RC）**：事务中**每一次执行普通 `SELECT`** 都会重新生成一个新的 Read View。因此其他事务只要提交，下一条 `SELECT` 就能立刻看到新数据。
+- **REPEATABLE READ（RR）**：事务只在**第一次执行普通 `SELECT`** 时生成 Read View，之后整个事务期间所有普通 `SELECT` 都复用这同一份视图（`BEGIN` 语句本身并不立即创建快照，除非显式执行 `START TRANSACTION WITH CONSISTENT SNAPSHOT`）。
+
+当旧版本的 `undo log` 不再被系统中任何活跃的 Read View 引用时，后台的 **`purge` 线程**会定期将其物理清理释放空间。
+
+## 防止丢失更新与并发扣库存
+
+即便使用了默认的 RR 隔离级别，如果不理解快照读和当前读的差异，业务里依然会出现“丢失更新”和“超卖”。比如两个并发请求都先用普通 `SELECT` 查到库存 `stock = 10`，在应用代码里各自减 1 算出 `9`，再执行 `UPDATE products SET stock = 9 WHERE id = 1`，最终两次扣减只少了一个库存。
+
+工程上有三种标准解法：
+
+1. **数据库原子条件更新（最高效，推荐）**：直接把判断和扣减下推到单条 SQL 的当前读中：
+
+```sql
+UPDATE products
+SET stock = stock - 1
+WHERE id = 100 AND stock >= 1;
+```
+
+InnoDB 执行该 `UPDATE` 时会先对 `id = 100` 加排他锁，并发请求自动排队依次扣减，且应用层必须检查返回的**影响行数（Affected Rows）**：返回 `1` 代表扣减成功，返回 `0` 代表库存不足。
+
+2. **乐观锁（CAS 版本号）**：在表中增加 `version` 字段，先普通 `SELECT` 读出 `stock` 和 `version`，更新时带上原版本号：
+
+```sql
+UPDATE products
+SET stock = stock - 1, version = version + 1
+WHERE id = 100 AND version = 5 AND stock >= 1;
+```
+
+若影响行数为 `0`，说明期间已被其他事务修改，由业务层决定重试或失败。
+
+3. **悲观锁**：在显式事务一开始就用 `SELECT stock FROM products WHERE id = 100 FOR UPDATE;` 提前锁定记录，计算后再更新提交。注意查询条件必须命中唯一索引或主键，事务内禁止调用耗时的外部接口，否则会严重拖垮并发吞吐。

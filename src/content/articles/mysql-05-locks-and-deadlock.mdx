@@ -1,0 +1,90 @@
+---
+title: "锁机制：全局锁、表锁、行锁与死锁排查"
+description: "梳理全局锁、表锁、MDL 元数据锁与意向锁，拆解 InnoDB 记录锁、间隙锁、临键锁与插入意向锁的加锁与退化规则，以及死锁排查方法。"
+pubDate: 2026-12-06
+tags: ["MySQL", "锁机制", "Next-Key Lock", "MDL", "死锁"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 5
+draft: false
+references:
+  - title: "MySQL 常见面试题总结 - 锁篇"
+    author: "JavaGuide"
+    url: "https://interview.javaguide.cn/database/mysql.html"
+    note: "参考共享锁、排他锁、意向锁与三种行级锁定义。"
+  - title: "MySQL 有哪些锁？MySQL 是怎么加锁的？"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/mysql/lock/how_to_lock.html"
+    note: "参考 RR 下 Next-Key Lock 退化规则、MDL 阻塞链与死锁分析。"
+---
+
+MVCC 解决了“读与写”的并发冲突，而“写与写”之间修改同一批记录时，依然必须靠锁来排队。按加锁粒度从大到小，MySQL 的锁分为 **全局锁、表级锁、行级锁** 三大类。
+
+## 全局锁与表级锁
+
+### 全局锁
+
+执行 `FLUSH TABLES WITH READ LOCK`（FTWRL）后，整个数据库实例处于只读状态，所有增删改（DML）和表结构变更（DDL）都会被阻塞。它主要用于全库逻辑备份，防止备份过程中部分表更新导致跨表数据不一致。
+
+对于 InnoDB 表，生产环境使用 `mysqldump --single-transaction` 备份时，会在备份前开启一个可重复读事务建立一致性快照，依靠 MVCC 即可完成热备，无需加全局只读锁阻塞业务写入。
+
+### 表级锁：表锁、MDL 与意向锁
+
+1. **表锁**：`LOCK TABLES t_name READ / WRITE`。锁粒度大、并发度差，InnoDB 极少手动使用表锁。
+2. **元数据锁（MDL，Metadata Lock）**：无需手动加锁，MySQL 自动维护：
+   - 执行增删改查（CRUD）时，自动对表加 **MDL 读锁**（读读兼容）。
+   - 执行 `ALTER TABLE`、`DROP` 等结构变更时，自动加 **MDL 写锁**（读写互斥、写写互斥）。
+   - **线上常见事故链**：事务 A 开启后查了一下 `t_order` 但迟迟不提交（一直持有 MDL 读锁）→ 此时 DBA 执行 `ALTER TABLE t_order ADD COLUMN ...`（申请 MDL 写锁被阻塞）→ 随后所有新进来的普通 `SELECT` 请求在申请 MDL 读锁时，必须排在正在等待的 MDL 写锁后面，导致整张表完全卡死。排查时可通过 `SHOW PROCESSLIST` 观察 `Waiting for table metadata lock`，并查 `information_schema.innodb_trx` 杀掉卡住的长事务。
+3. **意向锁（IS / IX）**：同样由 InnoDB 自动维护的表级锁。事务准备给某行加 S 锁或 X 锁前，必须先给表加上对应的 **意向共享锁（IS）** 或 **意向排他锁（IX）**。
+   - **作用**：当另一个事务想对整张表加表级 S 锁或 X 锁时，只需看一眼表上有没有冲突的意向锁即可秒级判断，不必逐行遍历整张表。
+   - **兼容关系**：IS 与 IX 之间**互相兼容**（行锁不冲突时表级意向锁也不冲突），意向锁只与**表级** S 锁和 X 锁互斥（IX 与表级 S/X 均互斥），不会阻塞其他行的行级锁。
+
+## InnoDB 行级锁的四种形态
+
+InnoDB 的行锁不是直接锁在磁盘上的某条物理记录上，而是**锁在索引记录上**。按读写模式分为共享锁（S 锁，允许读读并发）和排他锁（X 锁，与其他任何锁互斥）；按锁定范围分为以下四类：
+
+1. **记录锁（Record Lock）**：只锁住索引中的某一条具体记录。例如主键等值查询命中的 `id = 5`。
+2. **间隙锁（Gap Lock）**：锁住两个索引值之间的开区间间隙，例如 `(5, 10)`，不包含记录本身。间隙锁之间**互不冲突**（两个事务可以同时持有同一段间隙的间隙锁），它的唯一目的是阻止其他事务往这段间隙里 `INSERT` 新记录，只在 **RR** 及以上隔离级别生效（RC 下普通搜索不加间隙锁）。
+3. **临键锁（Next-Key Lock）**：**Record Lock + Gap Lock** 的组合，锁定左开右闭区间，例如 `(5, 10]`。这是 InnoDB 在 RR 级别下的**默认行锁单位**，既防修改现有行，又防插入幻影行。
+4. **插入意向锁（Insert Intention Lock）**：一种特殊的间隙锁。事务在执行 `INSERT` 时，如果目标位置已经被其他事务加了 Gap Lock 或 Next-Key Lock，当前事务会生成一个插入意向锁并进入阻塞等待，直到对方释放锁。注意它与表级的“意向锁”毫无关系。
+
+## RR 隔离级别下的加锁与退化规则
+
+在默认的可重复读（RR）下，加锁的基本原则是：**针对扫描到的所有索引记录加 Next-Key Lock，但在特定等值查询场景下会退化**（以 MySQL 8.0 行为为准）：
+
+| 索引类型与查询条件 | 命中状态 | 实际退化后的加锁范围 |
+| :--- | :--- | :--- |
+| 唯一索引（含主键）等值查询 | 记录**存在** | Next-Key Lock 退化为 **Record Lock**（只锁该记录本身） |
+| 唯一索引（含主键）等值查询 | 记录**不存在** | Next-Key Lock 退化为 **Gap Lock**（只锁住包含目标值的那个开区间间隙） |
+| 非唯一二级索引等值查询 | 记录**存在** | 对命中的二级索引记录加 Next-Key Lock，对下一个不满足条件的间隙加 **Gap Lock**，同时对对应聚簇索引记录加 **Record Lock** |
+| 非唯一二级索引等值查询 | 记录**不存在** | 退化为对目标所在区间加 **Gap Lock** |
+| 无索引列做 `UPDATE` / `DELETE` | 走全表扫描 | 沿聚簇索引逐行扫描，给**所有记录及全部间隙**都加 Next-Key Lock，效果等同于锁全表 |
+
+这也是线上规范严禁执行“没有命中索引的 `UPDATE` 或 `DELETE`”的原因：在 RR 下一旦走全表扫描，会把整张表的所有行与间隙全部锁死直到事务提交，业务瞬间雪崩。
+
+## 死锁成因与排查处理
+
+死锁是指两个或多个事务各自持有对方需要的锁，互相等待释放形成环路：
+
+```sql
+-- 事务 A                          -- 事务 B
+BEGIN;                             BEGIN;
+UPDATE acc SET bal=0 WHERE id=1;   UPDATE acc SET bal=0 WHERE id=2;
+-- 接下来想锁 id=2（等待 B）       -- 接下来想锁 id=1（等待 A）
+UPDATE acc SET bal=0 WHERE id=2;   UPDATE acc SET bal=0 WHERE id=1;
+```
+
+死锁不仅发生在跨行互锁，同一个表里“先用间隙锁共存，随后双方同时申请插入意向锁”也极易死锁。
+
+### 检测与排查手段
+
+- **自动死锁检测**：InnoDB 默认开启 `innodb_deadlock_detect = ON`，发现环路后会主动挑选**影响行数较少、回滚代价较小**的一方事务回滚，另一方继续执行；高并发热点行场景下如果死锁检测本身消耗过高 CPU，可考虑关闭检测并调小锁等待超时 `innodb_lock_wait_timeout`（注意：死锁回滚的是**整个事务**，而锁等待超时默认只回滚**当前语句**）。
+- **定位最近一次死锁现场**：执行 `SHOW ENGINE INNODB STATUS\G`，查看 `LATEST DETECTED DEADLOCK` 段落，里面记录了两个事务各自持有的锁类型、等待的锁类型和具体 SQL。
+- **实时锁等待分析（MySQL 8.0）**：查询 `performance_schema.data_locks` 和 `performance_schema.data_lock_waits`，替代早期版本的 `information_schema.innodb_locks`。
+
+### 工程预防原则
+
+1. 涉及多行更新时，业务代码**按固定顺序加锁**（例如先按主键 ID 升序排序后再逐条更新）。
+2. 为 `UPDATE` / `DELETE` 的 `WHERE` 条件建立合适索引，缩小锁定范围。
+3. 缩短事务长度，禁止在持有行锁期间调用第三方 RPC 接口。
+4. 尽量使用乐观锁或单条原子条件更新替代先查后改的悲观锁。

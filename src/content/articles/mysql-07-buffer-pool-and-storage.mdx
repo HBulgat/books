@@ -1,0 +1,82 @@
+---
+title: "Buffer Pool 内存管理与行记录存储"
+description: "拆解 Buffer Pool 缓存页与三大链表、改进 LRU 解决预读失效与缓冲池污染的机制、Change Buffer 适用边界与 Compact 行记录格式。"
+pubDate: 2026-12-06
+tags: ["MySQL", "Buffer Pool", "LRU", "Change Buffer", "行格式"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 7
+draft: false
+references:
+  - title: "揭开 Buffer Pool 的面纱"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/mysql/buffer_pool/buffer_pool.html"
+    note: "参考三大链表、Young/Old 分区 LRU 比例与脏页刷盘时机。"
+  - title: "MySQL 架构是怎样的？"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/mysql/architecture/mysql_architecture.html"
+    note: "参考 Change Buffer 非唯一二级索引限制与 Compact 行格式布局。"
+---
+
+import MysqlDiagram from "../../components/MysqlDiagram.astro";
+
+数据库读写快不快，很大程度上看请求能不能命中内存。InnoDB 启动时会向操作系统申请一片连续内存作为 **Buffer Pool（缓冲池）**，默认只有 `128MB`，生产环境通常通过 `innodb_buffer_pool_size` 调至物理内存的 **60%～80%**。
+
+## Buffer Pool 内部结构与三大链表
+
+Buffer Pool 按与磁盘相同的 **16KB** 单位切分成一个个**缓存页**（缓存数据页、索引页、undo 页等），并在内存最前端为每个缓存页配一个**控制块**（记录表空间号、页号、页地址与链表指针）。
+
+为了高效调度成千上万个缓存页，InnoDB 维护了三张双向链表：
+
+1. **Free List（空闲链表）**：把所有尚未使用的空闲缓存页控制块串起来。需要从磁盘读新页进内存时，直接从 Free 链表摘取节点即可，无需全池扫描。
+2. **Flush List（脏页链表）**：凡是在内存里被修改过、与磁盘尚未同步的页称为**脏页（Dirty Page）**。Flush 链表把所有脏页控制块串起来，方便后台线程批量刷盘。
+3. **LRU List（最近最少使用链表）**：把所有已使用的页（干净页 + 脏页）串起来，用来决定内存满时淘汰哪一页。
+
+## 改进 LRU：解决预读失效与缓冲池污染
+
+如果直接使用最朴素的 LRU（命中或新加页就放到链表头部，满时从尾部淘汰），在数据库场景会遇到两个严重问题：
+
+1. **预读失效**：磁盘读取具有空间局部性，InnoDB 加载某页时会顺带把相邻几页**预读**进内存。如果这些预读页根本没人查，普通 LRU 却把它们插到了链表最前面，反而把尾部真正高频的热点页挤出内存。
+2. **Buffer Pool 污染**：当有人执行一条扫全表的慢 SQL（哪怕结果集只有几行，例如 `WHERE name LIKE '%abc%'`），全表几万页数据会被逐一读入内存并访问一次。普通 LRU 会把这几万个冷数据页全塞到链表头部，瞬间把原本所有热数据洗劫一空，导致后续正常业务全面退化成磁盘读。
+
+为此，InnoDB 对 LRU 链表做了两层改造：
+
+<MysqlDiagram
+  kind="buffer-pool-lru"
+  caption="Buffer Pool 改进 LRU：Young/Old 分区与 1000ms 停留门槛"
+/>
+
+1. **划分 Young 区与 Old 区**：链表前半部分是 **Young 区（默认占 63%）**，后半部分是 **Old 区（默认占 37%，由 `innodb_old_blocks_pct` 控制）**。所有刚从磁盘加载或预读的新页，一律先插到 **Old 区头部**。如果预读页一直不被访问，很快就会从 Old 区尾部淘汰，丝毫不干扰 Young 区的老热数据。
+2. **设置 Old 区停留时间门槛**：即使全表扫描访问了 Old 区的页，也不允许立刻晋升到 Young 区。必须同时满足**“再次被访问”**且**“在 Old 区停留时间超过 `innodb_old_blocks_time`（默认 1000ms）”**两个条件，才会被移入 Young 区头部。因为全表扫描扫过一页通常只花几微秒，根本跨不过 1 秒门槛，彻底防住了缓冲池污染。
+
+此外，为了减少 Young 区频繁命中移动节点带来的链表锁竞争，InnoDB 还做了一个优化：只有访问 Young 区**后 3/4 位置**的页时才把它移到头部，访问**前 1/4** 时位置保持不动。
+
+## 脏页刷盘时机与性能抖动
+
+更新操作先写内存脏页，脏页会在以下四个时机被刷入磁盘：
+1. `redo log` 快写满时（必须主动刷脏页以推进 `checkpoint`）。
+2. Buffer Pool 空闲页不够时，淘汰队列末尾若恰好是脏页，需先刷盘再回收。
+3. MySQL 后台线程趁系统空闲定期定量刷盘。
+4. MySQL 正常关闭（`SHUTDOWN`）前把全部脏页刷盘落稳。
+
+如果在线上监控里发现偶尔出现几秒钟的“莫名卡顿抖动”，往往就是脏页刷盘或 `redo log` 追尾触发了大量同步 I/O，此时需要排查并适当调大 `innodb_buffer_pool_size`、redo 容量或磁盘 I/O 能力参数（`innodb_io_capacity`）。
+
+## Change Buffer：写缓存的加速与限制
+
+更新数据时，如果目标行刚好在 Buffer Pool 里，直接修改内存；如果目标**非唯一二级索引页**不在内存里，直接从磁盘把那一页读上来再改会耗费一次随机读 I/O。
+
+**Change Buffer（写缓冲，属于 Buffer Pool 一部分）** 允许 InnoDB 先把对非唯一二级索引的增删改操作暂存进 Change Buffer，直接向客户端返回成功；等未来某个查询真正把那个索引页读进 Buffer Pool 时，再把 Change Buffer 里的变更合并（Merge）上去。
+
+需要注意一个高频考点：**Change Buffer 只适用于非唯一二级索引，不适用于主键和唯一索引**。因为主键和唯一索引在写入时必须立刻校验数据是否重复，不把目标索引页从磁盘读出来根本无法判重，也就无法延迟写入。
+
+## Compact 行记录物理格式
+
+InnoDB 一行记录在 16KB 数据页里的默认存储格式是 **Compact**（及派生增强的 Dynamic），由“记录头额外信息”和“真实数据”两段组成：
+
+```text
+[ 变长字段长度列表 ] [ NULL 值标志位图 ] [ 记录头信息 (5B) ] | [ row_id/主键 ] [ trx_id (6B) ] [ roll_pointer (7B) ] [ 列1数据 ] [ 列2数据 ] ...
+```
+
+- **变长字段长度列表**（逆序存放）：只记录 `VARCHAR` 等非 NULL 变长列的实际字节长度，定长类型和 NULL 列不占此处空间。
+- **NULL 值列表**（逆序位图）：每个允许为 NULL 的列占 1 个二进制位（`1` 表示 NULL，`0` 表示非 NULL），因此 `NULL` 值本身不存入后面的真实列数据区。如果所有列均声明 `NOT NULL`，该列表直接省略，省下额外开销。
+- **溢出行（Row Overflow）处理**：对于 `TEXT`、`BLOB` 或超长 `VARCHAR` 导致单行超过约半页（~8KB）时，Compact 格式在当前页保留前 768 字节并将剩余数据放到专门的溢出页；**MySQL 5.7+ 默认的 Dynamic 格式**则只在当前页保留 20 字节的溢出页指针，把大字段完整存入溢出页，让单个 16KB 数据页能塞下更多正常记录。

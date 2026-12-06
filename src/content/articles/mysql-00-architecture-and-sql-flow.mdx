@@ -1,0 +1,107 @@
+---
+title: "MySQL 架构与 SQL 执行全链路"
+description: "拆解 Server 层与存储引擎层分工、InnoDB 与 MyISAM 核心差异、一条 SQL 的执行过程，以及字段类型与 SQL 基础高频考点。"
+pubDate: 2026-12-06
+tags: ["MySQL", "存储引擎", "InnoDB", "SQL基础"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 0
+draft: false
+references:
+  - title: "MySQL 面试题总结：索引、事务、MVCC、锁与日志"
+    author: "JavaGuide"
+    url: "https://interview.javaguide.cn/database/mysql.html"
+    note: "参考 MySQL 基础架构、字段类型选型与存储引擎对比。"
+  - title: "MySQL 面试题"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/interview/mysql.html"
+    note: "参考 SQL 执行流程、InnoDB 文件布局与 SQL 逻辑执行顺序。"
+---
+
+import MysqlDiagram from "../../components/MysqlDiagram.astro";
+
+很多开发同学每天都在写 `SELECT` 和 `UPDATE`，但一到面试被问到“一条 SQL 怎么从客户端走到磁盘”“`VARCHAR(10)` 和 `VARCHAR(100)` 占用的磁盘空间一样吗”，往往只能凭直觉猜。
+
+这一篇先把 MySQL 的整体骨架、存储引擎选型和最容易踩坑的字段类型一次性理顺。
+
+## 两层架构：Server 层与存储引擎层
+
+MySQL 采用插件式存储引擎架构，从上到下分成 **Server 层** 和 **存储引擎层** 两部分。
+
+<MysqlDiagram
+  kind="sql-flow"
+  caption="MySQL Server 层与 InnoDB 存储引擎交互链路"
+/>
+
+### Server 层职责
+
+所有跨存储引擎的通用功能都在 Server 层完成，包括连接管理、SQL 解析、查询优化、内置函数、视图、触发器，以及归档日志 **binlog**：
+
+1. **连接器**：负责建立 TCP 连接、校验用户名密码并拉取当前账户权限。如果连接建立后管理员修改了该用户权限，已存在的连接不会立即生效，需要重新连接。
+2. **解析器与预处理**：先做词法分析与语法分析，生成抽象语法树（AST）；预处理阶段检查表和列是否存在，把 `SELECT *` 展开为全部列名。
+3. **优化器**：基于表统计信息和成本模型（Cost Model），决定用哪个索引、多表 `JOIN` 谁做驱动表。它选的是成本估算最低的计划，并不保证绝对最优。
+4. **执行器**：再次校验当前用户对目标表是否有读写权限，然后调用存储引擎接口逐行读取或更新数据。
+
+需要注意的是，**MySQL 8.0 已经彻底移除查询缓存（Query Cache）**。在 5.7 时代，只要表上有任何一次写入，整张表的查询缓存就会全部失效，命中率极低，反而拖慢并发写入。
+
+### 存储引擎层职责
+
+存储引擎负责数据的实际落盘、内存缓存和索引组织，插件式接口使得同一实例里不同表可以使用不同引擎（生产环境几乎全部使用 InnoDB）。
+
+| 对比维度 | InnoDB（5.5.5+ 默认） | MyISAM | Memory |
+| :--- | :--- | :--- | :--- |
+| 事务（ACID） | 支持 | 不支持 | 不支持 |
+| 最小锁粒度 | 行级锁（也支持表锁） | 表级锁 | 表级锁 |
+| 崩溃安全恢复 | 支持（依赖 redo log） | 不支持，易损坏 | 不支持，重启丢失 |
+| MVCC 快照读 | 支持 | 不支持 | 不支持 |
+| 索引与数据组织 | 聚簇索引，数据即主键 B+ 树 | 索引（.MYI）与数据（.MYD）分离 | 默认哈希索引，全内存 |
+| 缓存策略 | Buffer Pool 缓存数据页和索引页 | Key Cache 只缓存索引页 | 全表驻留内存 |
+| 无条件 `COUNT(*)` | 扫描较小的二级索引统计可见行数 | 直接读取表元数据保存的总行数 | 直接读取 |
+
+在数据文件布局上，MySQL 5.7 开启 `innodb_file_per_table=1` 后，每张表会在库目录下生成 `.frm`（表结构）和 `.ibd`（数据与索引）两个文件；**MySQL 8.0 取消了 `.frm` 文件**，表结构元数据统一存入 InnoDB 的事务型数据字典中。
+
+## 一条查询与更新语句的执行路径
+
+以 `SELECT name FROM t_user WHERE id = 1;` 为例，执行路径非常直接：
+
+1. 连接器鉴权通过后，解析器确认语法无误，预处理确认 `t_user` 和 `id`、`name` 存在。
+2. 优化器看到 `id` 是主键，估算成本后决定走主键索引（`const` 常量级别定位）。
+3. 执行器调用 InnoDB 接口取 `id = 1` 的记录：InnoDB 先查 **Buffer Pool** 内存池里有没有对应数据页，命中直接返回，未命中则从 `.ibd` 磁盘文件加载整页（16KB）到内存后再返回。
+
+如果换成 `UPDATE t_user SET name = 'bob' WHERE id = 1;`，前面步骤相同，但进入 InnoDB 后会多出锁和日志动作：
+
+1. InnoDB 对 `id = 1` 的主键索引记录加排他锁（X 锁）。
+2. 先把旧值写入 **undo log**，用于后续回滚或给其他事务提供 MVCC 旧版本。
+3. 修改 Buffer Pool 里的内存页并标记为“脏页”，同时把页的物理修改记录写入 **redo log**（此时处于 `prepare` 状态）。
+4. Server 层生成对应的 **binlog** 事件并写入缓存。
+5. 提交事务时，通过内部两阶段提交协调 `redo log` 和 `binlog` 持久化，最后释放行锁。
+
+## SQL 逻辑执行顺序与删除语句差异
+
+写复杂查询时，SQL 语句的书写顺序并不等于数据库的逻辑处理顺序。逻辑顺序如下：
+
+```text
+FROM / JOIN → ON → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT
+```
+
+因为 `WHERE` 执行在 `GROUP BY` 和 `SELECT` 之前，所以 `WHERE` 里不能使用聚合函数（如 `SUM`、`COUNT`），也不能引用 `SELECT` 阶段才起的列别名；`HAVING` 则在分组之后执行，用来过滤分组结果。
+
+清理数据时的三条命令也常被放在一起对比：
+
+| 命令 | 语句类型 | 条件过滤 | 能否 `ROLLBACK` | 自增 ID 与表结构 |
+| :--- | :--- | :--- | :--- | :--- |
+| `DELETE` | DML | 支持 `WHERE` | 可以（写 undo/redo） | 保留表结构，通常不重置自增计数器 |
+| `TRUNCATE` | DDL | 不支持，清空全表 | 不可以（隐式提交） | 保留表结构，重建表并重置自增计数器 |
+| `DROP` | DDL | 不支持，删整张表 | 不可以（隐式提交） | 表结构和数据全部删除 |
+
+## 高频字段类型选型规则
+
+表结构设计阶段踩的坑，往往上线后最难改。下面是面试和工程里最高频的 7 个字段选型结论：
+
+1. **定长 `CHAR(M)` 与变长 `VARCHAR(M)`**：括号里的 `M` 指的是**字符数**，不是字节数。`utf8mb4` 下一个汉字或 Emoji 最多占 4 字节。`CHAR` 右侧补空格适合 MD5 哈希、固定长度编码；`VARCHAR` 额外用 1～2 字节记录长度，适合姓名、标题。
+2. **`VARCHAR(10)` 与 `VARCHAR(100)` 的空间差异**：存同一个短字符串（比如 `"hello"`），两者占用的**磁盘空间完全相同**。但排序、分组或创建内存临时表时，MySQL 常按声明的最大宽度分配固定内存块，`VARCHAR(100)` 会消耗更多内存。
+3. **`INT(1)` 与 `INT(10)` 的本质**：`INT` 固定占 4 字节，括号里的数字仅用于配合 `ZEROFILL` 补零显示，不限制存储范围。MySQL 8.0.17 起已弃用显示宽度，直接写 `INT` 或 `INT UNSIGNED`（非负自增 ID 可将上限翻倍到 42.9 亿）。
+4. **金额字段用 `DECIMAL` 或整数“分”**：`FLOAT` 和 `DOUBLE` 是二进制浮点数，十进制小数（如 `0.1`）无法精确表示。金额、汇率必须用 `DECIMAL(M, D)` 或用 `BIGINT` 直接存最小单位“分”。
+5. **`DATETIME` 与 `TIMESTAMP` 取舍**：`DATETIME` 占 8 字节，范围 `1000`～`9999` 年，不带时区信息；`TIMESTAMP` 占 4 字节，内部存 UTC 时间戳并按会话时区自动转换，但受限于 32 位整数会在 **2038 年 1 月 19 日** 溢出。跨时区选 `TIMESTAMP`（或业务层统一转 UTC 存 `DATETIME`），普通业务优先 `DATETIME`。
+6. **`NULL` 与空字符串 `''`**：`NULL` 表示值未知，占用额外 NULL 标志位，`NULL = NULL` 的结果是 `UNKNOWN`（必须用 `IS NULL` / `IS NOT NULL` 或安全等于 `<=>`），且 `COUNT(列名)`、聚合函数会忽略 `NULL`、`NOT IN` 遇到 `NULL` 会返回空集。工程上建议字段尽量设为 `NOT NULL` 并给合理默认值。
+7. **手机号、IP 与长文本**：手机号禁止用 `INT`（会丢前导零和 `+`/`-` 号，且加密密文无法存入整型），应使用 `VARCHAR`；IPv4 可用 `INT UNSIGNED` 配合 `INET_ATON()` / `INET_NTOA()` 节省空间并支持范围查询，IPv6 用 `VARBINARY(16)` 配合 `INET6_ATON()`；图片、视频不要用 `BLOB` 直接存库，上传对象存储（OSS/MinIO）后在数据库存 URL。

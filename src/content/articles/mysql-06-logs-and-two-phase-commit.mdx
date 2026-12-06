@@ -1,0 +1,99 @@
+---
+title: "三大日志与两阶段提交：undo、redo 与 binlog"
+description: "讲透 undo log、redo log 与 binlog 的职责边界，拆解 WAL 顺序写、两阶段提交崩溃恢复、刷盘参数双 1 与 Doublewrite 双写缓冲区。"
+pubDate: 2026-12-06
+tags: ["MySQL", "redolog", "undolog", "binlog", "两阶段提交"]
+category: "mysql"
+series: "MySQL 核心原理"
+order: 6
+draft: false
+references:
+  - title: "MySQL 三大日志(binlog、redo log和undo log)详解"
+    author: "JavaGuide"
+    url: "https://javaguide.cn/database/mysql/mysql-logs.html"
+    note: "参考 redo log 刷盘策略、binlog 三种格式与两阶段提交。"
+  - title: "MySQL 日志：undo log、redo log、binlog 有什么用？"
+    author: "小林coding"
+    url: "https://www.xiaolincoding.com/mysql/log/how_update.html"
+    note: "参考 checkpoint 推进、组提交与 Doublewrite Buffer 原理。"
+---
+
+import MysqlDiagram from "../../components/MysqlDiagram.astro";
+
+在 MySQL 里执行一条 `UPDATE`，内存中的数据页改完后并不会立刻同步刷新到磁盘的 `.ibd` 文件里（随机 I/O 太慢），而是靠 **undo log**、**redo log** 和 **binlog** 这三套日志协同保底，既保证崩溃不丢数，又保证主从数据严格一致。
+
+## 三大日志的定位与区别
+
+| 日志类型 | 所属层级 | 日志性质 | 写入方式 | 核心作用 |
+| :--- | :--- | :--- | :--- | :--- |
+| **undo log**（回滚日志） | InnoDB 引擎层 | 逻辑日志（记录反向操作信息） | 写入 undo 页（受 redo 保护） | **事务原子性**（回滚）与 **MVCC 版本链** |
+| **redo log**（重做日志） | InnoDB 引擎层 | 物理日志（记录“某页某偏移量改了什么”） | 固定大小文件组**循环覆盖顺序写** | **事务持久性**与崩溃恢复（crash-safe） |
+| **binlog**（归档日志） | MySQL Server 层 | 逻辑日志（记录 SQL 或行变更事件） | 按文件大小**追加写**，写满切新文件 | **主从复制**与配合全备做时间点恢复（PITR） |
+
+## undo log：回滚与历史版本底座
+
+事务修改数据前，InnoDB 会先记录撤销这次修改所需的信息到 `undo log`：
+
+- `INSERT` 一条记录时，记下主键 ID，回滚时直接按主键删掉该记录。
+- `DELETE` 一条记录时，记下整条被删记录的内容，回滚时插回原表（实际在事务提交前只打删除标记，由后台 `purge` 线程延迟物理清理）。
+- `UPDATE` 一条记录时，记下被修改列的旧值，回滚时写回旧值。
+
+同时，每次更新生成的新 `undo` 记录会被主记录的 `roll_pointer` 串成版本链，供其他并发事务做 MVCC 快照读。正因如此，事务提交后 `undo log` 并不会立刻删除，必须等系统中再也没有引用它的活跃 `Read View` 后，才由 `purge` 线程回收。
+
+## redo log 与 WAL 预写日志
+
+为了避免每次修改都触发 16KB 数据页的随机磁盘写入，InnoDB 采用 **WAL（Write-Ahead Logging，预写日志）** 策略：**修改数据时先改 Buffer Pool 内存页（标为脏页），并把页的物理修改追加写到顺序写的 redo log 中，脏页本身由后台线程择机刷盘；任何脏页刷盘前，对应的 redo log 必须先持久化。**
+
+### redo log buffer 刷盘策略（`innodb_flush_log_at_trx_commit`）
+
+redo log 在内存里有缓冲区 `redo log buffer`，事务提交时何时刷盘由 `innodb_flush_log_at_trx_commit` 控制：
+
+- **`0`（延迟写）**：提交时不写文件，由后台线程每隔约 1 秒写入操作系统页缓存（page cache）并 `fsync` 刷盘。`mysqld` 进程崩溃或机器断电都会丢失最近约 1 秒事务。
+- **`1`（强一致，默认）**：每次事务提交必须立即写入文件并调用 `fsync` 刷入磁盘。持久性最强，配合**组提交（Group Commit）**让接近同时提交的多个事务共用一次 `fsync`，吞吐并不低。
+- **`2`（折中）**：提交时写入操作系统缓存，但不立即 `fsync`，由后台线程每秒刷盘。只要操作系统不崩溃断电，单纯 `mysqld` 挂掉不会丢数据。
+
+### 循环写与 Checkpoint 推进
+
+redo log 磁盘文件组容量固定（例如两块各 1GB 文件），采用环形指针循环覆盖：
+- `write pos` 是当前写入位置，一边写一边后移。
+- `checkpoint` 是“对应数据页已经刷盘完成、可以安全擦除覆盖”的起点。
+- 当 `write pos` 绕一圈追上 `checkpoint` 时，说明 redo 空间已满，InnoDB 必须暂停写入并全力把脏页刷盘以推进 `checkpoint`（这也是线上偶尔出现写抖动的原因之一）。
+
+## binlog 的三种格式
+
+`binlog` 属于 Server 层，所有存储引擎均可使用，仅记录表结构变更和写操作（不记 `SELECT` / `SHOW`），共有三种记录格式：
+
+1. **`STATEMENT`**：记录原始修改 SQL 语句。日志体积小，但遇到 `UUID()` 等非确定性函数或依赖执行顺序的语句时，主从回放结果可能不一致。
+2. **`ROW`（5.7.7+ 默认）**：直接记录每一行被修改前后的镜像数据（具体列受 `binlog_row_image` 控制）。虽然批量更新几十万行时会产生大量日志，但主从数据绝对一致，还能用于误删数据后的反向闪回恢复。
+3. **`MIXED`**：常规语句用 `STATEMENT`，遇到可能引发主从不一致的语句自动切换为 `ROW`。
+
+控制 `binlog` 刷盘频率的参数是 `sync_binlog`：设为 `1` 表示每次事务提交都立即 `fsync` 刷盘；设为 `0` 由系统自行决定；设为 `N` 表示累积 `N` 个事务组再刷一次盘。生产高可靠要求通常配置 **“双 1”**（`innodb_flush_log_at_trx_commit = 1` 且 `sync_binlog = 1`）。
+
+## 两阶段提交（2PC）与崩溃恢复
+
+事务提交时同时写 `redo log` 和 `binlog`。如果两者各自独立提交，先写完 `redo log` 后宕机（`binlog` 没写），重启后主库靠 `redo` 恢复出了这笔数据，但从库和备份里的 `binlog` 却少了这笔数据，导致主从不一致；反之先写 `binlog` 再写 `redo` 也一样会不一致。
+
+因此，InnoDB 与 Server 层通过内部 XA 事务的 **两阶段提交（2PC）** 绑定两份日志的原子性：
+
+<MysqlDiagram
+  kind="two-phase-commit"
+  caption="两阶段提交（2PC）过程与时刻 A、时刻 B 崩溃恢复判定"
+/>
+
+1. **Prepare 阶段**：写入 `redo log`，记录本次内部事务 `XID`，把状态置为 `prepare`，并按配置刷盘。
+2. **写 binlog**：Server 层把带相同 `XID` 的事件写入 `binlog` 并刷盘。
+3. **Commit 阶段**：调用引擎接口把 `redo log` 状态标为 `commit`（此时无需再强制刷盘）。
+
+崩溃重启扫描到处于 `prepare` 状态的 `redo log` 时，恢复规则非常清晰：
+- **在时刻 A 崩溃**（`redo` 已写 `prepare`，`binlog` 没写完）：拿着 `XID` 去 `binlog` 里查不到完整事务 → **直接回滚该事务**，主从都无此数据。
+- **在时刻 B 崩溃**（`redo` 已 `prepare`，`binlog` 已完整落盘，只是 `redo` 还没改 `commit`）：在 `binlog` 里查到了完整 `XID` 事务 → **自动提交该事务**，主库保留数据、从库也能通过 `binlog` 同步。
+
+## Doublewrite 双写缓冲区：拯救 16KB 半页写
+
+InnoDB 数据页默认 16KB，而操作系统写磁盘通常按 4KB 页块落盘。如果在刷脏页写到第 8KB 时突然断电，磁盘上的数据页就会出现“前一半是新数据、后一半是旧数据”的 **部分写入（Torn Page / 页断裂）**。此时哪怕有 `redo log` 也无法恢复，因为 `redo` 记的是基于完整页的增量物理偏移修改，页结构本身已经烂掉了。
+
+**Doublewrite Buffer（双写缓冲区）** 解决了这个问题：
+
+1. 后台线程刷脏页时，先把脏页拷贝到内存的 `doublewrite buffer`，然后**顺序写入**磁盘上的共享双写区域（MySQL 8.0.20 起改为独立的双写文件 `#ib_16384_0.dblwr`）并刷盘。
+2. 确认副本落盘后，再把脏页随机写入各自的 `.ibd` 数据文件目标位置。
+3. 如果第二步写 `.ibd` 时发生断电导致页断裂，重启恢复时先从双写区域取出完整无损的页副本覆盖修复损坏页，然后再按正常流程重放 `redo log`。
