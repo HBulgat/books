@@ -1,172 +1,60 @@
 ---
 import fs from "node:fs";
 import path from "node:path";
+import { Code } from "astro:components";
 
 interface Props {
   src: string;
   title?: string;
   filename?: string;
+  lang?: string;
 }
 
 const {
   src,
-  title = "点击展开 / 下载完整可运行代码",
+  title,
   filename = path.basename(src),
+  lang,
 } = Astro.props;
 
 const fullPath = path.resolve(process.cwd(), src);
 const code = fs.existsSync(fullPath) ? fs.readFileSync(fullPath, "utf-8") : "";
+
+const extMap: Record<string, string> = {
+  ".py": "python",
+  ".js": "javascript",
+  ".ts": "typescript",
+  ".sql": "sql",
+  ".sh": "bash",
+  ".json": "json",
+  ".yaml": "yaml",
+  ".yml": "yaml",
+  ".md": "markdown",
+};
+const resolvedLang = (lang || extMap[path.extname(filename).toLowerCase()] || "python") as any;
+const displayTitle = title || filename;
 ---
 
-<details class="code-drawer" data-code-drawer>
-  <summary class="cd-summary">
-    <span class="cd-title">{title}</span>
-    <span class="cd-actions">
-      <button type="button" class="cd-dl" data-cd-download={filename}>下载 {filename}</button>
-      <span class="cd-meta">展开查看</span>
-    </span>
-  </summary>
-  <div class="cd-body">
-    <div class="cd-toolbar">
-      <span class="cd-hint">可直接点击下载 <code>{filename}</code>，或复制下方代码运行</span>
-      <span class="cd-toolbar-btns">
-        <button type="button" class="cd-dl" data-cd-download={filename}>下载 {filename}</button>
-        <button type="button" class="cd-copy" data-cd-copy>复制全部代码</button>
-      </span>
-    </div>
-    <pre class="cd-pre"><code data-cd-code>{code}</code></pre>
-  </div>
-</details>
-
-<script>
-  document.querySelectorAll<HTMLElement>("[data-code-drawer]").forEach((root) => {
-    const copyBtn = root.querySelector<HTMLButtonElement>("[data-cd-copy]");
-    const dlBtns = root.querySelectorAll<HTMLButtonElement>("[data-cd-download]");
-    const codeEl = root.querySelector<HTMLElement>("[data-cd-code]");
-    if (!codeEl) return;
-
-    if (copyBtn) {
-      copyBtn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(codeEl.textContent ?? "");
-          const prev = copyBtn.textContent;
-          copyBtn.textContent = "已复制 ✓";
-          setTimeout(() => {
-            copyBtn.textContent = prev || "复制全部代码";
-          }, 1800);
-        } catch {
-          copyBtn.textContent = "请手动全选复制";
-        }
-      });
-    }
-
-    dlBtns.forEach((dlBtn) => {
-      dlBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const text = codeEl.textContent ?? "";
-        const filename = dlBtn.dataset.cdDownload || "script.py";
-        const blob = new Blob([text], { type: "text/x-python;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      });
-    });
-  });
-</script>
+<div
+  class="code-drawer-host"
+  data-code-drawer
+  data-code-title={displayTitle}
+  data-download-filename={filename}
+  data-default-collapsed="true"
+>
+  <Code code={code} lang={resolvedLang} theme="github-light" />
+</div>
 
 <style>
-  .code-drawer {
-    margin: 24px 0;
-    border: 1px solid var(--line-strong);
-    background: var(--paper-bright);
-    box-shadow: var(--shadow);
+  .code-drawer-host {
+    margin: 1.6em 0;
   }
 
-  .cd-summary {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 18px;
-    cursor: pointer;
-    list-style: none;
-    font-weight: 600;
-    color: var(--ink);
-    flex-wrap: wrap;
+  .code-drawer-host :global(.code-block-wrap) {
+    margin: 0;
   }
 
-  .cd-summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .cd-title {
-    color: var(--accent);
-    font-size: 14px;
-  }
-
-  .cd-actions,
-  .cd-toolbar-btns {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .cd-meta {
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--ink-faint);
-    white-space: nowrap;
-  }
-
-  .cd-body {
-    border-top: 1px solid var(--line);
-    padding: 12px 16px 16px;
-  }
-
-  .cd-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
-    flex-wrap: wrap;
-  }
-
-  .cd-hint {
-    font-size: 12px;
-    color: var(--ink-soft);
-  }
-
-  .cd-copy,
-  .cd-dl {
-    padding: 5px 12px;
-    border: 1px solid var(--accent);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .cd-dl {
-    background: var(--accent);
-    color: var(--paper-bright);
-  }
-
-  .cd-copy {
-    background: transparent;
-    color: var(--accent);
-  }
-
-  .cd-pre {
-    margin: 0 !important;
-    max-height: 460px;
-    overflow: auto;
+  .code-drawer-host :global(.code-block-wrap > pre) {
+    max-height: 520px;
   }
 </style>

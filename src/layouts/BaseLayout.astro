@@ -129,8 +129,13 @@ const base = siteBase;
 
       document.querySelectorAll<HTMLPreElement>(".prose pre.astro-code").forEach((pre) => {
         if (pre.parentElement?.classList.contains("code-block-wrap")) return;
+        const drawerHost = pre.closest<HTMLElement>("[data-code-drawer]");
+        const customTitle = drawerHost?.dataset.codeTitle;
+        const downloadFilename = drawerHost?.dataset.downloadFilename;
+        const defaultCollapsed = drawerHost?.dataset.defaultCollapsed === "true";
+
         const wrap = document.createElement("div");
-        wrap.className = "code-block-wrap";
+        wrap.className = defaultCollapsed ? "code-block-wrap is-collapsed" : "code-block-wrap";
         pre.parentNode?.insertBefore(wrap, pre);
 
         const codeEl = pre.querySelector("code");
@@ -151,8 +156,8 @@ const base = siteBase;
         const foldBtn = document.createElement("button");
         foldBtn.type = "button";
         foldBtn.className = "code-fold-btn";
-        foldBtn.setAttribute("aria-expanded", "true");
-        foldBtn.innerHTML = `<span class="code-fold-caret">▾</span><span>代码块</span><span class="code-line-meta">${lineCount} 行</span>`;
+        foldBtn.setAttribute("aria-expanded", String(!defaultCollapsed));
+        foldBtn.innerHTML = `<span class="code-fold-caret">▾</span><span>${customTitle || "代码块"}</span><span class="code-line-meta">${lineCount} 行</span>`;
         foldBtn.addEventListener("click", () => {
           const collapsed = wrap.classList.toggle("is-collapsed");
           foldBtn.setAttribute("aria-expanded", String(!collapsed));
@@ -204,6 +209,32 @@ const base = siteBase;
         });
 
         actions.append(langLabel, sep1, lineBtn, sep2, copyBtn);
+
+        if (downloadFilename) {
+          const sep3 = document.createElement("span");
+          sep3.className = "code-sep";
+          sep3.setAttribute("aria-hidden", "true");
+
+          const dlBtn = document.createElement("button");
+          dlBtn.type = "button";
+          dlBtn.className = "code-action-btn";
+          dlBtn.textContent = "下载";
+          dlBtn.addEventListener("click", () => {
+            const text = codeEl?.textContent ?? pre.textContent ?? "";
+            const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = downloadFilename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+          });
+
+          actions.append(sep3, dlBtn);
+        }
+
         toolbar.append(foldBtn, actions);
         wrap.append(toolbar, pre);
       });
