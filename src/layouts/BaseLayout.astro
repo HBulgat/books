@@ -108,27 +108,89 @@ const base = siteBase;
         const wrap = document.createElement("div");
         wrap.className = "code-block-wrap";
         pre.parentNode?.insertBefore(wrap, pre);
-        wrap.appendChild(pre);
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "code-copy-btn";
-        btn.textContent = "复制";
-        btn.addEventListener("click", async () => {
-          const text = pre.innerText || pre.textContent || "";
+        const codeEl = pre.querySelector("code");
+        const langClass = Array.from(codeEl?.classList ?? []).find((c) => c.startsWith("language-"));
+        const rawLang =
+          pre.dataset.language ||
+          (langClass ? langClass.replace(/^language-/, "") : "") ||
+          "text";
+        const lineNodes = pre.querySelectorAll("code .line");
+        const rawText = (codeEl?.textContent ?? pre.textContent ?? "").replace(/\n$/, "");
+        const lineCount = lineNodes.length > 0 ? lineNodes.length : rawText ? rawText.split("\n").length : 1;
+
+        const toolbar = document.createElement("div");
+        toolbar.className = "code-toolbar";
+
+        const left = document.createElement("div");
+        left.className = "code-toolbar-left";
+
+        const langBadge = document.createElement("span");
+        langBadge.className = "code-lang-badge";
+        langBadge.textContent = rawLang;
+
+        const lineMeta = document.createElement("span");
+        lineMeta.className = "code-line-meta";
+        lineMeta.textContent = `${lineCount} 行`;
+
+        left.append(langBadge, lineMeta);
+
+        const actions = document.createElement("div");
+        actions.className = "code-toolbar-actions";
+
+        const lineBtn = document.createElement("button");
+        lineBtn.type = "button";
+        lineBtn.className = "code-action-btn";
+        lineBtn.textContent = "行号";
+        lineBtn.setAttribute("aria-pressed", "false");
+        lineBtn.addEventListener("click", () => {
+          const enabled = wrap.classList.toggle("has-line-numbers");
+          lineBtn.classList.toggle("active", enabled);
+          lineBtn.setAttribute("aria-pressed", String(enabled));
+        });
+
+        const foldBtn = document.createElement("button");
+        foldBtn.type = "button";
+        foldBtn.className = "code-action-btn";
+        foldBtn.textContent = "折叠";
+        foldBtn.setAttribute("aria-expanded", "true");
+        foldBtn.addEventListener("click", () => {
+          const collapsed = wrap.classList.toggle("is-collapsed");
+          foldBtn.textContent = collapsed ? "展开" : "折叠";
+          foldBtn.classList.toggle("active", collapsed);
+          foldBtn.setAttribute("aria-expanded", String(!collapsed));
+        });
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "code-action-btn";
+        copyBtn.textContent = "复制";
+        copyBtn.addEventListener("click", async () => {
+          const text = codeEl?.textContent ?? pre.textContent ?? "";
           try {
             await navigator.clipboard.writeText(text);
-            btn.textContent = "已复制";
-            btn.classList.add("copied");
+            copyBtn.textContent = "已复制";
+            copyBtn.classList.add("copied");
             setTimeout(() => {
-              btn.textContent = "复制";
-              btn.classList.remove("copied");
+              copyBtn.textContent = "复制";
+              copyBtn.classList.remove("copied");
             }, 1600);
           } catch {
-            btn.textContent = "复制失败";
+            copyBtn.textContent = "复制失败";
           }
         });
-        wrap.appendChild(btn);
+
+        actions.append(lineBtn, foldBtn, copyBtn);
+        toolbar.append(left, actions);
+        wrap.append(toolbar, pre);
+      });
+
+      document.querySelectorAll<HTMLTableElement>(".prose table").forEach((table) => {
+        if (table.parentElement?.classList.contains("table-card-wrap")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "table-card-wrap";
+        table.parentNode?.insertBefore(wrap, table);
+        wrap.appendChild(table);
       });
     </script>
   </body>
