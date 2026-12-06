@@ -1,0 +1,1594 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="虚拟终端"
+  description="运行在浏览器端的虚拟 Linux Shell 与 WebAssembly C 语言编译环境，无需后端即可写代码、编译并运行。"
+>
+  <section class="term-page">
+    <header class="term-header">
+      <div>
+        <p class="page-kicker">VIRTUAL OS · WEBASSEMBLY</p>
+        <h1>浏览器虚拟操作系统与 C 编译终端</h1>
+        <p class="term-lede">
+          纯前端内存文件系统 + 仿真 Linux Shell + WebAssembly Clang 编译器。支持新建编辑 <code>.c</code> 文件、执行 <code>gcc main.c -o main &amp;&amp; ./main</code> 编译运行，文件自动保存在本地浏览器。
+        </p>
+      </div>
+      <div class="term-status-pill" id="compiler-status" data-state="idle">
+        <span class="status-dot"></span>
+        <span class="status-text">编译器待命（首次编译自动加载 Clang WASM）</span>
+      </div>
+    </header>
+
+    <div class="os-shell-frame">
+      <div class="os-grid">
+        <!-- 左侧：文件管理器 + 编辑器 -->
+        <aside class="os-editor-pane">
+          <div class="os-pane-bar">
+            <div class="os-pane-title">
+              <span>工作区文件</span>
+              <span class="os-cwd-badge" id="editor-cwd">/home/bulgat/workspace</span>
+            </div>
+            <div class="os-pane-actions">
+              <button type="button" class="os-btn-ghost" id="btn-new-file" title="新建文件">+ 新建</button>
+              <button type="button" class="os-btn-ghost" id="btn-save-file" title="保存当前文件 (Ctrl/Cmd+S)">保存</button>
+              <button type="button" class="os-btn-primary" id="btn-run-c" title="编译并运行当前 C 文件">编译运行</button>
+            </div>
+          </div>
+
+          <div class="os-file-tabs" id="file-tabs" role="tablist" aria-label="工作区文件列表"></div>
+
+          <div class="os-editor-body">
+            <div class="os-editor-meta">
+              <span id="active-file-path">hello.c</span>
+              <span id="save-indicator">已同步</span>
+            </div>
+            <textarea
+              id="code-editor"
+              class="os-code-textarea"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="代码编辑器"
+            ></textarea>
+          </div>
+
+          <div class="os-stdin-box">
+            <label for="stdin-input">标准输入（stdin，供 <code>scanf</code> / <code>fgets</code> 读取，运行前填写）</label>
+            <textarea
+              id="stdin-input"
+              rows="2"
+              placeholder="例如：10 20"
+              spellcheck="false"
+            ></textarea>
+          </div>
+        </aside>
+
+        <!-- 右侧：交互式虚拟终端 -->
+        <section class="os-terminal-pane" aria-label="虚拟 Linux 终端">
+          <div class="os-pane-bar os-term-bar">
+            <div class="os-pane-title">
+              <span class="term-dots" aria-hidden="true">
+                <i></i><i></i><i></i>
+              </span>
+              <span>bash — bulgat@books</span>
+            </div>
+            <div class="os-pane-actions">
+              <button type="button" class="os-btn-dark" id="btn-term-help">help</button>
+              <button type="button" class="os-btn-dark" id="btn-term-clear">清屏</button>
+              <button type="button" class="os-btn-dark" id="btn-term-reset">重置系统</button>
+            </div>
+          </div>
+
+          <div class="os-term-output" id="term-output" tabindex="0"></div>
+
+          <form class="os-term-input-row" id="term-form" autocomplete="off">
+            <span class="os-term-prompt" id="term-prompt">bulgat@books:~/workspace$</span>
+            <input
+              type="text"
+              id="term-input"
+              class="os-term-input"
+              placeholder="输入命令，例如 ls、cat hello.c、gcc hello.c -o hello && ./hello"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="终端命令输入"
+            />
+          </form>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const VFS_STORAGE_KEY = "books_virtual_os_vfs_v1";
+    const INCOMING_KEY = "books_terminal_incoming";
+    const HOME_DIR = "/home/bulgat";
+    const DEFAULT_CWD = "/home/bulgat/workspace";
+
+    interface VfsNode {
+      type: "dir" | "file";
+      content?: string;
+      binary?: number[]; // 存储编译后的 wasm 字节
+      updatedAt: number;
+    }
+
+    type VfsMap = Record<string, VfsNode>;
+
+    const DEFAULT_FILES: Record<string, string> = {
+      "/home/bulgat/workspace/hello.c": `#include <stdio.h>
+
+int main(void) {
+    printf("Hello from Virtual OS + Clang WASM!\\n");
+    for (int i = 1; i <= 5; i++) {
+        printf("  step %d -> square = %d\\n", i, i * i);
+    }
+    return 0;
+}
+`,
+      "/home/bulgat/workspace/pointer.c": `#include <stdio.h>
+
+void swap(int *a, int *b) {
+    int tmp = *a;
+    *a = *b;
+    *b = tmp;
+}
+
+int main(void) {
+    int x = 10, y = 42;
+    printf("before: x=%d, y=%d\\n", x, y);
+    swap(&x, &y);
+    printf("after:  x=%d, y=%d\\n", x, y);
+    printf("addr(x)=%p, sizeof(void*)=%zu\\n", (void *)&x, sizeof(void *));
+    return 0;
+}
+`,
+      "/home/bulgat/workspace/README.md": `# 虚拟工作区
+
+常用命令：
+  ls / ll                 查看当前目录文件
+  cd <dir> / pwd          切换或查看目录
+  cat <file>              查看文件内容
+  edit <file>             在左侧编辑器打开文件
+  echo "hi" > a.txt       写入或追加 (>>) 文件
+  gcc hello.c -o hello    使用 Clang WASM 编译 C 程序
+  ./hello                 运行编译产物
+  clear / help / reset    清屏 / 帮助 / 重置工作区
+`,
+    };
+
+    function createInitialVfs(): VfsMap {
+      const now = Date.now();
+      const vfs: VfsMap = {
+        "/": { type: "dir", updatedAt: now },
+        "/home": { type: "dir", updatedAt: now },
+        "/home/bulgat": { type: "dir", updatedAt: now },
+        "/home/bulgat/workspace": { type: "dir", updatedAt: now },
+      };
+      for (const [path, content] of Object.entries(DEFAULT_FILES)) {
+        vfs[path] = { type: "file", content, updatedAt: now };
+      }
+      return vfs;
+    }
+
+    function loadVfs(): VfsMap {
+      try {
+        const raw = localStorage.getItem(VFS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as VfsMap;
+          if (parsed && parsed["/"] && parsed[DEFAULT_CWD]) {
+            return parsed;
+          }
+        }
+      } catch {
+        // ignore corrupted storage
+      }
+      return createInitialVfs();
+    }
+
+    function saveVfs(vfs: VfsMap) {
+      try {
+        localStorage.setItem(VFS_STORAGE_KEY, JSON.stringify(vfs));
+      } catch {
+        // ignore quota errors
+      }
+    }
+
+    function normalizePath(input: string, cwd: string): string {
+      if (!input) return cwd;
+      let raw = input.trim();
+      if (raw === "~") raw = HOME_DIR;
+      else if (raw.startsWith("~/")) raw = HOME_DIR + raw.slice(1);
+      else if (!raw.startsWith("/")) raw = `${cwd === "/" ? "" : cwd}/${raw}`;
+
+      const parts = raw.split("/").filter(Boolean);
+      const stack: string[] = [];
+      for (const part of parts) {
+        if (part === ".") continue;
+        if (part === "..") stack.pop();
+        else stack.push(part);
+      }
+      return "/" + stack.join("/");
+    }
+
+    function parentDir(path: string): string {
+      if (path === "/") return "/";
+      const idx = path.lastIndexOf("/");
+      return idx <= 0 ? "/" : path.slice(0, idx);
+    }
+
+    function baseName(path: string): string {
+      if (path === "/") return "/";
+      const idx = path.lastIndexOf("/");
+      return path.slice(idx + 1);
+    }
+
+    function formatPromptPath(cwd: string): string {
+      if (cwd === HOME_DIR) return "~";
+      if (cwd.startsWith(HOME_DIR + "/")) return "~" + cwd.slice(HOME_DIR.length);
+      return cwd;
+    }
+
+    let vfs: VfsMap = loadVfs();
+    let cwd = DEFAULT_CWD;
+    let activeFile = "/home/bulgat/workspace/hello.c";
+    let cmdHistory: string[] = [];
+    let historyCursor = -1;
+    let isBusy = false;
+    let activeWorker: Worker | null = null;
+
+    // 检查是否有从文章代码块跳转传入的代码
+    try {
+      const incomingRaw = localStorage.getItem(INCOMING_KEY);
+      if (incomingRaw) {
+        localStorage.removeItem(INCOMING_KEY);
+        const incoming = JSON.parse(incomingRaw) as { filename?: string; code?: string };
+        if (incoming.code) {
+          const fname = (incoming.filename || "main.c").replace(/[^a-zA-Z0-9._-]/g, "_");
+          const target = normalizePath(fname, DEFAULT_CWD);
+          vfs[target] = { type: "file", content: incoming.code, updatedAt: Date.now() };
+          saveVfs(vfs);
+          activeFile = target;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    const fileTabsEl = document.getElementById("file-tabs")!;
+    const editorEl = document.getElementById("code-editor") as HTMLTextAreaElement;
+    const stdinEl = document.getElementById("stdin-input") as HTMLTextAreaElement;
+    const activeFilePathEl = document.getElementById("active-file-path")!;
+    const editorCwdEl = document.getElementById("editor-cwd")!;
+    const saveIndicatorEl = document.getElementById("save-indicator")!;
+    const termOutputEl = document.getElementById("term-output")!;
+    const termFormEl = document.getElementById("term-form") as HTMLFormElement;
+    const termInputEl = document.getElementById("term-input") as HTMLInputElement;
+    const termPromptEl = document.getElementById("term-prompt")!;
+    const compilerStatusEl = document.getElementById("compiler-status")!;
+    const statusTextEl = compilerStatusEl.querySelector(".status-text")!;
+
+    function setCompilerStatus(state: "idle" | "loading" | "ready" | "error", text: string) {
+      compilerStatusEl.dataset.state = state;
+      statusTextEl.textContent = text;
+    }
+
+    function appendOutput(text: string, cls = "term-line") {
+      const div = document.createElement("div");
+      div.className = cls;
+      div.textContent = text;
+      termOutputEl.appendChild(div);
+      termOutputEl.scrollTop = termOutputEl.scrollHeight;
+    }
+
+    function appendPromptEcho(cmd: string) {
+      const div = document.createElement("div");
+      div.className = "term-line term-cmd-echo";
+      const p = document.createElement("span");
+      p.className = "echo-prompt";
+      p.textContent = `bulgat@books:${formatPromptPath(cwd)}$ `;
+      const c = document.createElement("span");
+      c.textContent = cmd;
+      div.append(p, c);
+      termOutputEl.appendChild(div);
+      termOutputEl.scrollTop = termOutputEl.scrollHeight;
+    }
+
+    function listDirChildren(dirPath: string): { name: string; fullPath: string; node: VfsNode }[] {
+      const prefix = dirPath === "/" ? "/" : dirPath + "/";
+      const items: { name: string; fullPath: string; node: VfsNode }[] = [];
+      for (const [p, node] of Object.entries(vfs)) {
+        if (p === dirPath || !p.startsWith(prefix)) continue;
+        const rest = p.slice(prefix.length);
+        if (!rest.includes("/")) {
+          items.push({ name: rest, fullPath: p, node });
+        }
+      }
+      items.sort((a, b) => {
+        if (a.node.type !== b.node.type) return a.node.type === "dir" ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      return items;
+    }
+
+    function renderEditorAndTabs() {
+      termPromptEl.textContent = `bulgat@books:${formatPromptPath(cwd)}$`;
+      editorCwdEl.textContent = cwd;
+
+      const children = listDirChildren(cwd).filter((item) => item.node.type === "file" && !item.node.binary);
+      fileTabsEl.innerHTML = "";
+
+      if (children.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "os-empty-tabs";
+        empty.textContent = "当前目录暂无文本文件";
+        fileTabsEl.appendChild(empty);
+      } else {
+        for (const item of children) {
+          const tab = document.createElement("button");
+          tab.type = "button";
+          tab.className = item.fullPath === activeFile ? "os-file-tab active" : "os-file-tab";
+          tab.textContent = item.name;
+          tab.addEventListener("click", () => {
+            openFileInEditor(item.fullPath);
+          });
+          fileTabsEl.appendChild(tab);
+        }
+      }
+
+      const node = vfs[activeFile];
+      if (node && node.type === "file" && !node.binary) {
+        activeFilePathEl.textContent = formatPromptPath(activeFile);
+        editorEl.value = node.content ?? "";
+        editorEl.disabled = false;
+      } else {
+        activeFilePathEl.textContent = "未打开文件";
+        editorEl.value = "";
+        editorEl.disabled = true;
+      }
+      saveIndicatorEl.textContent = "已同步";
+    }
+
+    function openFileInEditor(path: string) {
+      const node = vfs[path];
+      if (!node || node.type !== "file" || node.binary) return;
+      activeFile = path;
+      renderEditorAndTabs();
+    }
+
+    function saveCurrentEditorFile() {
+      const node = vfs[activeFile];
+      if (!node || node.type !== "file" || node.binary) return;
+      node.content = editorEl.value;
+      node.updatedAt = Date.now();
+      saveVfs(vfs);
+      saveIndicatorEl.textContent = "已保存";
+    }
+
+    editorEl.addEventListener("input", () => {
+      saveIndicatorEl.textContent = "未保存...";
+    });
+
+    editorEl.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveCurrentEditorFile();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const start = editorEl.selectionStart;
+        const end = editorEl.selectionEnd;
+        editorEl.value = editorEl.value.slice(0, start) + "    " + editorEl.value.slice(end);
+        editorEl.selectionStart = editorEl.selectionEnd = start + 4;
+        saveIndicatorEl.textContent = "未保存...";
+      }
+    });
+
+    document.getElementById("btn-save-file")?.addEventListener("click", saveCurrentEditorFile);
+
+    document.getElementById("btn-new-file")?.addEventListener("click", () => {
+      const name = prompt("输入新建文件名（例如 test.c）：", "main.c");
+      if (!name) return;
+      const target = normalizePath(name, cwd);
+      if (vfs[target]?.type === "dir") {
+        appendOutput(`无法创建：${name} 是目录`, "term-line term-err");
+        return;
+      }
+      if (!vfs[target]) {
+        const template = target.endsWith(".c")
+          ? `#include <stdio.h>\n\nint main(void) {\n    printf("Hello!\\n");\n    return 0;\n}\n`
+          : "";
+        vfs[target] = { type: "file", content: template, updatedAt: Date.now() };
+        saveVfs(vfs);
+      }
+      openFileInEditor(target);
+      editorEl.focus();
+    });
+
+    document.getElementById("btn-run-c")?.addEventListener("click", async () => {
+      saveCurrentEditorFile();
+      if (!activeFile.endsWith(".c")) {
+        appendOutput("提示：当前打开的不是 .c 源文件，请在左侧选择或新建 .c 文件。", "term-line term-warn");
+        return;
+      }
+      const rel = baseName(activeFile);
+      const outName = rel.replace(/\.c$/, "");
+      await executeCommandLine(`gcc ${rel} -o ${outName} && ./${outName}`);
+    });
+
+    document.getElementById("btn-term-clear")?.addEventListener("click", () => {
+      termOutputEl.innerHTML = "";
+    });
+
+    document.getElementById("btn-term-help")?.addEventListener("click", () => {
+      executeCommandLine("help");
+    });
+
+    document.getElementById("btn-term-reset")?.addEventListener("click", () => {
+      if (!confirm("确认重置虚拟文件系统？自定义文件将被恢复为初始示例。")) return;
+      vfs = createInitialVfs();
+      cwd = DEFAULT_CWD;
+      activeFile = "/home/bulgat/workspace/hello.c";
+      saveVfs(vfs);
+      renderEditorAndTabs();
+      appendOutput("系统已重置为初始工作区。", "term-line term-ok");
+    });
+
+    // 构建在 Web Worker 中运行的编译 + WASI 执行脚本（Blob Worker）
+    const WORKER_CODE = `
+      let clangModule = null;
+
+      async function getClang() {
+        if (!clangModule) {
+          postMessage({ type: "status", state: "loading", text: "正在加载 Clang WASM（首次约 23MB，浏览器会自动缓存）..." });
+          clangModule = await import("https://cdn.jsdelivr.net/npm/@yowasp/clang/gen/bundle.js");
+          postMessage({ type: "status", state: "ready", text: "Clang WASM 已就绪" });
+        }
+        return clangModule;
+      }
+
+      function createWasi(args, stdinStr, onWrite) {
+        const encoder = new TextEncoder();
+        const decoder = new TextDecoder();
+        const stdinBytes = encoder.encode(stdinStr || "");
+        let stdinOffset = 0;
+        let memory = null;
+        const view = () => new DataView(memory.buffer);
+        const u8 = () => new Uint8Array(memory.buffer);
+
+        class WasiExit extends Error {
+          constructor(code) { super("WASI exit " + code); this.code = code; }
+        }
+
+        const argsBytes = args.map((a) => encoder.encode(a + "\\0"));
+        const envBytes = [encoder.encode("HOME=/home/bulgat\\0"), encoder.encode("TERM=xterm-256color\\0")];
+
+        const imports = {
+          wasi_snapshot_preview1: {
+            args_sizes_get(argcPtr, argvBufSizePtr) {
+              const dv = view();
+              dv.setUint32(argcPtr, argsBytes.length, true);
+              dv.setUint32(argvBufSizePtr, argsBytes.reduce((s, b) => s + b.length, 0), true);
+              return 0;
+            },
+            args_get(argvPtr, argvBufPtr) {
+              const dv = view();
+              const buf = u8();
+              let offset = argvBufPtr;
+              for (let i = 0; i < argsBytes.length; i++) {
+                dv.setUint32(argvPtr + i * 4, offset, true);
+                buf.set(argsBytes[i], offset);
+                offset += argsBytes[i].length;
+              }
+              return 0;
+            },
+            environ_sizes_get(countPtr, sizePtr) {
+              const dv = view();
+              dv.setUint32(countPtr, envBytes.length, true);
+              dv.setUint32(sizePtr, envBytes.reduce((s, b) => s + b.length, 0), true);
+              return 0;
+            },
+            environ_get(environPtr, environBufPtr) {
+              const dv = view();
+              const buf = u8();
+              let offset = environBufPtr;
+              for (let i = 0; i < envBytes.length; i++) {
+                dv.setUint32(environPtr + i * 4, offset, true);
+                buf.set(envBytes[i], offset);
+                offset += envBytes[i].length;
+              }
+              return 0;
+            },
+            fd_write(fd, iovsPtr, iovsLen, nwrittenPtr) {
+              const dv = view();
+              const buf = u8();
+              let total = 0;
+              let text = "";
+              for (let i = 0; i < iovsLen; i++) {
+                const ptr = dv.getUint32(iovsPtr + i * 8, true);
+                const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+                text += decoder.decode(buf.subarray(ptr, ptr + len), { stream: true });
+                total += len;
+              }
+              if (fd === 1 || fd === 2) onWrite(fd, text);
+              dv.setUint32(nwrittenPtr, total, true);
+              return 0;
+            },
+            fd_read(fd, iovsPtr, iovsLen, nreadPtr) {
+              const dv = view();
+              const buf = u8();
+              if (fd !== 0) {
+                dv.setUint32(nreadPtr, 0, true);
+                return 8;
+              }
+              let total = 0;
+              for (let i = 0; i < iovsLen; i++) {
+                const ptr = dv.getUint32(iovsPtr + i * 8, true);
+                const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+                const avail = Math.min(len, stdinBytes.length - stdinOffset);
+                if (avail > 0) {
+                  buf.set(stdinBytes.subarray(stdinOffset, stdinOffset + avail), ptr);
+                  stdinOffset += avail;
+                  total += avail;
+                }
+              }
+              dv.setUint32(nreadPtr, total, true);
+              return 0;
+            },
+            fd_fdstat_get(fd, statPtr) {
+              const dv = view();
+              dv.setUint8(statPtr, fd <= 2 ? 2 : 4);
+              dv.setUint16(statPtr + 2, 0, true);
+              dv.setBigUint64(statPtr + 8, 0xffffffffffffffffn, true);
+              dv.setBigUint64(statPtr + 16, 0xffffffffffffffffn, true);
+              return 0;
+            },
+            fd_fdstat_set_flags() { return 0; },
+            fd_seek() { return 70; },
+            fd_close() { return 0; },
+            fd_prestat_get() { return 8; },
+            fd_prestat_dir_name() { return 8; },
+            fd_filestat_get() { return 8; },
+            path_open() { return 44; },
+            clock_time_get(_id, _precision, timePtr) {
+              const dv = view();
+              dv.setBigUint64(timePtr, BigInt(Math.floor(performance.now() * 1e6)), true);
+              return 0;
+            },
+            random_get(bufPtr, bufLen) {
+              crypto.getRandomValues(u8().subarray(bufPtr, bufPtr + bufLen));
+              return 0;
+            },
+            proc_exit(code) {
+              throw new WasiExit(code);
+            },
+            sched_yield() { return 0; },
+          }
+        };
+
+        return {
+          imports,
+          start(instance) {
+            memory = instance.exports.memory;
+            try {
+              if (typeof instance.exports._start === "function") {
+                instance.exports._start();
+              }
+              return 0;
+            } catch (err) {
+              if (err instanceof WasiExit) return err.code;
+              throw err;
+            }
+          }
+        };
+      }
+
+      self.onmessage = async (e) => {
+        const msg = e.data;
+        if (msg.type === "compile") {
+          const decoder = new TextDecoder();
+          let stderrText = "";
+          let stdoutText = "";
+          try {
+            const { runClang } = await getClang();
+            const outFiles = await runClang(msg.args, msg.files, {
+              stdout: (chunk) => { if (chunk) stdoutText += decoder.decode(chunk, { stream: true }); },
+              stderr: (chunk) => { if (chunk) stderrText += decoder.decode(chunk, { stream: true }); },
+            });
+            postMessage({ type: "compile-done", ok: true, outFiles, stdout: stdoutText, stderr: stderrText });
+          } catch (err) {
+            postMessage({
+              type: "compile-done",
+              ok: false,
+              code: err?.code ?? 1,
+              stdout: stdoutText,
+              stderr: stderrText || (err?.message || String(err)),
+            });
+          }
+        } else if (msg.type === "run-wasm") {
+          try {
+            const mod = await WebAssembly.compile(new Uint8Array(msg.wasm));
+            let stdoutBuf = "";
+            let stderrBuf = "";
+            const wasi = createWasi(msg.args, msg.stdin, (fd, text) => {
+              if (fd === 2) stderrBuf += text;
+              else stdoutBuf += text;
+            });
+            const instance = await WebAssembly.instantiate(mod, wasi.imports);
+            const exitCode = wasi.start(instance);
+            postMessage({ type: "run-done", ok: true, exitCode, stdout: stdoutBuf, stderr: stderrBuf });
+          } catch (err) {
+            postMessage({ type: "run-done", ok: false, exitCode: 1, stdout: "", stderr: err?.message || String(err) });
+          }
+        }
+      };
+    `;
+
+    function getWorker(): Worker {
+      if (activeWorker) return activeWorker;
+      const blob = new Blob([WORKER_CODE], { type: "application/javascript" });
+      const url = URL.createObjectURL(blob);
+      activeWorker = new Worker(url, { type: "module" });
+      activeWorker.addEventListener("message", (e) => {
+        if (e.data?.type === "status") {
+          setCompilerStatus(e.data.state, e.data.text);
+        }
+      });
+      return activeWorker;
+    }
+
+    function compileWithClang(args: string[], files: Record<string, string>): Promise<{ ok: boolean; outFiles?: Record<string, Uint8Array>; stdout: string; stderr: string }> {
+      return new Promise((resolve) => {
+        const w = getWorker();
+        const handler = (e: MessageEvent) => {
+          if (e.data?.type === "compile-done") {
+            w.removeEventListener("message", handler);
+            resolve(e.data);
+          }
+        };
+        w.addEventListener("message", handler);
+        w.postMessage({ type: "compile", args, files });
+      });
+    }
+
+    function runWasmBinary(wasmBytes: number[], args: string[], stdin: string): Promise<{ ok: boolean; exitCode: number; stdout: string; stderr: string }> {
+      return new Promise((resolve) => {
+        const w = getWorker();
+        let finished = false;
+        const timer = setTimeout(() => {
+          if (finished) return;
+          finished = true;
+          w.terminate();
+          activeWorker = null;
+          setCompilerStatus("idle", "运行超时（已安全终止死循环 Worker）");
+          resolve({ ok: false, exitCode: 124, stdout: "", stderr: "Timed out: 程序运行超过 5 秒，已强制终止（可能存在死循环）。" });
+        }, 5000);
+
+        const handler = (e: MessageEvent) => {
+          if (e.data?.type === "run-done") {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            w.removeEventListener("message", handler);
+            resolve(e.data);
+          }
+        };
+        w.addEventListener("message", handler);
+        w.postMessage({ type: "run-wasm", wasm: wasmBytes, args, stdin });
+      });
+    }
+
+    function tokenizeShell(line: string): string[] {
+      const tokens: string[] = [];
+      let current = "";
+      let quote: "'" | '"' | null = null;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+          if (ch === quote) quote = null;
+          else if (ch === "\\" && quote === '"' && i + 1 < line.length) current += line[++i];
+          else current += ch;
+        } else if (ch === "'" || ch === '"') {
+          quote = ch;
+        } else if (/\s/.test(ch)) {
+          if (current) {
+            tokens.push(current);
+            current = "";
+          }
+        } else if (ch === ">" || ch === "<") {
+          if (current) {
+            tokens.push(current);
+            current = "";
+          }
+          if (ch === ">" && line[i + 1] === ">") {
+            tokens.push(">>");
+            i++;
+          } else {
+            tokens.push(ch);
+          }
+        } else {
+          current += ch;
+        }
+      }
+      if (current) tokens.push(current);
+      return tokens;
+    }
+
+    function splitChainedCommands(line: string): string[] {
+      const segments: string[] = [];
+      let current = "";
+      let quote: "'" | '"' | null = null;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+          if (ch === quote) quote = null;
+          current += ch;
+        } else if (ch === "'" || ch === '"') {
+          quote = ch;
+          current += ch;
+        } else if (ch === "&" && line[i + 1] === "&") {
+          if (current.trim()) segments.push(current.trim());
+          current = "";
+          i++;
+        } else if (ch === ";") {
+          if (current.trim()) segments.push(current.trim());
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      if (current.trim()) segments.push(current.trim());
+      return segments;
+    }
+
+    async function runSingleCommand(rawCmd: string): Promise<number> {
+      const tokens = tokenizeShell(rawCmd);
+      if (tokens.length === 0) return 0;
+
+      // 检查输出重定向 > 或 >>
+      let redirectMode: ">" | ">>" | null = null;
+      let redirectTarget = "";
+      const redirIdx = tokens.findIndex((t) => t === ">" || t === ">>");
+      if (redirIdx !== -1) {
+        redirectMode = tokens[redirIdx] as ">" | ">>";
+        redirectTarget = tokens[redirIdx + 1] || "";
+        tokens.splice(redirIdx, 2);
+      }
+
+      const cmd = tokens[0];
+      const args = tokens.slice(1);
+      let outText = "";
+      let errText = "";
+      let exitCode = 0;
+
+      const emit = (text: string, cls = "term-line") => {
+        if (!text) return;
+        for (const line of text.replace(/\n$/, "").split("\n")) {
+          appendOutput(line, cls);
+        }
+      };
+
+      switch (cmd) {
+        case "help":
+          outText = [
+            "可用命令：",
+            "  ls [-l] [dir]           列出目录内容",
+            "  pwd / cd <dir>          查看或切换工作目录",
+            "  mkdir <dir>             创建目录",
+            "  touch <file>            创建空文件",
+            "  cat <file>              查看文件内容",
+            "  edit <file>             在左侧编辑器中打开文件",
+            "  rm [-r] <target>        删除文件或目录",
+            "  cp <src> <dst>          复制文件",
+            "  mv <src> <dst>          移动或重命名文件",
+            "  echo <text> [> file]    输出文本或写入文件",
+            "  gcc <src.c> [-o out]    编译 C 程序为 WebAssembly（支持 clang / cc）",
+            "  ./<program> [args...]   运行编译后的程序",
+            "  clear / history / date  清屏 / 历史命令 / 当前时间",
+            "  reset                   恢复默认示例文件",
+          ].join("\n");
+          break;
+
+        case "clear":
+          termOutputEl.innerHTML = "";
+          return 0;
+
+        case "pwd":
+          outText = cwd;
+          break;
+
+        case "whoami":
+          outText = "bulgat";
+          break;
+
+        case "uname":
+          outText = args.includes("-a")
+            ? "BooksOS 1.0.0 virtual-browser wasm32 WebAssembly GNU/Clang"
+            : "BooksOS";
+          break;
+
+        case "date":
+          outText = new Date().toString();
+          break;
+
+        case "history":
+          outText = cmdHistory.map((c, i) => `${String(i + 1).padStart(3, " ")}  ${c}`).join("\n");
+          break;
+
+        case "echo":
+          outText = args.join(" ");
+          break;
+
+        case "ls":
+        case "ll": {
+          const longMode = cmd === "ll" || args.includes("-l") || args.includes("-la");
+          const dirArg = args.find((a) => !a.startsWith("-"));
+          const targetDir = dirArg ? normalizePath(dirArg, cwd) : cwd;
+          const node = vfs[targetDir];
+          if (!node) {
+            errText = `ls: cannot access '${dirArg}': No such file or directory`;
+            exitCode = 1;
+          } else if (node.type === "file") {
+            outText = baseName(targetDir);
+          } else {
+            const children = listDirChildren(targetDir);
+            if (longMode) {
+              outText = children
+                .map((c) => {
+                  const perm = c.node.type === "dir" ? "drwxr-xr-x" : c.node.binary ? "-rwxr-xr-x" : "-rw-r--r--";
+                  const size = c.node.binary ? c.node.binary.length : (c.node.content?.length ?? 0);
+                  const name = c.node.type === "dir" ? `${c.name}/` : c.node.binary ? `${c.name}*` : c.name;
+                  return `${perm}  bulgat  ${String(size).padStart(7, " ")}  ${name}`;
+                })
+                .join("\n");
+            } else {
+              outText = children
+                .map((c) => (c.node.type === "dir" ? `${c.name}/` : c.node.binary ? `${c.name}*` : c.name))
+                .join("  ");
+            }
+          }
+          break;
+        }
+
+        case "cd": {
+          const target = args[0] ? normalizePath(args[0], cwd) : HOME_DIR;
+          const node = vfs[target];
+          if (!node) {
+            errText = `cd: ${args[0]}: No such file or directory`;
+            exitCode = 1;
+          } else if (node.type !== "dir") {
+            errText = `cd: ${args[0]}: Not a directory`;
+            exitCode = 1;
+          } else {
+            cwd = target;
+            renderEditorAndTabs();
+          }
+          break;
+        }
+
+        case "mkdir": {
+          if (!args[0]) {
+            errText = "mkdir: missing operand";
+            exitCode = 1;
+            break;
+          }
+          for (const dirArg of args.filter((a) => !a.startsWith("-"))) {
+            const target = normalizePath(dirArg, cwd);
+            if (vfs[target]) {
+              errText = `mkdir: cannot create directory '${dirArg}': File exists`;
+              exitCode = 1;
+            } else {
+              vfs[target] = { type: "dir", updatedAt: Date.now() };
+            }
+          }
+          saveVfs(vfs);
+          break;
+        }
+
+        case "touch": {
+          if (!args[0]) {
+            errText = "touch: missing file operand";
+            exitCode = 1;
+            break;
+          }
+          for (const fArg of args) {
+            const target = normalizePath(fArg, cwd);
+            if (!vfs[target]) {
+              vfs[target] = { type: "file", content: "", updatedAt: Date.now() };
+            } else {
+              vfs[target].updatedAt = Date.now();
+            }
+          }
+          saveVfs(vfs);
+          renderEditorAndTabs();
+          break;
+        }
+
+        case "cat": {
+          if (!args[0]) {
+            errText = "cat: missing file operand";
+            exitCode = 1;
+            break;
+          }
+          const target = normalizePath(args[0], cwd);
+          const node = vfs[target];
+          if (!node) {
+            errText = `cat: ${args[0]}: No such file or directory`;
+            exitCode = 1;
+          } else if (node.type === "dir") {
+            errText = `cat: ${args[0]}: Is a directory`;
+            exitCode = 1;
+          } else if (node.binary) {
+            outText = `[ELF/WASM binary executable: ${node.binary.length} bytes]`;
+          } else {
+            outText = node.content ?? "";
+          }
+          break;
+        }
+
+        case "edit":
+        case "vi":
+        case "vim":
+        case "nano": {
+          if (!args[0]) {
+            errText = `${cmd}: 请指定文件名，例如 ${cmd} main.c`;
+            exitCode = 1;
+            break;
+          }
+          const target = normalizePath(args[0], cwd);
+          if (vfs[target]?.type === "dir") {
+            errText = `${cmd}: ${args[0]} 是目录`;
+            exitCode = 1;
+            break;
+          }
+          if (!vfs[target]) {
+            vfs[target] = { type: "file", content: "", updatedAt: Date.now() };
+            saveVfs(vfs);
+          }
+          openFileInEditor(target);
+          editorEl.focus();
+          outText = `已在左侧编辑器打开 ${formatPromptPath(target)}`;
+          break;
+        }
+
+        case "rm": {
+          const recursive = args.includes("-r") || args.includes("-rf");
+          const targets = args.filter((a) => !a.startsWith("-"));
+          if (targets.length === 0) {
+            errText = "rm: missing operand";
+            exitCode = 1;
+            break;
+          }
+          for (const t of targets) {
+            const p = normalizePath(t, cwd);
+            if (!vfs[p]) {
+              errText = `rm: cannot remove '${t}': No such file or directory`;
+              exitCode = 1;
+            } else if (vfs[p].type === "dir" && !recursive) {
+              errText = `rm: cannot remove '${t}': Is a directory`;
+              exitCode = 1;
+            } else {
+              for (const key of Object.keys(vfs)) {
+                if (key === p || key.startsWith(p + "/")) delete vfs[key];
+              }
+            }
+          }
+          saveVfs(vfs);
+          renderEditorAndTabs();
+          break;
+        }
+
+        case "cp":
+        case "mv": {
+          if (args.length < 2) {
+            errText = `${cmd}: missing destination file operand`;
+            exitCode = 1;
+            break;
+          }
+          const src = normalizePath(args[0], cwd);
+          const dst = normalizePath(args[1], cwd);
+          if (!vfs[src] || vfs[src].type !== "file") {
+            errText = `${cmd}: cannot stat '${args[0]}': No such file`;
+            exitCode = 1;
+            break;
+          }
+          vfs[dst] = { ...vfs[src], updatedAt: Date.now() };
+          if (cmd === "mv") delete vfs[src];
+          saveVfs(vfs);
+          renderEditorAndTabs();
+          break;
+        }
+
+        case "reset":
+          vfs = createInitialVfs();
+          cwd = DEFAULT_CWD;
+          activeFile = "/home/bulgat/workspace/hello.c";
+          saveVfs(vfs);
+          renderEditorAndTabs();
+          outText = "虚拟系统已重置为初始示例。";
+          break;
+
+        case "gcc":
+        case "clang":
+        case "cc": {
+          if (args.length === 0) {
+            errText = `${cmd}: fatal error: no input files`;
+            exitCode = 1;
+            break;
+          }
+          saveCurrentEditorFile();
+
+          let outputName = "a.out";
+          const clangArgs = ["clang"];
+          const workspaceFiles: Record<string, string> = {};
+
+          // 把当前目录的所有文本源文件挂载到虚拟编译目录
+          for (const child of listDirChildren(cwd)) {
+            if (child.node.type === "file" && !child.node.binary) {
+              workspaceFiles[child.name] = child.node.content ?? "";
+            }
+          }
+
+          let hasStdFlag = false;
+          for (let i = 0; i < args.length; i++) {
+            const a = args[i];
+            if (a === "-o" && i + 1 < args.length) {
+              outputName = args[++i];
+              clangArgs.push("-o", outputName);
+            } else {
+              if (a.startsWith("-std=")) hasStdFlag = true;
+              if (a.endsWith(".c") || a.endsWith(".h")) {
+                const full = normalizePath(a, cwd);
+                if (!vfs[full] || vfs[full].type !== "file") {
+                  errText = `${cmd}: error: ${a}: No such file or directory`;
+                  exitCode = 1;
+                  break;
+                }
+                workspaceFiles[baseName(full)] = vfs[full].content ?? "";
+                clangArgs.push(baseName(full));
+              } else {
+                clangArgs.push(a);
+              }
+            }
+          }
+
+          if (exitCode !== 0) break;
+          if (!hasStdFlag) clangArgs.splice(1, 0, "-std=c17");
+          if (!args.includes("-o")) clangArgs.push("-o", outputName);
+
+          appendOutput(`[编译中] ${clangArgs.join(" ")} ...`, "term-line term-meta");
+          const res = await compileWithClang(clangArgs, workspaceFiles);
+          if (res.stdout) emit(res.stdout, "term-line");
+          if (res.stderr) emit(res.stderr, res.ok ? "term-line term-warn" : "term-line term-err");
+
+          if (res.ok && res.outFiles) {
+            const outBytes = res.outFiles[outputName] || res.outFiles["a.out"];
+            if (outBytes) {
+              const outPath = normalizePath(outputName, cwd);
+              vfs[outPath] = {
+                type: "file",
+                binary: Array.from(outBytes),
+                updatedAt: Date.now(),
+              };
+              saveVfs(vfs);
+              renderEditorAndTabs();
+              emit(`✓ 编译成功: ${outputName} (${(outBytes.length / 1024).toFixed(1)} KB)`, "term-line term-ok");
+            } else {
+              emit("编译完成，但未生成可执行文件。", "term-line term-warn");
+            }
+          } else {
+            exitCode = 1;
+          }
+          break;
+        }
+
+        default: {
+          // 尝试作为可执行文件运行 (如 ./hello 或 /home/bulgat/workspace/hello)
+          if (cmd.startsWith("./") || cmd.startsWith("/")) {
+            const binPath = normalizePath(cmd, cwd);
+            const node = vfs[binPath];
+            if (!node) {
+              errText = `bash: ${cmd}: No such file or directory`;
+              exitCode = 127;
+            } else if (!node.binary) {
+              errText = `bash: ${cmd}: Permission denied (not a compiled binary)`;
+              exitCode = 126;
+            } else {
+              const runRes = await runWasmBinary(node.binary, [baseName(binPath), ...args], stdinEl.value);
+              if (runRes.stdout) emit(runRes.stdout, "term-line");
+              if (runRes.stderr) emit(runRes.stderr, "term-line term-err");
+              exitCode = runRes.exitCode;
+              if (exitCode !== 0) {
+                emit(`[进程退出码: ${exitCode}]`, "term-line term-meta");
+              }
+            }
+          } else {
+            errText = `bash: ${cmd}: command not found（输入 help 查看支持的命令）`;
+            exitCode = 127;
+          }
+        }
+      }
+
+      if (redirectMode && redirectTarget && exitCode === 0) {
+        const target = normalizePath(redirectTarget, cwd);
+        const existing = vfs[target]?.content ?? "";
+        const nextContent = redirectMode === ">>" ? `${existing}${outText}\n` : `${outText}\n`;
+        vfs[target] = { type: "file", content: nextContent, updatedAt: Date.now() };
+        saveVfs(vfs);
+        renderEditorAndTabs();
+      } else {
+        if (outText) emit(outText, "term-line");
+      }
+
+      if (errText) emit(errText, "term-line term-err");
+      return exitCode;
+    }
+
+    async function executeCommandLine(rawLine: string) {
+      const line = rawLine.trim();
+      if (!line || isBusy) return;
+
+      isBusy = true;
+      appendPromptEcho(line);
+      cmdHistory.push(line);
+      historyCursor = cmdHistory.length;
+
+      const chain = splitChainedCommands(line);
+      for (const seg of chain) {
+        const code = await runSingleCommand(seg);
+        if (code !== 0) break;
+      }
+
+      isBusy = false;
+      termInputEl.focus();
+    }
+
+    termFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = termInputEl.value;
+      termInputEl.value = "";
+      executeCommandLine(val);
+    });
+
+    termInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (historyCursor > 0) {
+          historyCursor--;
+          termInputEl.value = cmdHistory[historyCursor] || "";
+        }
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (historyCursor < cmdHistory.length - 1) {
+          historyCursor++;
+          termInputEl.value = cmdHistory[historyCursor] || "";
+        } else {
+          historyCursor = cmdHistory.length;
+          termInputEl.value = "";
+        }
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const val = termInputEl.value;
+        const parts = val.split(/\s+/);
+        const last = parts[parts.length - 1] || "";
+        const baseCmds = ["ls", "ll", "cd", "pwd", "cat", "mkdir", "touch", "rm", "cp", "mv", "edit", "gcc", "clang", "clear", "help", "reset"];
+        if (parts.length <= 1 && !last.startsWith("./")) {
+          const match = baseCmds.find((c) => c.startsWith(last));
+          if (match) termInputEl.value = match + " ";
+        } else {
+          const clean = last.startsWith("./") ? last.slice(2) : last;
+          const prefix = last.startsWith("./") ? "./" : "";
+          const match = listDirChildren(cwd).find((c) => c.name.startsWith(clean));
+          if (match) {
+            parts[parts.length - 1] = prefix + match.name + (match.node.type === "dir" ? "/" : "");
+            termInputEl.value = parts.join(" ");
+          }
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        termOutputEl.innerHTML = "";
+      }
+    });
+
+    termOutputEl.addEventListener("click", () => {
+      if (!window.getSelection()?.toString()) {
+        termInputEl.focus();
+      }
+    });
+
+    // 初始化界面与欢迎提示
+    renderEditorAndTabs();
+    appendOutput("BooksOS 1.0 (WebAssembly Clang + 内存文件系统) 已就绪。", "term-line term-ok");
+    appendOutput("输入 help 查看命令，或直接点击左侧「编译运行」体验 hello.c。", "term-line term-meta");
+  </script>
+</BaseLayout>
+
+<style>
+  .term-page {
+    padding-block: 36px 72px;
+  }
+
+  .term-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+
+  .term-header h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(26px, 3.6vw, 34px);
+    font-weight: 600;
+  }
+
+  .term-lede {
+    max-width: 54em;
+    margin: 10px 0 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+
+  .term-lede code {
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--paper-sunk);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 0.9em;
+  }
+
+  .term-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border: 1px solid #dfd4c2;
+    border-radius: 999px;
+    background: #fdfbf7;
+    color: var(--ink-soft);
+    font-size: 12px;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #b8ab92;
+  }
+
+  .term-status-pill[data-state="loading"] .status-dot {
+    background: #d97706;
+    animation: pulse-dot 1s infinite;
+  }
+
+  .term-status-pill[data-state="ready"] .status-dot {
+    background: #1b6b4c;
+  }
+
+  .term-status-pill[data-state="error"] .status-dot {
+    background: #b23b22;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .os-shell-frame {
+    padding: 14px;
+    border: 1px solid #dfd4c2;
+    border-radius: 14px;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd4c2 0.85px, transparent 0.85px);
+    background-size: 14px 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .os-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 14px;
+    min-height: 540px;
+  }
+
+  .os-editor-pane,
+  .os-terminal-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid #dfd4c2;
+  }
+
+  .os-editor-pane {
+    background: #ffffff;
+  }
+
+  .os-terminal-pane {
+    background: #1e1d1a;
+    border-color: #3a3731;
+    color: #ebe4d6;
+  }
+
+  .os-pane-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #efe7d8;
+    background: #faf6ee;
+    font-size: 12.5px;
+    flex-wrap: wrap;
+  }
+
+  .os-term-bar {
+    border-bottom-color: #322f29;
+    background: #282622;
+    color: #c8c0b2;
+  }
+
+  .os-pane-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+
+  .os-cwd-badge {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #efe7d8;
+    color: #5d574c;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  .term-dots {
+    display: inline-flex;
+    gap: 5px;
+  }
+
+  .term-dots i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #524d44;
+  }
+
+  .term-dots i:first-child { background: #c95643; }
+  .term-dots i:nth-child(2) { background: #d49a3a; }
+  .term-dots i:last-child { background: #4c9a6e; }
+
+  .os-pane-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .os-btn-ghost,
+  .os-btn-primary,
+  .os-btn-dark {
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .os-btn-ghost {
+    border: 1px solid #dfd4c2;
+    background: #ffffff;
+    color: var(--ink);
+  }
+
+  .os-btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .os-btn-primary {
+    border: 1px solid #9c3f2b;
+    background: #9c3f2b;
+    color: #ffffff;
+    font-weight: 500;
+  }
+
+  .os-btn-primary:hover {
+    background: #7d2f1d;
+  }
+
+  .os-btn-dark {
+    border: 1px solid #444038;
+    background: #33302b;
+    color: #dcd4c6;
+  }
+
+  .os-btn-dark:hover {
+    background: #423e38;
+    color: #ffffff;
+  }
+
+  .os-file-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 6px 10px;
+    border-bottom: 1px solid #efe7d8;
+    background: #fdfbf7;
+    overflow-x: auto;
+  }
+
+  .os-file-tab {
+    padding: 3px 10px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .os-file-tab:hover {
+    background: #f5efe3;
+  }
+
+  .os-file-tab.active {
+    border-color: #dfd4c2;
+    background: #ffffff;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .os-empty-tabs {
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+
+  .os-editor-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 300px;
+  }
+
+  .os-editor-meta {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 12px;
+    border-bottom: 1px dashed #efe7d8;
+    color: var(--ink-faint);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .os-code-textarea {
+    flex: 1;
+    width: 100%;
+    min-height: 280px;
+    padding: 12px 14px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: #ffffff;
+    color: #24231f;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.65;
+    tab-size: 4;
+  }
+
+  .os-stdin-box {
+    padding: 8px 12px 10px;
+    border-top: 1px solid #efe7d8;
+    background: #faf6ee;
+  }
+
+  .os-stdin-box label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+  }
+
+  .os-stdin-box textarea {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #dfd4c2;
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 12px;
+    resize: vertical;
+  }
+
+  .os-term-output {
+    flex: 1;
+    min-height: 400px;
+    max-height: 520px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    cursor: text;
+  }
+
+  .term-line {
+    margin: 1px 0;
+  }
+
+  .term-cmd-echo {
+    margin-top: 8px;
+    color: #ffffff;
+  }
+
+  .echo-prompt {
+    color: #7cc59a;
+  }
+
+  .term-ok {
+    color: #7cc59a;
+  }
+
+  .term-warn {
+    color: #eab364;
+  }
+
+  .term-err {
+    color: #f08a7a;
+  }
+
+  .term-meta {
+    color: #9b9283;
+  }
+
+  .os-term-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid #322f29;
+    background: #24221e;
+  }
+
+  .os-term-prompt {
+    flex-shrink: 0;
+    color: #7cc59a;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .os-term-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  @media (max-width: 900px) {
+    .os-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .os-term-output {
+      min-height: 300px;
+    }
+  }
+</style>

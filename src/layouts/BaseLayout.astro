@@ -33,12 +33,13 @@ const base = siteBase;
       crossorigin="anonymous"
     ></script>
   </head>
-  <body>
+  <body data-base={base}>
     <header class="site-header">
       <a class="brand" href={base}>技术笔记</a>
       <nav class="site-nav" aria-label="主导航">
         <a href={`${base}categories/`}>分类</a>
         <a href={`${base}articles/`}>文章</a>
+        <a href={`${base}terminal/`}>终端</a>
       </nav>
     </header>
     <main>
@@ -209,6 +210,32 @@ const base = siteBase;
         });
 
         actions.append(langLabel, sep1, lineBtn, sep2, copyBtn);
+
+        if (rawLang === "c") {
+          const sepRun = document.createElement("span");
+          sepRun.className = "code-sep";
+          sepRun.setAttribute("aria-hidden", "true");
+
+          const runBtn = document.createElement("button");
+          runBtn.type = "button";
+          runBtn.className = "code-action-btn";
+          runBtn.textContent = "在终端运行";
+          runBtn.addEventListener("click", () => {
+            const text = codeEl?.textContent ?? pre.textContent ?? "";
+            try {
+              localStorage.setItem(
+                "books_terminal_incoming",
+                JSON.stringify({ filename: downloadFilename || "main.c", code: text }),
+              );
+            } catch {
+              // ignore storage errors
+            }
+            const base = document.body.dataset.base || "/";
+            window.open(`${base}terminal/`, "_blank", "noopener");
+          });
+
+          actions.append(sepRun, runBtn);
+        }
 
         if (downloadFilename) {
           const sep3 = document.createElement("span");
