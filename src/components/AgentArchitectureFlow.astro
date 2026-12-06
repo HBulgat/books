@@ -1,0 +1,697 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "动态原理图 · 数据流与无状态真相",
+  title = "看透底层：信息如何在「用户 ↔ Python 循环 ↔ 大模型 ↔ 工具」之间流动",
+} = Astro.props;
+const uid = `aaf-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="aaf-wrap" data-aaf aria-labelledby={`${uid}-title`}>
+  <div class="aaf-head">
+    <div>
+      <p class="aaf-eyebrow">{eyebrow}</p>
+      <h3 id={`${uid}-title`}>{title}</h3>
+    </div>
+    <div class="aaf-mode-group" role="group" aria-label="切换模式">
+      <button type="button" class="aaf-chip" data-aaf-mode="agent" aria-pressed="true">Agent 闭环模式</button>
+      <button type="button" class="aaf-chip" data-aaf-mode="chat" aria-pressed="false">普通聊天模式</button>
+    </div>
+  </div>
+
+  <div class="aaf-callout" data-aaf-callout aria-live="polite">
+    点击「下一步」或「自动演示」，看数据包怎么沿着箭头流动，以及右侧 <code>messages</code> 列表怎么变长。
+  </div>
+
+  <div class="aaf-grid">
+    <div class="aaf-diagram-panel">
+      <div class="aaf-panel-title">1. 架构数据流（点击下方按钮推进）</div>
+      <div class="aaf-svg-box">
+        <svg viewBox="0 0 540 310" class="aaf-svg" aria-hidden="true">
+          <defs>
+            <marker id={`${uid}-arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+            </marker>
+          </defs>
+
+          <!-- 连接线 -->
+          <path id={`${uid}-p-u2l`} d="M 105 70 L 210 70" class="aaf-edge" data-edge="u2l" marker-end={`url(#${uid}-arrow)`} />
+          <path id={`${uid}-p-l2m`} d="M 330 60 L 425 60" class="aaf-edge" data-edge="l2m" marker-end={`url(#${uid}-arrow)`} />
+          <path id={`${uid}-p-m2l`} d="M 425 90 L 330 90" class="aaf-edge" data-edge="m2l" marker-end={`url(#${uid}-arrow)`} />
+          <path id={`${uid}-p-l2t`} d="M 255 110 L 255 205" class="aaf-edge" data-edge="l2t" marker-end={`url(#${uid}-arrow)`} />
+          <path id={`${uid}-p-t2l`} d="M 285 205 L 285 110" class="aaf-edge" data-edge="t2l" marker-end={`url(#${uid}-arrow)`} />
+          <path id={`${uid}-p-l2u`} d="M 210 95 L 105 95" class="aaf-edge" data-edge="l2u" marker-end={`url(#${uid}-arrow)`} />
+
+          <!-- 边标签 -->
+          <text x="157" y="60" class="aaf-edge-label">提问</text>
+          <text x="377" y="50" class="aaf-edge-label">全量 messages</text>
+          <text x="377" y="108" class="aaf-edge-label">JSON 指令</text>
+          <text x="206" y="162" class="aaf-edge-label">执行函数</text>
+          <text x="328" y="162" class="aaf-edge-label">返回结果</text>
+          <text x="157" y="114" class="aaf-edge-label">最终回答</text>
+
+          <!-- 动画数据包 -->
+          <circle r="6" class="aaf-packet" data-aaf-packet cx="-20" cy="-20" />
+        </svg>
+
+        <!-- HTML 节点层（清晰易读且支持响应式） -->
+        <div class="aaf-node node-user" data-node="user">
+          <span class="aaf-node-badge">USER</span>
+          <strong>用户</strong>
+          <small>提出目标</small>
+        </div>
+
+        <div class="aaf-node node-loop" data-node="loop">
+          <span class="aaf-node-badge">PYTHON LOOP</span>
+          <strong>你的循环代码</strong>
+          <small>管状态 · 跑工具 · 拼上下文</small>
+        </div>
+
+        <div class="aaf-node node-llm" data-node="llm">
+          <span class="aaf-node-badge">STATELESS LLM</span>
+          <strong>大模型 API</strong>
+          <small>无记忆 · 只进文字出文字</small>
+        </div>
+
+        <div class="aaf-node node-tool" data-node="tool">
+          <span class="aaf-node-badge">PLUGINS / TOOLS</span>
+          <strong>外部工具函数</strong>
+          <small>weather() · calc() · 读写文件</small>
+        </div>
+      </div>
+
+      <div class="aaf-controls">
+        <button type="button" class="aaf-btn primary" data-aaf-step>▶ 下一步</button>
+        <button type="button" class="aaf-btn" data-aaf-auto>自动演示</button>
+        <button type="button" class="aaf-btn ghost" data-aaf-reset>重置</button>
+        <span class="aaf-stat" data-aaf-stat>第 0 步 · 准备就绪</span>
+      </div>
+    </div>
+
+    <div class="aaf-state-panel">
+      <div class="aaf-panel-header">
+        <span class="aaf-panel-title">2. 内存中真实的 <code>messages</code> 列表</span>
+        <span class="aaf-token-pill" data-aaf-tokens>~0 tokens</span>
+      </div>
+      <div class="aaf-messages" data-aaf-messages></div>
+      <div class="aaf-truth-box" data-aaf-truth>
+        <strong>底层真相：</strong>大模型本身没有记忆。每一轮调用 <code>call_llm(messages)</code>，Python 都要把上面整个列表重新打包发过去。
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  type EdgeKey = "u2l" | "l2m" | "m2l" | "l2t" | "t2l" | "l2u" | "";
+  type NodeKey = "user" | "loop" | "llm" | "tool" | "";
+
+  interface FlowStep {
+    label: string;
+    callout: string;
+    activeNode: NodeKey;
+    activeEdge: EdgeKey;
+    truth: string;
+    msg?: { role: string; text: string; highlight?: boolean };
+  }
+
+  const AGENT_FLOW: FlowStep[] = [
+    {
+      label: "用户发起提问",
+      callout: "① 用户问了一个需要实时数据的问题，Python 程序把它放进 messages[0]。",
+      activeNode: "user",
+      activeEdge: "u2l",
+      truth: "Loop 刚刚启动，messages 里只有 1 条 user 消息。",
+      msg: { role: "user", text: '"杭州明天适合穿风衣吗？"', highlight: true },
+    },
+    {
+      label: "Loop 第 1 次请求 LLM",
+      callout: "② Python 循环把整个 messages 列表（连同可用工具清单）打包发给大模型 API。",
+      activeNode: "llm",
+      activeEdge: "l2m",
+      truth: "注意：LLM 此时第一次见到这个问题，它只靠这次传入的列表做判断。",
+    },
+    {
+      label: "LLM 返回工具调用指令",
+      callout: "③ 大模型发现自己不知道明天天气，于是吐出一段 JSON 指令，而不是直接回答。",
+      activeNode: "loop",
+      activeEdge: "m2l",
+      truth: "大模型不会自己联网！它只是用文字“请求”你的代码去调 weather。",
+      msg: { role: "assistant", text: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}', highlight: true },
+    },
+    {
+      label: "Python 执行工具函数",
+      callout: "④ Python 解析 JSON，真正执行 plugin_weather(city='杭州')，拿到真实气温。",
+      activeNode: "tool",
+      activeEdge: "l2t",
+      truth: "这一步完全在你的本地 Python 代码里运行，跟大模型没有任何网络通信。",
+    },
+    {
+      label: "结果回写进 messages",
+      callout: "⑤ 工具返回的结果被贴上 plugin/tool 标签，追加到 messages 末尾，准备下一轮循环！",
+      activeNode: "loop",
+      activeEdge: "t2l",
+      truth: "关键点：因为结果被塞进了 messages，下一轮大模型才能“看见”天气数据。",
+      msg: { role: "plugin", text: '"11°C~19°C，多云转小雨"', highlight: true },
+    },
+    {
+      label: "Loop 第 2 次请求 LLM",
+      callout: "⑥ 循环继续！Python 把变长后的完整 messages（共 3 条）再次发给大模型。",
+      activeNode: "llm",
+      activeEdge: "l2m",
+      truth: "Token 消耗增加了：因为大模型无状态，第 2 轮必须把第 1 轮的历史也重传一遍。",
+    },
+    {
+      label: "LLM 判断信息已足够",
+      callout: "⑦ 大模型看到桌面上的天气结果，认为信息齐了，返回 type='final' 的最终答复。",
+      activeNode: "loop",
+      activeEdge: "m2l",
+      truth: "Loop 检测到 type == 'final'，跳出循环（break），不再继续调用工具。",
+      msg: { role: "assistant", text: '{"type": "final", "content": "杭州明天11~19°C有小雨，适合穿风衣，记得带伞。"}', highlight: true },
+    },
+    {
+      label: "输出给用户，循环结束",
+      callout: "✅ 完成！Python 把最终内容展示给用户，一次完整的 Agent 闭环结束。",
+      activeNode: "user",
+      activeEdge: "l2u",
+      truth: "总结：Agent 的智能 = 大模型的决策能力 × Python 循环的持续推进能力。",
+    },
+  ];
+
+  const CHAT_FLOW: FlowStep[] = [
+    {
+      label: "用户发起提问",
+      callout: "① 用户同样问“杭州明天适合穿风衣吗？”。",
+      activeNode: "user",
+      activeEdge: "u2l",
+      truth: "普通聊天模式下，没有 Loop，也没有注册任何 Tools。",
+      msg: { role: "user", text: '"杭州明天适合穿风衣吗？"', highlight: true },
+    },
+    {
+      label: "单次请求 LLM",
+      callout: "② 程序把这句话发给大模型，仅此一次。",
+      activeNode: "llm",
+      activeEdge: "l2m",
+      truth: "因为没有工具清单，模型只能靠训练时的旧记忆硬答。",
+    },
+    {
+      label: "LLM 直接回复",
+      callout: "③ 大模型只能坦白自己查不到实时天气，或者靠猜。",
+      activeNode: "loop",
+      activeEdge: "m2l",
+      truth: "没有循环机制，模型无法中途停下来去查外部数据。",
+      msg: { role: "assistant", text: '"我无法获取实时天气，建议您自行查看天气预报。"', highlight: true },
+    },
+    {
+      label: "直接结束",
+      callout: "⚠️ 一问一答结束。这就是普通聊天机器人和 Agent 的本质区别。",
+      activeNode: "user",
+      activeEdge: "l2u",
+      truth: "对比一下：切回「Agent 闭环模式」，看看多了 Loop 和 Tool 后发生了什么。",
+    },
+  ];
+
+  const EDGE_COORDS: Record<Exclude<EdgeKey, "">, { x1: number; y1: number; x2: number; y2: number }> = {
+    u2l: { x1: 115, y1: 70, x2: 205, y2: 70 },
+    l2m: { x1: 335, y1: 60, x2: 420, y2: 60 },
+    m2l: { x1: 420, y1: 90, x2: 335, y2: 90 },
+    l2t: { x1: 255, y1: 115, x2: 255, y2: 200 },
+    t2l: { x1: 285, y1: 200, x2: 285, y2: 115 },
+    l2u: { x1: 205, y1: 95, x2: 115, y2: 95 },
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-aaf]").forEach((root) => {
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-aaf-mode]"));
+    const callout = root.querySelector<HTMLElement>("[data-aaf-callout]");
+    const stat = root.querySelector<HTMLElement>("[data-aaf-stat]");
+    const tokensEl = root.querySelector<HTMLElement>("[data-aaf-tokens]");
+    const msgsEl = root.querySelector<HTMLElement>("[data-aaf-messages]");
+    const truthEl = root.querySelector<HTMLElement>("[data-aaf-truth]");
+    const stepBtn = root.querySelector<HTMLButtonElement>("[data-aaf-step]");
+    const autoBtn = root.querySelector<HTMLButtonElement>("[data-aaf-auto]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-aaf-reset]");
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-node]"));
+    const edges = Array.from(root.querySelectorAll<SVGPathElement>("[data-edge]"));
+    const packet = root.querySelector<SVGCircleElement>("[data-aaf-packet]");
+
+    if (!callout || !stat || !tokensEl || !msgsEl || !truthEl || !stepBtn || !autoBtn || !resetBtn || !packet) return;
+
+    let mode: "agent" | "chat" = "agent";
+    let cursor = 0;
+    let timer: number | null = null;
+    let animFrame: number | null = null;
+
+    const getFlow = () => (mode === "agent" ? AGENT_FLOW : CHAT_FLOW);
+
+    const stopAuto = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      autoBtn.textContent = "自动演示";
+    };
+
+    const animatePacket = (edgeKey: EdgeKey) => {
+      if (animFrame !== null) cancelAnimationFrame(animFrame);
+      if (!edgeKey) {
+        packet.setAttribute("cx", "-20");
+        packet.setAttribute("cy", "-20");
+        return;
+      }
+      const c = EDGE_COORDS[edgeKey];
+      const start = performance.now();
+      const duration = 550;
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - start) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const x = c.x1 + (c.x2 - c.x1) * ease;
+        const y = c.y1 + (c.y2 - c.y1) * ease;
+        packet.setAttribute("cx", String(x));
+        packet.setAttribute("cy", String(y));
+        if (t < 1) {
+          animFrame = requestAnimationFrame(tick);
+        }
+      };
+      animFrame = requestAnimationFrame(tick);
+    };
+
+    const render = () => {
+      const flow = getFlow();
+      const current = cursor > 0 ? flow[cursor - 1] : null;
+
+      nodes.forEach((n) => {
+        const key = n.dataset.node;
+        const disabled = mode === "chat" && key === "tool";
+        n.classList.toggle("is-disabled", disabled);
+        n.classList.toggle("is-active", current?.activeNode === key);
+      });
+
+      edges.forEach((e) => {
+        const key = e.dataset.edge;
+        const disabled = mode === "chat" && (key === "l2t" || key === "t2l");
+        e.classList.toggle("is-disabled", disabled);
+        e.classList.toggle("is-active", current?.activeEdge === key);
+      });
+
+      animatePacket(current?.activeEdge ?? "");
+
+      const collected = flow.slice(0, cursor).filter((s) => s.msg).map((s) => s.msg!);
+      msgsEl.innerHTML = "";
+      if (collected.length === 0) {
+        msgsEl.innerHTML = '<div class="aaf-empty">messages = [] （空列表，等待用户输入）</div>';
+      } else {
+        collected.forEach((m, idx) => {
+          const item = document.createElement("div");
+          item.className = `aaf-msg-item role-${m.role}` + (idx === collected.length - 1 ? " is-latest" : "");
+          item.innerHTML = `<span class="aaf-role">${m.role}</span><span class="aaf-text"></span>`;
+          item.querySelector(".aaf-text")!.textContent = m.text;
+          msgsEl.appendChild(item);
+        });
+      }
+
+      const approxTokens = collected.reduce((acc, m) => acc + Math.ceil(m.text.length * 1.1), 0);
+      tokensEl.textContent = `~${approxTokens} tokens · ${collected.length} 条消息`;
+
+      if (!current) {
+        callout.innerHTML =
+          mode === "agent"
+            ? "👉 点击「下一步」或「自动演示」，观察数据包如何沿着箭头流动，以及右侧 <code>messages</code> 列表如何像滚雪球一样变长。"
+            : "👉 已切换到普通聊天模式（工具被拔掉），点「下一步」看一问一答的局限。";
+        stat.textContent = `第 0 / ${flow.length} 步`;
+        truthEl.innerHTML =
+          "<strong>底层真相：</strong>大模型本身没有记忆。每一轮调用 <code>call_llm(messages)</code>，Python 都要把上面整个列表重新打包发过去。";
+      } else {
+        callout.textContent = current.callout;
+        stat.textContent = `第 ${cursor} / ${flow.length} 步 · ${current.label}`;
+        truthEl.innerHTML = `<strong>底层观察：</strong>${current.truth}`;
+      }
+
+      stepBtn.disabled = cursor >= flow.length;
+    };
+
+    const stepOnce = () => {
+      const flow = getFlow();
+      if (cursor >= flow.length) {
+        stopAuto();
+        return;
+      }
+      cursor += 1;
+      render();
+      if (cursor >= flow.length) stopAuto();
+    };
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        stopAuto();
+        mode = (btn.dataset.aafMode as "agent" | "chat") ?? "agent";
+        modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        cursor = 0;
+        render();
+      });
+    });
+
+    stepBtn.addEventListener("click", () => {
+      stopAuto();
+      stepOnce();
+    });
+
+    autoBtn.addEventListener("click", () => {
+      if (timer !== null) {
+        stopAuto();
+      } else {
+        if (cursor >= getFlow().length) cursor = 0;
+        autoBtn.textContent = "暂停";
+        stepOnce();
+        timer = window.setInterval(stepOnce, 1300);
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopAuto();
+      cursor = 0;
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .aaf-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .aaf-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .aaf-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .aaf-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .aaf-mode-group {
+    display: flex;
+    gap: 8px;
+  }
+
+  .aaf-chip {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .aaf-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .aaf-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .aaf-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.95fr;
+    gap: 16px;
+  }
+
+  .aaf-diagram-panel,
+  .aaf-state-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .aaf-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .aaf-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .aaf-panel-header .aaf-panel-title {
+    margin-bottom: 0;
+  }
+
+  .aaf-token-pill {
+    padding: 2px 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+  }
+
+  .aaf-svg-box {
+    position: relative;
+    width: 100%;
+    height: 300px;
+    border: 1px solid var(--line);
+    background: var(--paper-bright);
+    overflow: hidden;
+  }
+
+  .aaf-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .aaf-edge {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 2;
+    color: var(--line-strong);
+    transition: stroke 0.25s ease, opacity 0.25s ease;
+  }
+
+  .aaf-edge.is-active {
+    stroke: var(--accent);
+    color: var(--accent);
+    stroke-width: 2.8;
+    stroke-dasharray: 6 4;
+    animation: aaf-dash 0.8s linear infinite;
+  }
+
+  .aaf-edge.is-disabled {
+    opacity: 0.18;
+  }
+
+  .aaf-edge-label {
+    fill: var(--ink-faint);
+    font-size: 10px;
+    text-anchor: middle;
+    font-family: var(--sans);
+  }
+
+  .aaf-packet {
+    fill: var(--accent);
+    filter: drop-shadow(0 0 6px var(--accent));
+  }
+
+  .aaf-node {
+    position: absolute;
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper);
+    display: grid;
+    gap: 2px;
+    transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+  }
+
+  .aaf-node.is-active {
+    border-color: var(--accent);
+    background: var(--paper-bright);
+    box-shadow: 0 0 0 3px var(--accent-wash);
+    transform: translateY(-2px);
+  }
+
+  .aaf-node.is-disabled {
+    opacity: 0.3;
+    border-style: dashed;
+  }
+
+  .aaf-node-badge {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+  }
+
+  .aaf-node strong {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+
+  .aaf-node small {
+    font-size: 10px;
+    color: var(--ink-soft);
+    line-height: 1.3;
+  }
+
+  .node-user { top: 36px; left: 10px; width: 102px; }
+  .node-loop { top: 32px; left: 50%; transform: translateX(-50%); width: 132px; }
+  .node-loop.is-active { transform: translate(-50%, -2px); }
+  .node-llm { top: 32px; right: 10px; width: 112px; }
+  .node-tool { bottom: 18px; left: 50%; transform: translateX(-50%); width: 170px; text-align: center; }
+  .node-tool.is-active { transform: translate(-50%, -2px); }
+
+  .aaf-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .aaf-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .aaf-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .aaf-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .aaf-btn.ghost {
+    background: transparent;
+  }
+
+  .aaf-stat {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+  }
+
+  .aaf-messages {
+    display: grid;
+    gap: 8px;
+    min-height: 188px;
+    max-height: 230px;
+    overflow-y: auto;
+    align-content: start;
+  }
+
+  .aaf-messages :global(.aaf-empty) {
+    padding: 20px;
+    border: 1px dashed var(--line-strong);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+    text-align: center;
+  }
+
+  .aaf-messages :global(.aaf-msg-item) {
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .aaf-messages :global(.aaf-msg-item.is-latest) {
+    border-color: var(--accent);
+    animation: aaf-pop 0.3s ease both;
+  }
+
+  .aaf-messages :global(.aaf-role) {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    background: var(--paper-sunk);
+    color: var(--accent);
+  }
+
+  .aaf-messages :global(.aaf-text) {
+    font-family: var(--mono);
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .aaf-truth-box {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px dashed var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-soft);
+  }
+
+  @keyframes aaf-dash {
+    to { stroke-dashoffset: -20; }
+  }
+
+  @keyframes aaf-pop {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 820px) {
+    .aaf-grid {
+      grid-template-columns: 1fr;
+    }
+    .aaf-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

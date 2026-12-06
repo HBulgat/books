@@ -1,0 +1,565 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互式代码解剖 · 从 0 手搓",
+  title = "单步调试你的第一个 Python Agent：看每一行代码运行时发生了什么",
+} = Astro.props;
+const uid = `acp-${Math.random().toString(36).slice(2, 8)}`;
+
+const CODE_LINES = [
+  'def run_agent(user_goal, max_steps=6):',
+  '    messages = [{"role": "user", "content": user_goal}]',
+  '    for step in range(1, max_steps + 1):',
+  '        decision = call_llm(messages)',
+  '        if decision["type"] == "final":',
+  '            return decision["content"]',
+  '        name = decision["plugin"]',
+  '        args = decision["args"]',
+  '        obs = PLUGINS[name](**args) if name in PLUGINS else f"Error: 未知工具 {name}"',
+  '        messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})',
+  '        messages.append({"role": "plugin", "content": str(obs)})',
+  '    return "达到最大步数，提前结束"',
+];
+---
+
+<section class="acp-wrap" data-acp aria-labelledby={`${uid}-title`}>
+  <div class="acp-head">
+    <div>
+      <p class="acp-eyebrow">{eyebrow}</p>
+      <h3 id={`${uid}-title`}>{title}</h3>
+    </div>
+    <div class="acp-scene-switch" role="group" aria-label="选择调试场景">
+      <button type="button" class="acp-chip" data-acp-case="normal" aria-pressed="true">正常流程（查天气+算温差）</button>
+      <button type="button" class="acp-chip" data-acp-case="recover" aria-pressed="false">错字自愈（“杭洲”→“杭州”）</button>
+    </div>
+  </div>
+
+  <div class="acp-callout" data-acp-callout aria-live="polite">
+    点「单步执行」，看高亮行怎么在循环里一行行往下跑，并改变右侧的变量状态。
+  </div>
+
+  <div class="acp-grid">
+    <div class="acp-code-panel">
+      <div class="acp-panel-title">mini_agent.py 核心循环（共 12 行）</div>
+      <div class="acp-code" data-acp-code>
+        {CODE_LINES.map((line, i) => (
+          <div class="acp-line" data-line={i + 1}>
+            <span class="acp-ln">{i + 1}</span>
+            <span class="acp-code-text">{line}</span>
+          </div>
+        ))}
+      </div>
+      <div class="acp-controls">
+        <button type="button" class="acp-btn primary" data-acp-step>单步执行</button>
+        <button type="button" class="acp-btn" data-acp-auto>自动单步</button>
+        <button type="button" class="acp-btn ghost" data-acp-reset>重置</button>
+      </div>
+    </div>
+
+    <div class="acp-watch-panel">
+      <div class="acp-panel-title">实时变量监视器 (Watch)</div>
+      <div class="acp-vars" data-acp-vars>
+        <div class="acp-var"><span>step</span><code data-var="step">-</code></div>
+        <div class="acp-var"><span>decision</span><code data-var="decision">-</code></div>
+        <div class="acp-var"><span>obs</span><code data-var="obs">-</code></div>
+        <div class="acp-var"><span>len(messages)</span><code data-var="len">0</code></div>
+      </div>
+
+      <div class="acp-panel-title" style="margin-top: 12px;">终端输出 (Console)</div>
+      <pre class="acp-console" data-acp-console>等待运行 run_agent("杭州明天适合穿风衣吗？") ...</pre>
+    </div>
+  </div>
+</section>
+
+<script>
+  interface DebugTick {
+    line: number;
+    step: string;
+    decision: string;
+    obs: string;
+    len: string;
+    note: string;
+    consoleAppend?: string;
+  }
+
+  const NORMAL_TICKS: DebugTick[] = [
+    {
+      line: 2,
+      step: "-",
+      decision: "-",
+      obs: "-",
+      len: "1",
+      note: "第 2 行：初始化 messages 列表，把用户问题作为第一条消息放进去。",
+    },
+    {
+      line: 3,
+      step: "1",
+      decision: "-",
+      obs: "-",
+      len: "1",
+      note: "第 3 行：进入第 1 轮循环（step = 1，最多跑 6 轮防止死循环）。",
+    },
+    {
+      line: 4,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: "-",
+      len: "1",
+      note: "第 4 行：把 messages 发给 call_llm()，模型返回：要调用 weather('杭州')。",
+    },
+    {
+      line: 5,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: "-",
+      len: "1",
+      note: "第 5 行：检查 type 是不是 'final'。现在是 'call'，不返回，继续往下执行工具。",
+    },
+    {
+      line: 9,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: '"11°C~19°C，多云转小雨"',
+      len: "1",
+      note: "第 9 行：从 PLUGINS 字典取出 plugin_weather，用 **args 解包传参并执行，拿到天气！",
+      consoleAppend: "[Step 1] weather({'city': '杭州'}) -> 11°C~19°C，多云转小雨",
+    },
+    {
+      line: 10,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: '"11°C~19°C，多云转小雨"',
+      len: "2",
+      note: "第 10 行：把模型刚才的决策转成字符串，作为 assistant 消息追加到 messages。",
+    },
+    {
+      line: 11,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: '"11°C~19°C，多云转小雨"',
+      len: "3",
+      note: "第 11 行：把工具结果作为 plugin 消息追加到 messages。现在共 3 条消息了！",
+    },
+    {
+      line: 3,
+      step: "2",
+      decision: "-",
+      obs: "-",
+      len: "3",
+      note: "回到第 3 行：开启第 2 轮循环（step = 2），带着天气结果再去问模型。",
+    },
+    {
+      line: 4,
+      step: "2",
+      decision: '{"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}',
+      obs: "-",
+      len: "3",
+      note: "第 4 行：模型看到 11~19°C，决定再调一次 calc 计算昼夜温差。",
+    },
+    {
+      line: 9,
+      step: "2",
+      decision: '{"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}',
+      obs: '"8"',
+      len: "3",
+      note: "第 9 行：执行 plugin_calc('19 - 11')，得到精确结果 '8'。",
+      consoleAppend: "[Step 2] calc({'expression': '19 - 11'}) -> 8",
+    },
+    {
+      line: 11,
+      step: "2",
+      decision: '{"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}',
+      obs: '"8"',
+      len: "5",
+      note: "第 10~11 行：再次把决策和结果追加入 messages，现在桌面已有 5 条记录。",
+    },
+    {
+      line: 4,
+      step: "3",
+      decision: '{"type": "final", "content": "杭州明天 11~19°C，温差 8°C，有小雨，穿风衣并带伞。"}',
+      obs: "-",
+      len: "5",
+      note: "第 3 轮：模型看到气温和温差都齐了，终于返回 type='final'！",
+    },
+    {
+      line: 6,
+      step: "3",
+      decision: '{"type": "final", "content": "杭州明天 11~19°C，温差 8°C，有小雨，穿风衣并带伞。"}',
+      obs: "-",
+      len: "5",
+      note: "第 6 行：return 最终答复，Agent 循环圆满结束！",
+      consoleAppend: "最终回复: 杭州明天 11~19°C，温差 8°C，有小雨，穿风衣并带伞。",
+    },
+  ];
+
+  const RECOVER_TICKS: DebugTick[] = [
+    {
+      line: 2,
+      step: "-",
+      decision: "-",
+      obs: "-",
+      len: "1",
+      note: "第 2 行：初始化 messages，准备出发。",
+    },
+    {
+      line: 4,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}',
+      obs: "-",
+      len: "1",
+      note: "第 1 轮第 4 行：模型手滑把城市拼成了错别字“杭洲”！",
+    },
+    {
+      line: 9,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}',
+      obs: '"Error: 未找到 \'杭洲\'"',
+      len: "1",
+      note: "第 9 行：注意看！工具没有 raise 崩溃，而是优雅地返回了 Error 字符串。",
+      consoleAppend: "[Step 1] weather({'city': '杭洲'}) -> Error: 未找到 '杭洲'",
+    },
+    {
+      line: 11,
+      step: "1",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}',
+      obs: '"Error: 未找到 \'杭洲\'"',
+      len: "3",
+      note: "第 11 行：这条 Error 被原封不动写入 messages，让模型下一轮能亲眼看见。",
+    },
+    {
+      line: 4,
+      step: "2",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: "-",
+      len: "3",
+      note: "第 2 轮第 4 行：模型看到上一轮报错“未找到 杭洲”，自己把参数修正为“杭州”！",
+    },
+    {
+      line: 9,
+      step: "2",
+      decision: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+      obs: '"11°C~19°C，多云转小雨"',
+      len: "3",
+      note: "第 9 行：这次参数对了，成功拿到杭州天气！",
+      consoleAppend: "[Step 2] weather({'city': '杭州'}) -> 11°C~19°C，多云转小雨",
+    },
+    {
+      line: 6,
+      step: "3",
+      decision: '{"type": "final", "content": "杭州明天 11~19°C，有小雨，适合穿风衣。"}',
+      obs: "-",
+      len: "5",
+      note: "第 3 轮第 6 行：纠错成功并完成任务！这就是为什么工具报错要返回字符串而不是直接崩掉。",
+      consoleAppend: "最终回复: 杭州明天 11~19°C，有小雨，适合穿风衣。",
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-acp]").forEach((root) => {
+    const caseBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-acp-case]"));
+    const lines = Array.from(root.querySelectorAll<HTMLElement>("[data-line]"));
+    const callout = root.querySelector<HTMLElement>("[data-acp-callout]");
+    const consoleEl = root.querySelector<HTMLElement>("[data-acp-console]");
+    const stepBtn = root.querySelector<HTMLButtonElement>("[data-acp-step]");
+    const autoBtn = root.querySelector<HTMLButtonElement>("[data-acp-auto]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-acp-reset]");
+    const varStep = root.querySelector<HTMLElement>('[data-var="step"]');
+    const varDec = root.querySelector<HTMLElement>('[data-var="decision"]');
+    const varObs = root.querySelector<HTMLElement>('[data-var="obs"]');
+    const varLen = root.querySelector<HTMLElement>('[data-var="len"]');
+
+    if (!callout || !consoleEl || !stepBtn || !autoBtn || !resetBtn || !varStep || !varDec || !varObs || !varLen) return;
+
+    let currentCase: "normal" | "recover" = "normal";
+    let cursor = 0;
+    let timer: number | null = null;
+
+    const getTicks = () => (currentCase === "normal" ? NORMAL_TICKS : RECOVER_TICKS);
+
+    const stopAuto = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+      autoBtn.textContent = "自动单步";
+    };
+
+    const render = () => {
+      const ticks = getTicks();
+      const tick = cursor > 0 ? ticks[cursor - 1] : null;
+
+      lines.forEach((l) => {
+        l.classList.toggle("is-active", tick?.line === Number(l.dataset.line));
+      });
+
+      if (!tick) {
+        callout.textContent = "👉 点「单步执行 (Step)」，看黄色高亮行如何在 Python 循环里一行行往下跑，并实时改变右侧的变量状态。";
+        varStep.textContent = "-";
+        varDec.textContent = "-";
+        varObs.textContent = "-";
+        varLen.textContent = "0";
+        consoleEl.textContent = '等待运行 run_agent("杭州明天适合穿风衣吗？") ...';
+      } else {
+        callout.textContent = tick.note;
+        varStep.textContent = tick.step;
+        varDec.textContent = tick.decision;
+        varObs.textContent = tick.obs;
+        varLen.textContent = tick.len;
+        const logs = ticks
+          .slice(0, cursor)
+          .map((t) => t.consoleAppend)
+          .filter(Boolean);
+        consoleEl.textContent = logs.length > 0 ? logs.join("\n") : "(尚未产生终端 print 输出)";
+      }
+
+      stepBtn.disabled = cursor >= ticks.length;
+    };
+
+    const stepOnce = () => {
+      const ticks = getTicks();
+      if (cursor >= ticks.length) {
+        stopAuto();
+        return;
+      }
+      cursor += 1;
+      render();
+      if (cursor >= ticks.length) stopAuto();
+    };
+
+    caseBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        stopAuto();
+        currentCase = (btn.dataset.acpCase as "normal" | "recover") ?? "normal";
+        caseBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        cursor = 0;
+        render();
+      });
+    });
+
+    stepBtn.addEventListener("click", () => {
+      stopAuto();
+      stepOnce();
+    });
+
+    autoBtn.addEventListener("click", () => {
+      if (timer !== null) {
+        stopAuto();
+      } else {
+        if (cursor >= getTicks().length) cursor = 0;
+        autoBtn.textContent = "暂停";
+        stepOnce();
+        timer = window.setInterval(stepOnce, 1100);
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      stopAuto();
+      cursor = 0;
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .acp-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .acp-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .acp-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .acp-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .acp-scene-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .acp-chip {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .acp-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .acp-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .acp-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.9fr;
+    gap: 16px;
+  }
+
+  .acp-code-panel,
+  .acp-watch-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .acp-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .acp-code {
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #efe9dc;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-x: auto;
+    padding: 8px 0;
+  }
+
+  .acp-line {
+    display: flex;
+    padding: 2px 12px;
+    white-space: pre;
+    transition: background-color 0.2s ease;
+  }
+
+  .acp-line.is-active {
+    background: rgba(214, 122, 92, 0.32);
+    border-left: 3px solid #e7a17f;
+    padding-left: 9px;
+  }
+
+  .acp-ln {
+    display: inline-block;
+    width: 24px;
+    flex-shrink: 0;
+    color: #8a8173;
+    user-select: none;
+  }
+
+  .acp-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .acp-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .acp-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .acp-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .acp-btn.ghost {
+    background: transparent;
+  }
+
+  .acp-vars {
+    display: grid;
+    gap: 8px;
+  }
+
+  .acp-var {
+    display: grid;
+    grid-template-columns: 98px minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .acp-var span {
+    color: var(--ink-faint);
+  }
+
+  .acp-var code {
+    color: var(--accent);
+    word-break: break-all;
+  }
+
+  .acp-console {
+    margin: 0;
+    padding: 10px 12px;
+    min-height: 92px;
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #a9dba4;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  @media (max-width: 820px) {
+    .acp-grid {
+      grid-template-columns: 1fr;
+    }
+    .acp-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

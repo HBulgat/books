@@ -1,0 +1,351 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · MCP 协议与沙箱边界",
+  title = "发送真实 JSON-RPC 数据包：观察 Host ↔ Client ↔ Server 如何通信与拦截越权",
+} = Astro.props;
+const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="mpl-wrap" data-mpl aria-labelledby={`${uid}-title`}>
+  <div class="mpl-head">
+    <p class="mpl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="mpl-callout" data-mpl-callout aria-live="polite">
+    点击下面任意一个 MCP 请求，看 JSON-RPC 数据包怎么穿过 Host、Client、Server，以及沙箱如何拦下越权代码。
+  </div>
+
+  <div class="mpl-actions" role="group" aria-label="发送 MCP 请求">
+    <button type="button" class="mpl-btn primary" data-mpl-cmd="list">1. tools/list（发现工具）</button>
+    <button type="button" class="mpl-btn" data-mpl-cmd="search">2. tools/call（搜索资料）</button>
+    <button type="button" class="mpl-btn" data-mpl-cmd="ping">3. run_snippet（白名单代码）</button>
+    <button type="button" class="mpl-btn warn" data-mpl-cmd="hack">4. run_snippet（越权 os 注入）</button>
+  </div>
+
+  <div class="mpl-layers">
+    <div class="mpl-node" data-mpl-node="host">
+      <span class="mpl-badge">HOST</span>
+      <strong>AI 应用本体</strong>
+      <small>管权限 · 持有 trace_id</small>
+    </div>
+    <div class="mpl-pipe" data-mpl-pipe="hc">JSON-RPC ⇄</div>
+    <div class="mpl-node" data-mpl-node="client">
+      <span class="mpl-badge">CLIENT</span>
+      <strong>协议客户端</strong>
+      <small>一对一连接 Server</small>
+    </div>
+    <div class="mpl-pipe" data-mpl-pipe="cs">stdio / HTTP ⇄</div>
+    <div class="mpl-node" data-mpl-node="server">
+      <span class="mpl-badge">SERVER + SANDBOX</span>
+      <strong>工具服务与沙箱</strong>
+      <small>白名单 + timeout=1s</small>
+    </div>
+  </div>
+
+  <div class="mpl-grid">
+    <div class="mpl-panel">
+      <div class="mpl-panel-title">发送的 JSON-RPC 请求 (Request)</div>
+      <pre class="mpl-pre" data-mpl-req>// 点击上方按钮发送请求...</pre>
+    </div>
+    <div class="mpl-panel">
+      <div class="mpl-panel-title">收到的 JSON-RPC 响应 (Response)</div>
+      <pre class="mpl-pre" data-mpl-res>// 等待 Server 响应...</pre>
+    </div>
+  </div>
+</section>
+
+<script>
+  const COMMANDS: Record<string, { req: object; res: object; callout: string; isErr?: boolean }> = {
+    list: {
+      callout: "📋 tools/list：Host 通过 Client 向 Server 索要工具清单和 inputSchema，Agent 这边不需要硬编码工具定义！",
+      req: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: { _meta: { trace_id: "tr_8a12f0" } },
+      },
+      res: {
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          tools: [
+            { name: "search", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+            { name: "run_snippet", inputSchema: { type: "object", properties: { code: { type: "string" } }, required: ["code"] } },
+          ],
+        },
+      },
+    },
+    search: {
+      callout: "✅ tools/call(search)：Server 执行搜索后，把结果包装在 content 数组里，并标记 isError: false。",
+      req: {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "search", arguments: { query: "MCP 协议" }, _meta: { trace_id: "tr_8a12f0" } },
+      },
+      res: {
+        jsonrpc: "2.0",
+        id: 2,
+        result: {
+          content: [{ type: "text", text: "找到关于「MCP 协议」的 3 条官方规范文档" }],
+          isError: false,
+        },
+      },
+    },
+    ping: {
+      callout: "📦 run_snippet('ping')：命中白名单，在独立子进程沙箱（timeout=1s）中安全跑出 pong。",
+      req: {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "run_snippet", arguments: { code: "ping" }, _meta: { trace_id: "tr_8a12f0" } },
+      },
+      res: {
+        jsonrpc: "2.0",
+        id: 3,
+        result: {
+          content: [{ type: "text", text: "pong" }],
+          isError: false,
+        },
+      },
+    },
+    hack: {
+      callout: "🛡️ 拦截成功！模型试图传入 __import__('os').system('rm -rf')，沙箱白名单直接拒绝，返回 isError: true。",
+      isErr: true,
+      req: {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "run_snippet", arguments: { code: "__import__('os').system('ls')" }, _meta: { trace_id: "tr_8a12f0" } },
+      },
+      res: {
+        jsonrpc: "2.0",
+        id: 4,
+        result: {
+          content: [{ type: "text", text: "Error: 这段代码不在白名单里，已拒绝执行" }],
+          isError: true,
+        },
+      },
+    },
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-mpl]").forEach((root) => {
+    const btns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mpl-cmd]"));
+    const callout = root.querySelector<HTMLElement>("[data-mpl-callout]");
+    const reqEl = root.querySelector<HTMLElement>("[data-mpl-req]");
+    const resEl = root.querySelector<HTMLElement>("[data-mpl-res]");
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-mpl-node]"));
+    const pipes = Array.from(root.querySelectorAll<HTMLElement>("[data-mpl-pipe]"));
+
+    if (!callout || !reqEl || !resEl) return;
+
+    const trigger = async (key: string) => {
+      const data = COMMANDS[key];
+      if (!data) return;
+
+      reqEl.textContent = JSON.stringify(data.req, null, 2);
+      resEl.textContent = "// 正在穿过 Host -> Client -> Server ...";
+      resEl.classList.remove("is-err");
+
+      nodes.forEach((n) => n.classList.remove("is-active"));
+      pipes.forEach((p) => p.classList.remove("is-active"));
+
+      nodes[0]?.classList.add("is-active");
+      await new Promise((r) => setTimeout(r, 180));
+      pipes[0]?.classList.add("is-active");
+      nodes[1]?.classList.add("is-active");
+      await new Promise((r) => setTimeout(r, 180));
+      pipes[1]?.classList.add("is-active");
+      nodes[2]?.classList.add("is-active");
+      await new Promise((r) => setTimeout(r, 180));
+
+      resEl.textContent = JSON.stringify(data.res, null, 2);
+      if (data.isErr) resEl.classList.add("is-err");
+      callout.textContent = data.callout;
+    };
+
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        trigger(btn.dataset.mplCmd ?? "list");
+      });
+    });
+
+    trigger("list");
+  });
+</script>
+
+<style>
+  .mpl-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .mpl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .mpl-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .mpl-callout {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .mpl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .mpl-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mpl-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .mpl-btn.warn {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .mpl-layers {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .mpl-node {
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    display: grid;
+    gap: 2px;
+    text-align: center;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .mpl-node.is-active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-wash);
+    transform: translateY(-2px);
+  }
+
+  .mpl-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .mpl-node strong {
+    font-size: 13px;
+  }
+
+  .mpl-node small {
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  .mpl-pipe {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    white-space: nowrap;
+  }
+
+  .mpl-pipe.is-active {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .mpl-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .mpl-panel {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .mpl-panel-title {
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .mpl-pre {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #a9dba4;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    overflow-x: auto;
+    min-height: 140px;
+  }
+
+  .mpl-pre.is-err {
+    color: #f5a6a4;
+  }
+
+  @media (max-width: 780px) {
+    .mpl-layers {
+      grid-template-columns: 1fr;
+    }
+    .mpl-pipe {
+      text-align: center;
+    }
+    .mpl-grid {
+      grid-template-columns: 1fr;
+    }
+    .mpl-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

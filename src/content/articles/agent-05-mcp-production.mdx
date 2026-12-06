@@ -22,10 +22,15 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 import RichDemo from "../../components/RichDemo.astro";
+import McpProtocolLab from "../../components/McpProtocolLab.astro";
 
-前面几篇里，插件都是我们自己在 Python 字典里注册的。自己写的小玩具没问题，真要接文件系统、数据库、浏览器、内部工单系统，每接一个就写一套适配，很快就会烦。
+前面几篇里，插件都是我们自己在 Python 字典里手写注册的。自己写的小玩具没问题，真要接文件系统、数据库、浏览器、内部工单系统，每接一个就写一套适配代码，很快就会崩溃。
 
-MCP（Model Context Protocol）想解决的就是这件事：**工具提供方按同一个格式暴露能力，Agent 这边只写一次对接代码。**
+**MCP（Model Context Protocol）** 解决的就是这个“插头不统一”的问题：**工具提供方按同一套 JSON-RPC 协议暴露能力，Agent 这边只写一次对接代码，就能即插即用所有工具。**
+
+点击下面不同的 MCP 请求，亲眼看看 JSON-RPC 数据包如何在 Host、Client、Server 三层之间穿梭，以及沙箱如何拦截越权代码：
+
+<McpProtocolLab />
 
 <ChoiceLab
   eyebrow="先分角色"

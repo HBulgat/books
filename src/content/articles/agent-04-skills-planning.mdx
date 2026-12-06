@@ -22,10 +22,15 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 import RichDemo from "../../components/RichDemo.astro";
+import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 
-前面几篇的 Agent，基本是“来一个工具调一个工具”。短任务够用，任务一长就容易乱：用户问了一个大问题，它不知道该先查资料，还是先算数，还是直接回答。
+前面几篇的 Agent，基本是“来一个问题就现想一步”。短任务够用，任务一长就容易乱：用户抛来一个复杂目标，模型不知道该先查资料、先算数，还是直接回答。
 
-缺的不是工具，是**先干什么、后干什么**。
+要让 Agent 做事有章法，需要两样东西：**用路由（Router）把任务分派给固化的技能（Skill）**，以及**用 ReAct（Thought → Action → Observation）把每一步的思考和行动轨迹记录下来**。
+
+先在下面输入或选择一个任务，亲眼看看技能路由打分和 ReAct 轨迹是怎么跑起来的：
+
+<ReActSkillRouterLab />
 
 <ChoiceLab
   eyebrow="做个选择题"

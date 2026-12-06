@@ -18,12 +18,15 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 import RichDemo from "../../components/RichDemo.astro";
+import ToolGuardLab from "../../components/ToolGuardLab.astro";
 
 上一篇让模型说话有规矩了。这篇来看另一头：工具自己也会掉链子。
 
-搜索接口可能超时；删除命令可能被执行两遍；付款、发消息这种事，模型自己说了不算。
+搜索接口可能超时；网络抖动可能导致删除命令被连续发两遍；付款、发消息、删文件这种高危操作，更不能让模型自己拍板。
 
-这些都不是提示词能解决的，得在调用工具的地方加一层外壳。
+这些都不是写提示词能解决的，必须在 Loop 和真实函数之间加一层**安全外壳（Tool Guard）**。先在下面这个模拟器里点一点，体验超时重试、人工确认拦截和幂等防重：
+
+<ToolGuardLab />
 
 <ChoiceLab
   eyebrow="先做个判断"

@@ -1,0 +1,409 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 工具安全外壳",
+  title = "模拟生产环境：体验超时重试、人工确认门与幂等防重",
+} = Astro.props;
+const uid = `tgl-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="tgl-wrap" data-tgl aria-labelledby={`${uid}-title`}>
+  <div class="tgl-head">
+    <p class="tgl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="tgl-callout" data-tgl-callout aria-live="polite">
+    点下面两种工具调用，看外壳怎么处理「网络超时重试」和「高危删除人工确认 + 幂等防重」。
+  </div>
+
+  <div class="tgl-grid">
+    <div class="tgl-panel">
+      <div class="tgl-panel-title">1. 发起工具调用</div>
+      <div class="tgl-cards">
+        <div class="tgl-card">
+          <div class="tgl-card-head">
+            <strong>search(query="MCP 教程")</strong>
+            <span class="tgl-badge">只读 · 可重试</span>
+          </div>
+          <label class="tgl-slider-label">
+            <span>模拟前几次超时失败：<strong data-tgl-fail-val>2</strong> 次（max_retries = 3）</span>
+            <input type="range" min="0" max="4" value="2" data-tgl-fails />
+          </label>
+          <button type="button" class="tgl-btn primary" data-tgl-run-search>▶ 执行 search（带重试）</button>
+        </div>
+
+        <div class="tgl-card">
+          <div class="tgl-card-head">
+            <strong>delete_file(path="draft.txt")</strong>
+            <span class="tgl-badge warn">高危 · 需确认 & 幂等</span>
+          </div>
+          <p class="tgl-desc">模型请求删除文件，并可能因为网络抖动不小心发来第 2 次相同请求。</p>
+          <div class="tgl-btn-row">
+            <button type="button" class="tgl-btn primary" data-tgl-run-delete>▶ 执行 delete_file</button>
+            <button type="button" class="tgl-btn ghost" data-tgl-reset-del>恢复文件</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tgl-confirm-box" data-tgl-confirm hidden>
+        <div class="tgl-confirm-title">⚠️ 人工确认拦截 (CONFIRM_REQUIRED)</div>
+        <p>模型请求执行：<code>delete_file(path="draft.txt")</code>，是否放行？</p>
+        <div class="tgl-btn-row">
+          <button type="button" class="tgl-btn primary" data-tgl-approve>✓ 人工批准执行</button>
+          <button type="button" class="tgl-btn" data-tgl-deny>✕ 拒绝操作</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tgl-panel">
+      <div class="tgl-panel-header">
+        <span class="tgl-panel-title">2. 结构化调用日志 (Observability)</span>
+        <button type="button" class="tgl-clear" data-tgl-clear>清空日志</button>
+      </div>
+      <div class="tgl-logs" data-tgl-logs>
+        <div class="tgl-empty">点击左侧按钮，观察 call_id、attempt 与拦截记录...</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-tgl]").forEach((root) => {
+    const failInput = root.querySelector<HTMLInputElement>("[data-tgl-fails]");
+    const failVal = root.querySelector<HTMLElement>("[data-tgl-fail-val]");
+    const searchBtn = root.querySelector<HTMLButtonElement>("[data-tgl-run-search]");
+    const deleteBtn = root.querySelector<HTMLButtonElement>("[data-tgl-run-delete]");
+    const resetDelBtn = root.querySelector<HTMLButtonElement>("[data-tgl-reset-del]");
+    const confirmBox = root.querySelector<HTMLElement>("[data-tgl-confirm]");
+    const approveBtn = root.querySelector<HTMLButtonElement>("[data-tgl-approve]");
+    const denyBtn = root.querySelector<HTMLButtonElement>("[data-tgl-deny]");
+    const clearBtn = root.querySelector<HTMLButtonElement>("[data-tgl-clear]");
+    const logsEl = root.querySelector<HTMLElement>("[data-tgl-logs]");
+    const callout = root.querySelector<HTMLElement>("[data-tgl-callout]");
+
+    if (!failInput || !failVal || !searchBtn || !deleteBtn || !resetDelBtn || !confirmBox || !approveBtn || !denyBtn || !clearBtn || !logsEl || !callout) return;
+
+    let deleted = false;
+    let running = false;
+
+    const appendLog = (kind: "ok" | "warn" | "err", text: string) => {
+      const empty = logsEl.querySelector(".tgl-empty");
+      if (empty) empty.remove();
+      const row = document.createElement("div");
+      row.className = `tgl-log is-${kind}`;
+      row.textContent = text;
+      logsEl.appendChild(row);
+      logsEl.scrollTop = logsEl.scrollHeight;
+    };
+
+    const genId = () => Math.random().toString(16).slice(2, 10);
+
+    failInput.addEventListener("input", () => {
+      failVal.textContent = failInput.value;
+    });
+
+    searchBtn.addEventListener("click", async () => {
+      if (running) return;
+      running = true;
+      searchBtn.disabled = true;
+      const failTimes = Number(failInput.value);
+      const maxRetries = 3;
+      const callId = genId();
+      callout.textContent = `⏳ 正在执行 search (call_id=${callId})，最多重试 ${maxRetries} 次...`;
+
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        await new Promise((r) => setTimeout(r, 380));
+        if (attempt <= failTimes) {
+          appendLog("warn", `[tool_timeout] call_id=${callId} tool=search attempt=${attempt} error=上游超时`);
+          if (attempt === maxRetries) {
+            appendLog("err", `[tool_failed] call_id=${callId} 返回给模型 -> "Error: 重试 3 次仍然超时"`);
+            callout.textContent = "🛑 连续 3 次超时达到上限！外壳停止重试，把 Error 字符串还给模型决定下一步。";
+          }
+        } else {
+          appendLog("ok", `[tool_ok] call_id=${callId} tool=search attempt=${attempt} ms=${(120 + attempt * 15).toFixed(0)} -> 找到 3 条结果`);
+          callout.textContent = `✅ 第 ${attempt} 次尝试成功！模型完全不需要操心中间的重试过程。`;
+          break;
+        }
+      }
+
+      searchBtn.disabled = false;
+      running = false;
+    });
+
+    deleteBtn.addEventListener("click", () => {
+      const callId = genId();
+      confirmBox.hidden = false;
+      confirmBox.dataset.callId = callId;
+      appendLog("warn", `[blocked] call_id=${callId} tool=delete_file reason=命中 CONFIRM_REQUIRED，等待人工确认`);
+      callout.textContent = "🛡️ 危险操作已被外壳拦住！请点击下方「人工批准执行」或「拒绝操作」。";
+    });
+
+    approveBtn.addEventListener("click", () => {
+      const callId = confirmBox.dataset.callId ?? genId();
+      confirmBox.hidden = true;
+      if (!deleted) {
+        deleted = true;
+        appendLog("ok", `[tool_ok] call_id=${callId} tool=delete_file -> 已删除 draft.txt（已记入 DELETED 幂等集合）`);
+        callout.textContent = "✅ 已批准并删除 draft.txt。你可以再点一次「执行 delete_file」并批准，测试幂等防重效果！";
+      } else {
+        appendLog("warn", `[idempotent_skip] call_id=${callId} tool=delete_file -> "已删除过 draft.txt，跳过重复执行"`);
+        callout.textContent = "🔁 幂等保护生效！即使模型不小心重发了删除请求，也不会重复报错或误删新文件。";
+      }
+    });
+
+    denyBtn.addEventListener("click", () => {
+      const callId = confirmBox.dataset.callId ?? genId();
+      confirmBox.hidden = true;
+      appendLog("err", `[denied] call_id=${callId} tool=delete_file -> "Error: 用户拒绝了删除操作"`);
+      callout.textContent = "✋ 操作已取消，外壳把“用户拒绝”作为 Error 告诉模型，让它另想办法。";
+    });
+
+    resetDelBtn.addEventListener("click", () => {
+      deleted = false;
+      confirmBox.hidden = true;
+      appendLog("ok", `[reset] draft.txt 已恢复，DELETED 幂等集合已清空`);
+      callout.textContent = "🔄 draft.txt 已恢复，可以重新测试确认门与幂等保护。";
+    });
+
+    clearBtn.addEventListener("click", () => {
+      logsEl.innerHTML = '<div class="tgl-empty">日志已清空，点击左侧按钮开始测试...</div>';
+    });
+  });
+</script>
+
+<style>
+  .tgl-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .tgl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .tgl-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .tgl-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .tgl-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.05fr;
+    gap: 16px;
+  }
+
+  .tgl-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .tgl-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .tgl-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .tgl-panel-header .tgl-panel-title {
+    margin-bottom: 0;
+  }
+
+  .tgl-clear {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tgl-cards {
+    display: grid;
+    gap: 10px;
+  }
+
+  .tgl-card {
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    display: grid;
+    gap: 8px;
+  }
+
+  .tgl-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tgl-card-head strong {
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .tgl-badge {
+    padding: 2px 7px;
+    border: 1px solid var(--line-strong);
+    font-size: 10px;
+    color: var(--ink-soft);
+  }
+
+  .tgl-badge.warn {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tgl-slider-label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .tgl-slider-label input {
+    accent-color: var(--accent);
+  }
+
+  .tgl-desc {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .tgl-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tgl-btn {
+    padding: 7px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .tgl-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .tgl-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .tgl-btn.ghost {
+    background: transparent;
+  }
+
+  .tgl-confirm-box {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 2px dashed var(--accent);
+    background: var(--paper-bright);
+  }
+
+  .tgl-confirm-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .tgl-confirm-box p {
+    margin: 0 0 10px;
+    font-size: 13px;
+  }
+
+  .tgl-logs {
+    display: grid;
+    gap: 7px;
+    min-height: 220px;
+    max-height: 280px;
+    overflow-y: auto;
+    align-content: start;
+    padding: 10px;
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #efe9dc;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .tgl-logs :global(.tgl-empty) {
+    color: #8a8173;
+    padding: 20px 8px;
+    text-align: center;
+  }
+
+  .tgl-logs :global(.tgl-log) {
+    padding: 6px 8px;
+    border-left: 3px solid #6ea8cc;
+    background: rgba(255, 255, 255, 0.04);
+    line-height: 1.5;
+    word-break: break-all;
+  }
+
+  .tgl-logs :global(.tgl-log.is-ok) {
+    border-left-color: #7eb87a;
+    color: #a9dba4;
+  }
+
+  .tgl-logs :global(.tgl-log.is-warn) {
+    border-left-color: #e7a17f;
+    color: #f3c4ad;
+  }
+
+  .tgl-logs :global(.tgl-log.is-err) {
+    border-left-color: #d9534f;
+    color: #f5a6a4;
+  }
+
+  @media (max-width: 780px) {
+    .tgl-grid {
+      grid-template-columns: 1fr;
+    }
+    .tgl-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

@@ -1,0 +1,397 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · ReAct 轨迹与技能路由",
+  title = "输入或选择任务：看路由如何命中 Skill，并一步步跑出 ReAct 轨迹",
+} = Astro.props;
+const uid = `rsr-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="rsr-wrap" data-rsr aria-labelledby={`${uid}-title`}>
+  <div class="rsr-head">
+    <p class="rsr-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="rsr-callout" data-rsr-callout aria-live="polite">
+    选一个任务（或自己输入包含“天气 / 温度 / 数学”的句子），点「1. 路由匹配」看哪个 Skill 得分最高，再点「2. 执行下一步」跑完 ReAct 轨迹。
+  </div>
+
+  <div class="rsr-presets" role="group" aria-label="预设任务">
+    <button type="button" class="rsr-chip" data-rsr-goal="杭州明天温度多少，适合穿什么？">杭州明天温度多少，适合穿什么？</button>
+    <button type="button" class="rsr-chip" data-rsr-goal="帮我算一下 1000 * 1.06 ** 5 的结果">帮我算一下 1000 * 1.06 ** 5 的结果</button>
+    <button type="button" class="rsr-chip" data-rsr-goal="今天周几？">今天周几？（兜底）</button>
+  </div>
+
+  <div class="rsr-input-row">
+    <input type="text" class="rsr-input" data-rsr-input value="杭州明天温度多少，适合穿什么？" aria-label="输入用户任务" />
+    <button type="button" class="rsr-btn primary" data-rsr-route>1. 路由匹配 (Route)</button>
+    <button type="button" class="rsr-btn" data-rsr-step disabled>2. 执行下一步</button>
+  </div>
+
+  <div class="rsr-grid">
+    <div class="rsr-panel">
+      <div class="rsr-panel-title">技能路由打分板 (SKILLS)</div>
+      <div class="rsr-skills" data-rsr-skills>
+        <div class="rsr-skill" data-skill="weather_report">
+          <div class="rsr-skill-top">
+            <strong>weather_report</strong>
+            <span class="rsr-score" data-score="weather_report">0 分</span>
+          </div>
+          <small>关键词：天气、穿、温度、伞、温差</small>
+        </div>
+        <div class="rsr-skill" data-skill="math_helper">
+          <div class="rsr-skill-top">
+            <strong>math_helper</strong>
+            <span class="rsr-score" data-score="math_helper">0 分</span>
+          </div>
+          <small>关键词：算、计算、复利、多少、*</small>
+        </div>
+        <div class="rsr-skill" data-skill="general">
+          <div class="rsr-skill-top">
+            <strong>general（兜底）</strong>
+            <span class="rsr-score" data-score="general">保底</span>
+          </div>
+          <small>无关键词命中时默认走这里</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="rsr-panel">
+      <div class="rsr-panel-title">ReAct 执行轨迹 (Thought → Action → Observation)</div>
+      <div class="rsr-trace" data-rsr-trace>
+        <div class="rsr-empty">先点击「1. 路由匹配」，选中对应技能后再逐步运行...</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  interface ReActStep {
+    thought: string;
+    action: string;
+    obs: string;
+  }
+
+  const SKILL_DATA: Record<string, { keywords: string[]; steps: ReActStep[]; final: string }> = {
+    weather_report: {
+      keywords: ["天气", "穿", "温度", "伞", "温差"],
+      steps: [
+        { thought: "先调用 weather 查出明天的真实温度和降水情况。", action: 'weather(city="杭州")', obs: "11°C~19°C，多云转小雨" },
+        { thought: "拿到了 11°C 和 19°C，再用 calc 算出精确温差。", action: 'calc(expression="19 - 11")', obs: "8" },
+      ],
+      final: "Final Answer：杭州明天 11~19°C，昼夜温差 8°C 且有小雨，建议穿风衣并带伞。",
+    },
+    math_helper: {
+      keywords: ["算", "计算", "复利", "多少", "*"],
+      steps: [
+        { thought: "数学幂次方靠心算容易出错，直接调用安全计算器 calc。", action: 'calc(expression="1000 * (1.06 ** 5)")', obs: "1338.2256" },
+      ],
+      final: "Final Answer：计算结果为 1338.23。",
+    },
+    general: {
+      keywords: [],
+      steps: [],
+      final: "Final Answer：无需专用技能，直接由大模型按常识回答。",
+    },
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-rsr]").forEach((root) => {
+    const presetBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rsr-goal]"));
+    const input = root.querySelector<HTMLInputElement>("[data-rsr-input]");
+    const routeBtn = root.querySelector<HTMLButtonElement>("[data-rsr-route]");
+    const stepBtn = root.querySelector<HTMLButtonElement>("[data-rsr-step]");
+    const traceEl = root.querySelector<HTMLElement>("[data-rsr-trace]");
+    const callout = root.querySelector<HTMLElement>("[data-rsr-callout]");
+    const skillEls = Array.from(root.querySelectorAll<HTMLElement>("[data-skill]"));
+
+    if (!input || !routeBtn || !stepBtn || !traceEl || !callout) return;
+
+    let activeSkill = "general";
+    let stepCursor = 0;
+
+    const runRoute = () => {
+      const goal = input.value.trim();
+      let best = "general";
+      let bestScore = 0;
+
+      Object.entries(SKILL_DATA).forEach(([name, data]) => {
+        if (name === "general") return;
+        let score = 0;
+        data.keywords.forEach((kw) => {
+          if (goal.includes(kw)) score += 1;
+        });
+        const scoreEl = root.querySelector<HTMLElement>(`[data-score="${name}"]`);
+        if (scoreEl) scoreEl.textContent = `${score} 分`;
+        if (score > bestScore) {
+          bestScore = score;
+          best = name;
+        }
+      });
+
+      activeSkill = best;
+      stepCursor = 0;
+
+      skillEls.forEach((el) => {
+        el.classList.toggle("is-winner", el.dataset.skill === activeSkill);
+      });
+
+      const total = SKILL_DATA[activeSkill].steps.length + 1;
+      stepBtn.disabled = false;
+      traceEl.innerHTML = `<div class="rsr-routed">已命中技能：<code>${activeSkill}</code>（共 ${total} 步，点击「2. 执行下一步」推进）</div>`;
+      callout.textContent = `🎯 路由完成！技能 ${activeSkill} 胜出。现在点「2. 执行下一步」看 Thought → Action → Observation 如何展开。`;
+    };
+
+    const runStep = () => {
+      const skill = SKILL_DATA[activeSkill];
+      if (stepCursor === 0) {
+        traceEl.innerHTML = "";
+      }
+
+      if (stepCursor < skill.steps.length) {
+        const s = skill.steps[stepCursor];
+        const card = document.createElement("div");
+        card.className = "rsr-step-card";
+        card.innerHTML = `
+          <div class="rsr-step-no">Step ${stepCursor + 1}</div>
+          <div><b>Thought:</b> ${s.thought}</div>
+          <div><b>Action:</b> <code>${s.action}</code></div>
+          <div><b>Observation:</b> <code>${s.obs}</code></div>
+        `;
+        traceEl.appendChild(card);
+        stepCursor += 1;
+        callout.textContent = `⚡ 执行了第 ${stepCursor} 步工具调用，结果已写入 Observation，准备进入下一步思考。`;
+      } else {
+        const fin = document.createElement("div");
+        fin.className = "rsr-final-card";
+        fin.textContent = skill.final;
+        traceEl.appendChild(fin);
+        stepBtn.disabled = true;
+        callout.textContent = "✅ 技能轨迹全部走完，Agent 给出最终答复！";
+      }
+    };
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        input.value = btn.dataset.rsrGoal ?? "";
+        runRoute();
+      });
+    });
+
+    routeBtn.addEventListener("click", runRoute);
+    stepBtn.addEventListener("click", runStep);
+
+    runRoute();
+  });
+</script>
+
+<style>
+  .rsr-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .rsr-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .rsr-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .rsr-callout {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .rsr-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .rsr-chip {
+    padding: 5px 11px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .rsr-chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .rsr-input-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .rsr-input {
+    flex: 1 1 260px;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .rsr-btn {
+    padding: 8px 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .rsr-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .rsr-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .rsr-grid {
+    display: grid;
+    grid-template-columns: 0.85fr 1.2fr;
+    gap: 16px;
+  }
+
+  .rsr-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .rsr-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .rsr-skills {
+    display: grid;
+    gap: 8px;
+  }
+
+  .rsr-skill {
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    opacity: 0.7;
+    transition: border-color 0.2s ease, opacity 0.2s ease;
+  }
+
+  .rsr-skill.is-winner {
+    opacity: 1;
+    border-color: var(--accent);
+    border-left: 4px solid var(--accent);
+  }
+
+  .rsr-skill-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+
+  .rsr-skill-top strong {
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  .rsr-score {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .rsr-skill small {
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  .rsr-trace {
+    display: grid;
+    gap: 8px;
+    min-height: 170px;
+    align-content: start;
+  }
+
+  .rsr-trace :global(.rsr-routed),
+  .rsr-trace :global(.rsr-empty) {
+    padding: 12px;
+    border: 1px dashed var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .rsr-trace :global(.rsr-step-card) {
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    line-height: 1.6;
+    display: grid;
+    gap: 3px;
+  }
+
+  .rsr-trace :global(.rsr-step-no) {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .rsr-trace :global(.rsr-final-card) {
+    padding: 10px 12px;
+    border: 1px solid #3c7a47;
+    border-left: 4px solid #3c7a47;
+    background: var(--paper-bright);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  @media (max-width: 780px) {
+    .rsr-grid {
+      grid-template-columns: 1fr;
+    }
+    .rsr-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

@@ -18,10 +18,15 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 import RichDemo from "../../components/RichDemo.astro";
+import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 
-Agent 跑久了，容易出两种毛病。
+Agent 跑久了，最容易出两种毛病：
 
-一种是忘了：用户说过“不吃香菜”，过一阵再点菜，模型当新用户处理。另一种是撑着：把所有聊天记录都塞回去，关键信息反而被埋住。
+一种是**失忆**：用户十轮前说过“不吃香菜”，聊了一阵闲天再点外卖，旧消息被挤出窗口，模型直接点了一碗加香菜的。另一种是**撑死**：把所有历史记录原样塞回去，上万字废话把关键偏好淹没了，Token 费也跟着暴涨。
+
+因为大模型是无状态的，**“记忆”本质上是你的 Python 代码在每一轮精心挑选并拼装出来的上下文**。下面这个实验里，你可以亲手追加闲聊轮次，对比「全量硬塞」和「三层记忆」的差异：
+
+<MemoryWindowLab />
 
 先补两个词：
 

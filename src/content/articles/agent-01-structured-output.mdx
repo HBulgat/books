@@ -18,16 +18,21 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 import RichDemo from "../../components/RichDemo.astro";
+import StructuredOutputLab from "../../components/StructuredOutputLab.astro";
 
-上一篇我们让 `call_llm()` 直接返回字典，是为了先把循环跑通。真接上模型，它返回的是一段文字，比如：
+上一篇我们从零跑通了 Agent 循环，但当时假设 `call_llm()` 每次都乖乖返回干净的字典。真接上真实大模型，它吐出来的是一段纯文本，经常会多嘴：
 
 ```text
 好的，我查一下天气：{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
 ```
 
-前面多了句客套话，`json.loads` 就转不成字典。`json.loads` 就是把 JSON 文字变成 Python 字典的函数。
+只要前面多了这句客套话，`json.loads()` 就会直接报错崩溃。
 
-这一篇加一道门：**先检查格式，对了才放行；不对就把错误还给模型，让它重写一次。**
+这一篇给 Agent 加一道**校验门 + 修复循环**：**先过四道关检查格式，对了才放行；不对就把精确的报错原因塞回 `messages`，让模型自己重写一次。**
+
+先在下面这个实验室里，亲手把各种“脏输出”送进校验门试试看：
+
+<StructuredOutputLab />
 
 <ChoiceLab
   eyebrow="来判断题"

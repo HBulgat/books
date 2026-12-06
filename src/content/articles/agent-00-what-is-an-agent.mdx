@@ -1,7 +1,7 @@
 ---
 title: "Agent 到底比聊天机器人多了什么？"
-description: "零基础看懂 Agent 是什么、怎么跑，再用四段短代码写出一个能查工具的最小版本。"
-pubDate: 2026-12-05
+description: "零基础看懂 Agent 是什么、能干什么、底层为什么是一个无状态循环，再用不到 80 行纯 Python 写出真正能接大模型、能调工具的 Agent。"
+pubDate: 2026-12-06
 tags: ["AI Agent", "Python", "工程实践", "零基础"]
 category: "agent"
 series: "从零手搓 AI Agent"
@@ -9,111 +9,134 @@ order: 0
 draft: false
 ---
 
+import AgentArchitectureFlow from "../../components/AgentArchitectureFlow.astro";
+import AgentCodePlayground from "../../components/AgentCodePlayground.astro";
 import AgentLoopLab from "../../components/AgentLoopLab.astro";
 import AgentPluginSandbox from "../../components/AgentPluginSandbox.astro";
 import RichDemo from "../../components/RichDemo.astro";
 import FileDownload from "../../components/FileDownload.astro";
 
-用聊天机器人时，你大概遇到过这种情况：
+用普通聊天机器人时，你大概遇到过这种事：
 
-你问“杭州明天适合穿风衣吗”，它说：“我无法获取实时天气。”
+你问“杭州明天适合穿风衣吗”，它回答：“我无法获取实时天气，建议你查看手机天气预报。”
 
-它不是不想帮，是它只会一问一答。你说完，它答完，结束。
+它不是不想帮你，是普通聊天模式只有一问一答：你说完，它根据训练时的记忆吐出一段话，这件事就结束了。它没法中途停下来去查一下明天几度，看完结果再回来接话。
 
-Agent 多出来的东西，其实就是一个循环：**模型说“我缺信息，去查一下天气”，程序真去查，把结果放回来，再问模型一次。**
+Agent 多出来的东西，其实就是一个循环：**模型说“我缺信息，去查一下天气”，你的程序真去查，把结果放回对话里，再问模型一次。**
 
-先不用记术语，看一遍流程：
+先看一遍这个流程怎么转起来：
 
 <RichDemo variant="loop" />
 
-## 先把几个词说成人话
-
-后面会反复出现这几个词，先认个脸就行：
-
-- **上下文**：这一轮对话目前摊在桌面上的文字。模型每次都只看这些。
-- **JSON**：一种通用的数据格式，长得像 Python 字典，但键名要加双引号，比如 `{"city": "杭州"}`。
-- **API**：一个网址。程序把消息发过去，那边把模型回复传回来。
-- **token**：模型按字数计费的单位。中文一个字大致接近一个 token，具体要看分词方式。
-
-不知道它们怎么实现也没关系，先记住各自大概指什么。
-
 ## Agent 能干什么？
 
-Agent 不是“更聪明的聊天”，而是能自己跑完一串步骤：
+普通聊天适合“问一个已知问题，直接拿一段文字”。一旦任务需要查实时数据、算精确数字、或者连续操作好几个软件，单轮问答就卡住了。
 
-- **个人助理**：查天气 → 算温差 → 写进备忘录。
-- **编程助手**：读代码 → 发现报错 → 改文件 → 跑测试，没过就再改一轮。
-- **线上排障**：查日志 → 查数据库 → 对比发布记录 → 汇报原因。
-- **信息调研**：搜网页 → 点开正文 → 核对数据 → 整理成表格。
+Agent 能做的，是把一串需要来回确认的步骤自己跑完：
 
-下面这个实验里，点“执行下一步”，看信息怎么一点点补齐：
+- **查资料再办事**：先查明天天气，再算昼夜温差，最后把结果写进备忘录。
+- **改代码跑测试**：读报错信息、改一行代码、跑测试；测试没过就看新报错再改一轮，直到通过。
+- **线上排障**：查报错日志、查数据库状态、对比最近一次发布记录，最后汇总原因。
+- **整理调研**：搜网页、点开正文核对数据、整理成表格。
+
+下面这个实验里，你可以切换「Agent 模式」和「普通聊天模式」，点「执行下一步」，看信息是怎么一轮一轮补齐的：
 
 <AgentLoopLab />
 
-## 一个公式：Agent = LLM + Loop + Plugin
+## 底层到底是怎么跑的？
 
-拆开就三样东西：
+很多人刚接触 Agent，会以为“大模型自己连上了天气接口”，或者“大模型自己记得刚才查过什么”。
 
-1. **LLM（大脑）**：看现在的对话，决定“信息够了就回答，不够就叫哪个工具”。
-2. **Loop（循环）**：反复问大脑。大脑说要调工具，程序就去执行，把结果放回去，再问一次。
-3. **Plugin（工具）**：查天气、算数学、写文件这些真正干活的函数。
+其实都不是。把所有包装拆掉，大模型接口只做一件事：**你给它一个对话列表，它吐出一段文字。**
 
-`messages` 里每条消息都有个 `role`：`user` 是你说的，`assistant` 是模型说的，`plugin` 是工具返回的。它只是个标签，方便程序区分谁说了什么。
+两件最容易搞混的底层事实先说清楚：
 
-这样拆的好处是：加一个新工具，只要在 `PLUGINS` 字典里注册一下，循环那部分不用改。
+1. **大模型不会自己干活。** 它既不能联网，也不能读写你的本地文件。真正去请求天气接口、算数学题的，全都是你写的 Python 函数。模型只是用文字“点菜”，你的代码负责去厨房端菜。
+2. **大模型没有记忆。** 每次调用 API，模型都像刚睡醒一样，不知道上一轮发生过什么。你的 Python 代码必须把历史消息攒在一个 `messages` 列表里，每一轮都**重新全量发给它**。
 
-你可以把工具拔掉或装上，看看结果怎么变：
+整个 Agent 拆开就三样东西，写成公式就是 **Agent = LLM + Loop + Plugin**：
+
+- **LLM（大脑）**：看一眼当前的 `messages` 列表，决定是“信息够了直接回答”，还是“先调哪个工具”。
+- **Loop（循环）**：你写的 `for` 循环。只要大脑说要调工具，循环就去执行对应函数，把结果塞回 `messages` 末尾，再问大脑一次。
+- **Plugin（工具）**：查天气、算算式、写文件这些普通 Python 函数，统一登记在一个字典里。
+
+下面这张动态图，把数据怎么在「用户、Python 循环、大模型、工具」之间来回传，以及右侧 `messages` 列表怎么变长，完整演了一遍：
+
+<AgentArchitectureFlow />
+
+因为主循环只负责传话和调函数，Agent 能干多少事，基本就取决于你给它挂了哪些工具。你可以试着把下面几个工具拔掉或装上，看结果怎么变：
 
 <AgentPluginSandbox />
 
-## 大脑不自己干活
+## 从零用 Python 写一个能跑的 Agent
 
-很多人会以为“大模型自己连上了天气接口”。其实没有。
+看懂原理后，我们不用任何第三方 Agent 框架，只用 Python 自带的标准库，写一个既能零配置本地演示、又能随时接真实大模型接口的最小版本。
 
-模型只会做一件事：**接收文字，吐出文字。** 真正去查天气的，是你的 Python 代码。
+动手前，先认一下代码里会出现的几个词：
 
-真实接口返回的是一段 JSON 文本。为了先把流程跑通，这一篇让 `call_llm()` 直接返回一个 Python 字典。下一篇再补“文本变成字典”那一步。
+- **messages**：一个 Python 列表，装了目前为止的所有消息，每条长这样：`{"role": "角色", "content": "内容"}`。
+- **role**：用来区分谁说了什么——`system` 是写给模型看的规则，`user` 是用户的话，`assistant` 是模型的话，`plugin` 是工具返回的结果。
+- **JSON**：一种通用数据格式，长得像 Python 字典，但键名必须用双引号，比如 `{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}`。
 
-## 四段短代码
+### 第 1 步：写两个工具函数
 
-### 第 1 段：一个查天气的函数就是工具
-
-工具失败时，别让程序直接崩。返回一句 `Error: ...`，这条消息会留在对话里，下一步还能用。
+工具就是普通 Python 函数。不过写给 Agent 用的工具有个习惯：**出错时别让程序直接崩溃，而是返回一句 `"Error: ..."` 字符串。** 这样错误信息会留在 `messages` 里，下一轮模型看见了，自己就能改对。
 
 ```python
 def plugin_weather(city):
-    fake_db = {"杭州": "11°C~19°C，多云转小雨", "北京": "2°C~10°C，晴"}
+    fake_db = {
+        "杭州": "11°C~19°C，多云转小雨",
+        "北京": "2°C~10°C，晴",
+    }
     if city not in fake_db:
-        return f"Error: 未找到 '{city}'"
+        return f"Error: 未找到 '{city}' 的天气数据，请检查城市名是否写错"
     return fake_db[city]
-```
 
-### 第 2 段：计算器也放进字典
 
-这里的计算器只认事先写好的算式，先不碰 `eval`。后面会专门讲怎么安全地算表达式。
-
-```python
 def plugin_calc(expression):
-    table = {"19 - 11": 8}
+    table = {"19 - 11": 8, "10 - 2": 8}
     if expression not in table:
-        return f"Error: 这个演示只支持 {list(table)}"
+        return f"Error: 当前演示只支持计算 {list(table.keys())}"
     return str(table[expression])
 
-PLUGINS = {"weather": plugin_weather, "calc": plugin_calc}
+
+PLUGINS = {
+    "weather": plugin_weather,
+    "calc": plugin_calc,
+}
 ```
 
-字典里放的是函数。`PLUGINS["weather"]` 取出来的是函数本身，后面加括号就能调用。
+### 第 2 步：给模型立个格式规矩
 
-### 第 3 段：先用一个假大脑
-
-这个假大脑不是真的在思考。它只是数一数已经拿到了几条工具结果，然后按固定顺序往下走。先把循环跑通，比一上来接 API 省事。
+既然模型只进文字、出文字，我们得在开场白里跟它约定好：每次只能回下面两种 JSON 之一，方便 Python 代码判断它到底想干嘛。
 
 ```python
-def call_llm(messages):
-    done = 0
-    for m in messages:
-        if m["role"] == "plugin":
-            done += 1
+SYSTEM_PROMPT = """你是一个严谨的 AI 助手。你可以调用以下工具（每次只能选一个）：
+1. weather(city): 查询指定城市的明天天气，例如 city="杭州"
+2. calc(expression): 计算数学表达式，目前支持 "19 - 11"
+
+你必须严格只返回下面两种 JSON 格式之一，不要附加任何多余解释：
+{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
+{"type": "final", "content": "给用户的最终回答"}
+""".strip()
+```
+
+### 第 3 步：接通大脑 `call_llm`
+
+为了让你没有 API Key 也能先跑通，下面同时写了 `mock_llm` 和 `real_llm`。
+
+`mock_llm` 会数一数目前拿到了几条工具结果，按顺序往下走——第一轮特意把“杭州”拼成“杭洲”，让你看到工具返回 `Error` 后，下一轮是怎么改回来的。
+
+`real_llm` 用 Python 标准库 `urllib.request` 直接向 OpenAI 兼容接口发 POST 请求（DeepSeek、通义千问等接口也通用），拿到返回的文本后用 `json.loads` 转成字典。
+
+```python
+import json
+import os
+import urllib.request
+
+
+def mock_llm(messages):
+    done = sum(1 for m in messages if m["role"] == "plugin")
 
     if done == 0:
         return {"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}
@@ -121,21 +144,59 @@ def call_llm(messages):
         return {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
     if done == 2:
         return {"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}
-    return {"type": "final", "content": "杭州 11~19°C，有雨，温差 8°C，带伞。"}
+    return {
+        "type": "final",
+        "content": "杭州明天 11~19°C，多云转小雨，昼夜温差 8°C，适合穿风衣，记得带伞。",
+    }
+
+
+def real_llm(messages):
+    api_key = os.environ["OPENAI_API_KEY"]
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+
+    api_messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for msg in messages:
+        role = "assistant" if msg["role"] == "assistant" else "user"
+        api_messages.append({"role": role, "content": msg["content"]})
+
+    payload = json.dumps({
+        "model": model,
+        "messages": api_messages,
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{base_url}/chat/completions",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return json.loads(data["choices"][0]["message"]["content"])
+
+
+def call_llm(messages):
+    return real_llm(messages) if os.environ.get("OPENAI_API_KEY") else mock_llm(messages)
 ```
 
-故意先把城市写成“杭洲”，是为了让你看到：工具返回 `Error` 之后，对话里就多了一条线索。这里的代码只是按固定顺序换了城市，真实模型会根据那条 error 自己改。
+### 第 4 步：把循环写出来
 
-### 第 4 段：把前三段串起来
+核心循环就这十几行。点一下下面的单步调试器，看代码一行行跑过去时，`step`、`decision`、`obs` 和 `messages` 长度是怎么变的：
+
+<AgentCodePlayground />
 
 ```python
-import json
-
 def run_agent(user_goal, max_steps=8):
     messages = [{"role": "user", "content": user_goal}]
 
     for step in range(1, max_steps + 1):
         decision = call_llm(messages)
+
         if decision["type"] == "final":
             return decision["content"]
 
@@ -144,7 +205,7 @@ def run_agent(user_goal, max_steps=8):
         if name in PLUGINS:
             obs = PLUGINS[name](**args)
         else:
-            obs = f"Error: 未知工具 {name}"
+            obs = f"Error: 未知工具 '{name}'"
 
         print(f"[Step {step}] {name}({args}) -> {obs}")
         messages.append({
@@ -156,38 +217,44 @@ def run_agent(user_goal, max_steps=8):
     return "达到最大步数，提前结束。"
 ```
 
-这里有两个写法值得单独说一下：
+两个写法值得留意一下：
+- `**args` 会把 `{"city": "杭州"}` 拆成 `city="杭州"` 传给函数。
+- `json.dumps(..., ensure_ascii=False)` 让中文保持原样，不会变成 `\u676d` 这种编码。
+- `max_steps=8` 是防死循环的上限，跑满 8 轮还没得出结果就停。
 
-- `**args` 会把 `{"city": "杭州"}` 拆成 `city="杭州"` 再传给函数。
-- `json.dumps(..., ensure_ascii=False)` 把字典变成字符串存进消息里，中文不会被转成 `\u676d` 这种看不懂的编号。
-
-`max_steps` 是步数上限。循环最多跑 8 次，防止它一直转下去。
-
-把四段代码放进同一个 `.py` 文件，最后加一句：
+把上面四段放进同一个 `.py` 文件，最后加上入口：
 
 ```python
-print(run_agent("杭州明天适合穿风衣吗？"))
+if __name__ == "__main__":
+    print("最终回复:", run_agent("杭州明天适合穿风衣吗？"))
 ```
 
-跑起来就是一个会查工具、会带着结果继续往下走的最小 Agent。
+终端里跑 `python3 mini_agent.py`，输出会是这样：
+
+```text
+[Step 1] weather({'city': '杭洲'}) -> Error: 未找到 '杭洲' 的天气数据，请检查城市名是否写错
+[Step 2] weather({'city': '杭州'}) -> 11°C~19°C，多云转小雨
+[Step 3] calc({'expression': '19 - 11'}) -> 8
+最终回复: 杭州明天 11~19°C，多云转小雨，昼夜温差 8°C，适合穿风衣，记得带伞。
+```
+
+如果你想试试自己改代码，可以在 `PLUGINS` 里加一个 `save_note(title, content)` 把结果写进本地文件，再把说明加到 `SYSTEM_PROMPT` 里——主循环 `run_agent` 一行都不用动。
 
 <FileDownload
   href="downloads/mini_agent.py"
   filename="mini_agent.py"
-  title="完整可运行源码"
-  meta="下载后直接运行 python3 mini_agent.py；想接真实模型再设置 OPENAI_API_KEY"
+  title="完整可运行源码（mini_agent.py）"
+  meta="直接运行 python3 mini_agent.py；配置 OPENAI_API_KEY 即可接入真实模型"
 />
 
-## 后面会补什么
+## 后面几篇会补什么
 
-现在这版还比较笨：模型输出靠写死，工具出错也只是按固定顺序换参数。
+现在这版能跑通最小闭环，但真拿到实际项目里用，还差几块工程拼图：
 
-接下来会补：
+1. 模型偶尔会在 JSON 前后多说几句废话，直接把 `json.loads` 搞崩，怎么加校验门和自动修复；
+2. 工具超时、重复调用、删文件这类危险操作怎么拦；
+3. 对话变长之后，怎么在不撑爆上下文窗口的前提下记住重点；
+4. 复杂任务怎么用 ReAct 和技能路由拆开；
+5. 怎么用 MCP 协议接外部工具，以及沙箱和流式输出。
 
-1. 模型怎么稳定输出格式；
-2. 工具超时、重试、危险操作怎么拦；
-3. 对话太长时怎么记重点；
-4. 怎么把一套做法打包成技能；
-5. 怎么接 MCP、沙箱和流式输出。
-
-先别急，一个一个来。
+下一篇先解决“模型不按格式说话”的问题。

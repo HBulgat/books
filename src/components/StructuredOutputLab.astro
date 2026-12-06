@@ -1,0 +1,459 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 结构化输出校验门",
+  title = "亲手试错：把模型吐出的“脏文本”送进 4 道校验门，看它怎么自愈",
+} = Astro.props;
+const uid = `sol-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="sol-wrap" data-sol aria-labelledby={`${uid}-title`}>
+  <div class="sol-head">
+    <p class="sol-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="sol-callout" data-sol-callout aria-live="polite">
+    选一个模型常见的错误输出（或直接改写下面的文本），点击「送入校验门」，看哪一道关卡把它拦下来。
+  </div>
+
+  <div class="sol-presets" role="group" aria-label="选择测试样例">
+    <button type="button" class="sol-chip" data-sol-preset="chatter" aria-pressed="true">1. 多嘴加客套话</button>
+    <button type="button" class="sol-chip" data-sol-preset="unknown" aria-pressed="false">2. 编造不存在的工具</button>
+    <button type="button" class="sol-chip" data-sol-preset="badargs" aria-pressed="false">3. 参数类型写错</button>
+    <button type="button" class="sol-chip" data-sol-preset="missing" aria-pressed="false">4. 漏掉必填字段</button>
+    <button type="button" class="sol-chip" data-sol-preset="valid" aria-pressed="false">5. 完全合法</button>
+  </div>
+
+  <div class="sol-grid">
+    <div class="sol-panel">
+      <div class="sol-panel-title">1. 模型原始输出（可自行编辑测试）</div>
+      <textarea class="sol-input" data-sol-input rows="4" spellcheck="false"></textarea>
+      <div class="sol-actions">
+        <button type="button" class="sol-btn primary" data-sol-check>送入校验门</button>
+        <button type="button" class="sol-btn" data-sol-repair disabled>发回给模型重写</button>
+      </div>
+
+      <div class="sol-repair-box" data-sol-repair-box hidden>
+        <div class="sol-repair-title">生成的 repair_message（将追加到 messages 发回模型）：</div>
+        <pre class="sol-repair-pre" data-sol-repair-pre></pre>
+      </div>
+    </div>
+
+    <div class="sol-panel">
+      <div class="sol-panel-title">2. 四道校验关卡流水线</div>
+      <div class="sol-gates">
+        <div class="sol-gate" data-gate="1">
+          <span class="sol-gate-no">Gate 1</span>
+          <div>
+            <strong>json.loads(raw)</strong>
+            <small>必须是纯 JSON，不能混杂客套话</small>
+          </div>
+          <span class="sol-gate-status" data-status="1">待检</span>
+        </div>
+        <div class="sol-gate" data-gate="2">
+          <span class="sol-gate-no">Gate 2</span>
+          <div>
+            <strong>顶层字典 & type 字段</strong>
+            <small>只能是 "call" 或 "final"，字段数必须精确</small>
+          </div>
+          <span class="sol-gate-status" data-status="2">待检</span>
+        </div>
+        <div class="sol-gate" data-gate="3">
+          <span class="sol-gate-no">Gate 3</span>
+          <div>
+            <strong>工具白名单检查</strong>
+            <small>plugin 必须在 PLUGINS = {"weather", "calc"} 中</small>
+          </div>
+          <span class="sol-gate-status" data-status="3">待检</span>
+        </div>
+        <div class="sol-gate" data-gate="4">
+          <span class="sol-gate-no">Gate 4</span>
+          <div>
+            <strong>参数清单与类型检查</strong>
+            <small>args 必须是 dict，键名齐全且值均为 str</small>
+          </div>
+          <span class="sol-gate-status" data-status="4">待检</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const PRESETS: Record<string, string> = {
+    chatter: '好的，我帮你查一下杭州的天气：\n{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+    unknown: '{"type": "call", "plugin": "weather_v2", "args": {"city": "杭州"}}',
+    badargs: '{"type": "call", "plugin": "weather", "args": "杭州"}',
+    missing: '{"type": "final"}',
+    valid: '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
+  };
+
+  const PLUGIN_ARGS: Record<string, string[]> = {
+    weather: ["city"],
+    calc: ["expression"],
+  };
+
+  function validateRaw(raw: string): { ok: boolean; failGate: number; error: string } {
+    let decision: any;
+    try {
+      decision = JSON.parse(raw);
+    } catch {
+      return { ok: false, failGate: 1, error: "不是合法的 JSON（可能前后多了文字或引号不匹配）" };
+    }
+
+    if (typeof decision !== "object" || decision === null || Array.isArray(decision)) {
+      return { ok: false, failGate: 2, error: "顶层必须是一个大括号包住的 JSON 对象" };
+    }
+
+    const keys = Object.keys(decision);
+    const kind = decision.type;
+
+    if (kind === "final") {
+      if (keys.length !== 2 || !("content" in decision)) {
+        return { ok: false, failGate: 2, error: "final 只能有 type 和 content 两个字段" };
+      }
+      if (typeof decision.content !== "string") {
+        return { ok: false, failGate: 4, error: "content 必须是字符串文字" };
+      }
+      return { ok: true, failGate: 0, error: "" };
+    }
+
+    if (kind === "call") {
+      if (keys.length !== 3 || !("plugin" in decision) || !("args" in decision)) {
+        return { ok: false, failGate: 2, error: "call 只能有 type、plugin、args 三个字段" };
+      }
+
+      const name = decision.plugin;
+      if (!(name in PLUGIN_ARGS)) {
+        return { ok: false, failGate: 3, error: `未知工具 "${name}"，不在白名单 ["weather", "calc"] 中` };
+      }
+
+      const args = decision.args;
+      if (typeof args !== "object" || args === null || Array.isArray(args)) {
+        return { ok: false, failGate: 4, error: "args 必须是一个大括号包住的对象，例如 {\"city\": \"杭州\"}" };
+      }
+
+      const expected = PLUGIN_ARGS[name];
+      for (const k of expected) {
+        if (!(k in args)) {
+          return { ok: false, failGate: 4, error: `${name} 缺少必填参数 "${k}"` };
+        }
+      }
+      if (Object.keys(args).length !== expected.length) {
+        return { ok: false, failGate: 4, error: `${name} 的参数应该只有 ${JSON.stringify(expected)}` };
+      }
+      for (const k of expected) {
+        if (typeof args[k] !== "string") {
+          return { ok: false, failGate: 4, error: `参数 "${k}" 的值必须是字符串` };
+        }
+      }
+      return { ok: true, failGate: 0, error: "" };
+    }
+
+    return { ok: false, failGate: 2, error: 'type 只能是 "call" 或 "final"' };
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-sol]").forEach((root) => {
+    const presetBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-sol-preset]"));
+    const input = root.querySelector<HTMLTextAreaElement>("[data-sol-input]");
+    const checkBtn = root.querySelector<HTMLButtonElement>("[data-sol-check]");
+    const repairBtn = root.querySelector<HTMLButtonElement>("[data-sol-repair]");
+    const callout = root.querySelector<HTMLElement>("[data-sol-callout]");
+    const repairBox = root.querySelector<HTMLElement>("[data-sol-repair-box]");
+    const repairPre = root.querySelector<HTMLElement>("[data-sol-repair-pre]");
+    const gates = Array.from(root.querySelectorAll<HTMLElement>("[data-gate]"));
+
+    if (!input || !checkBtn || !repairBtn || !callout || !repairBox || !repairPre) return;
+
+    const resetGates = () => {
+      gates.forEach((g) => {
+        g.classList.remove("is-pass", "is-fail");
+        const st = g.querySelector<HTMLElement>("[data-status]");
+        if (st) st.textContent = "待检";
+      });
+      repairBox.hidden = true;
+      repairBtn.disabled = true;
+    };
+
+    const runCheck = () => {
+      const raw = input.value;
+      const res = validateRaw(raw);
+
+      gates.forEach((g) => {
+        const no = Number(g.dataset.gate);
+        const st = g.querySelector<HTMLElement>("[data-status]");
+        g.classList.remove("is-pass", "is-fail");
+
+        if (res.ok) {
+          g.classList.add("is-pass");
+          if (st) st.textContent = "通过 ✓";
+        } else if (no < res.failGate) {
+          g.classList.add("is-pass");
+          if (st) st.textContent = "通过 ✓";
+        } else if (no === res.failGate) {
+          g.classList.add("is-fail");
+          if (st) st.textContent = "拦截 ✕";
+        } else {
+          if (st) st.textContent = "未到达";
+        }
+      });
+
+      if (res.ok) {
+        callout.textContent = "✅ 四道校验门全部放行！这段 JSON 可以安全地交给 Python Loop 执行。";
+        repairBox.hidden = true;
+        repairBtn.disabled = true;
+      } else {
+        callout.textContent = `🛑 在第 ${res.failGate} 道门被拦下：${res.error}。点击「发回给模型重写」看修复过程。`;
+        repairPre.textContent = JSON.stringify(
+          {
+            role: "repair",
+            content: `上次输出不合法：${res.error}\n原始输出：${raw}\n请只返回合法 JSON，不要解释。`,
+          },
+          null,
+          2
+        );
+        repairBox.hidden = false;
+        repairBtn.disabled = false;
+      }
+    };
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.solPreset ?? "chatter";
+        presetBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        input.value = PRESETS[key] ?? "";
+        resetGates();
+        runCheck();
+      });
+    });
+
+    checkBtn.addEventListener("click", runCheck);
+
+    repairBtn.addEventListener("click", () => {
+      const raw = input.value;
+      if (raw.includes('"final"')) {
+        input.value = '{"type": "final", "content": "杭州明天 11~19°C，适合穿风衣，记得带伞。"}';
+      } else {
+        input.value = '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}';
+      }
+      runCheck();
+      callout.textContent = "🔁 模型看到了刚才的报错原因，下一轮立刻改成了合法格式，四道闸门全部放行！";
+    });
+
+    input.value = PRESETS.chatter;
+    runCheck();
+  });
+</script>
+
+<style>
+  .sol-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .sol-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .sol-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .sol-callout {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .sol-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .sol-chip {
+    padding: 5px 11px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .sol-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .sol-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .sol-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .sol-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .sol-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: #1d1b18;
+    color: #f5f0e6;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+    resize: vertical;
+  }
+
+  .sol-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .sol-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .sol-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .sol-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .sol-repair-box {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px dashed var(--accent);
+    background: var(--paper-bright);
+  }
+
+  .sol-repair-title {
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .sol-repair-pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .sol-gates {
+    display: grid;
+    gap: 8px;
+  }
+
+  .sol-gate {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .sol-gate.is-pass {
+    border-left: 4px solid #3c7a47;
+  }
+
+  .sol-gate.is-fail {
+    border-color: var(--accent);
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .sol-gate-no {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-faint);
+  }
+
+  .sol-gate strong {
+    display: block;
+    font-size: 13px;
+  }
+
+  .sol-gate small {
+    display: block;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+
+  .sol-gate-status {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-faint);
+  }
+
+  .sol-gate.is-pass .sol-gate-status {
+    color: #3c7a47;
+  }
+
+  .sol-gate.is-fail .sol-gate-status {
+    color: var(--accent);
+  }
+
+  @media (max-width: 780px) {
+    .sol-grid {
+      grid-template-columns: 1fr;
+    }
+    .sol-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

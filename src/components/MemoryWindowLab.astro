@@ -1,0 +1,411 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "交互实验 · 上下文窗口与三层记忆",
+  title = "亲手装填上下文：对比「全量硬塞」与「三层记忆」的 Token 消耗和命中率",
+} = Astro.props;
+const uid = `mwl-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="mwl-wrap" data-mwl aria-labelledby={`${uid}-title`}>
+  <div class="mwl-head">
+    <div>
+      <p class="mwl-eyebrow">{eyebrow}</p>
+      <h3 id={`${uid}-title`}>{title}</h3>
+    </div>
+    <div class="mwl-mode" role="group" aria-label="记忆策略">
+      <button type="button" class="mwl-chip" data-mwl-strategy="layered" aria-pressed="true">三层记忆（推荐）</button>
+      <button type="button" class="mwl-chip" data-mwl-strategy="raw" aria-pressed="false">全量硬塞（Naive）</button>
+    </div>
+  </div>
+
+  <div class="mwl-callout" data-mwl-callout aria-live="polite">
+    点「+ 追加一轮闲聊」让对话变长，再点「提问：帮我点一份外卖」，看模型还记不记得你“不吃香菜”。
+  </div>
+
+  <div class="mwl-budget">
+    <div class="mwl-budget-top">
+      <span>当前发送给模型的上下文占用（预算上限 600 tokens）</span>
+      <strong data-mwl-budget-text>0 / 600 tokens</strong>
+    </div>
+    <div class="mwl-bar"><span data-mwl-bar-fill></span></div>
+  </div>
+
+  <div class="mwl-actions">
+    <button type="button" class="mwl-btn primary" data-mwl-add>+ 追加一轮闲聊</button>
+    <button type="button" class="mwl-btn" data-mwl-ask>提问：帮我点一份外卖</button>
+    <button type="button" class="mwl-btn ghost" data-mwl-reset>重置对话</button>
+  </div>
+
+  <div class="mwl-grid">
+    <div class="mwl-panel">
+      <div class="mwl-panel-title">真实拼装出的 <code>messages</code>（发给 LLM 的内容）</div>
+      <div class="mwl-ctx" data-mwl-ctx></div>
+    </div>
+
+    <div class="mwl-panel">
+      <div class="mwl-panel-title">长期记忆库 (MemoryStore) & 回答结果</div>
+      <div class="mwl-store">
+        <div class="mwl-store-item is-hit" data-mwl-mem="cilantro">📌 偏好：用户不吃香菜、微辣</div>
+        <div class="mwl-store-item" data-mwl-mem="city">📌 事实：用户常驻杭州</div>
+        <div class="mwl-store-item" data-mwl-mem="py">📌 工程：项目使用 Python 3.11</div>
+      </div>
+      <div class="mwl-answer" data-mwl-answer>点击「提问：帮我点一份外卖」，看模型在不同记忆策略下能否避开香菜。</div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const EXTRA_TURNS = [
+    { u: "今天杭州天气不错，适合散步。", a: "是的，西湖边微风很舒服。" },
+    { u: "对了，推荐一个 Python 异步库。", a: "可以看看 httpx 或 aiohttp。" },
+    { u: "我刚才把工位桌面整理了一下。", a: "清爽的桌面确实能提高效率！" },
+    { u: "周末想去灵隐寺附近喝茶。", a: "那边有很多安静的茶室。" },
+    { u: "帮我记住下周三要交周报。", a: "好的，已记下周三交周报。" },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-mwl]").forEach((root) => {
+    const stratBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mwl-strategy]"));
+    const callout = root.querySelector<HTMLElement>("[data-mwl-callout]");
+    const budgetText = root.querySelector<HTMLElement>("[data-mwl-budget-text]");
+    const barFill = root.querySelector<HTMLElement>("[data-mwl-bar-fill]");
+    const ctxEl = root.querySelector<HTMLElement>("[data-mwl-ctx]");
+    const answerEl = root.querySelector<HTMLElement>("[data-mwl-answer]");
+    const memCilantro = root.querySelector<HTMLElement>('[data-mwl-mem="cilantro"]');
+    const addBtn = root.querySelector<HTMLButtonElement>("[data-mwl-add]");
+    const askBtn = root.querySelector<HTMLButtonElement>("[data-mwl-ask]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-mwl-reset]");
+
+    if (!callout || !budgetText || !barFill || !ctxEl || !answerEl || !memCilantro || !addBtn || !askBtn || !resetBtn) return;
+
+    let strategy: "layered" | "raw" = "layered";
+    let turnIndex = 0;
+    const baseHistory: { role: string; text: string }[] = [
+      { role: "user", text: "记住我不吃香菜，口味偏微辣。" },
+      { role: "assistant", text: "记下了！不吃香菜、微辣。" },
+    ];
+    let history = [...baseHistory];
+
+    const render = () => {
+      const blocks: { tag: string; text: string; kind: string }[] = [];
+
+      if (strategy === "layered") {
+        blocks.push({ tag: "system · 长期记忆检索", text: "- 用户不吃香菜、微辣", kind: "long" });
+        if (history.length > 4) {
+          const olderCount = history.length - 4;
+          blocks.push({
+            tag: `system · 早先摘要 (压缩了 ${olderCount} 条)`,
+            text: "早先对话：用户提到不吃香菜；聊了杭州天气、Python 异步库等。",
+            kind: "summary",
+          });
+        }
+        history.slice(-4).forEach((m) => {
+          blocks.push({ tag: `${m.role} · 短期窗口`, text: m.text, kind: "recent" });
+        });
+      } else {
+        history.forEach((m, idx) => {
+          const dropped = history.length > 8 && idx < history.length - 8;
+          blocks.push({
+            tag: `${m.role}${dropped ? " · 超出窗口被截断!" : ""}`,
+            text: m.text,
+            kind: dropped ? "dropped" : "recent",
+          });
+        });
+      }
+
+      ctxEl.innerHTML = "";
+      let totalTokens = 0;
+      blocks.forEach((b) => {
+        if (b.kind !== "dropped") totalTokens += Math.ceil(b.text.length * 2.2) + 25;
+        const div = document.createElement("div");
+        div.className = `mwl-block is-${b.kind}`;
+        div.innerHTML = `<span class="mwl-btag">${b.tag}</span><span>${b.text}</span>`;
+        ctxEl.appendChild(div);
+      });
+
+      const pct = Math.min(100, Math.round((totalTokens / 600) * 100));
+      budgetText.textContent = `${totalTokens} / 600 tokens (${pct}%)`;
+      barFill.style.width = `${pct}%`;
+      barFill.classList.toggle("is-danger", totalTokens > 480);
+
+      memCilantro.classList.toggle("is-hit", strategy === "layered");
+    };
+
+    stratBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        strategy = (btn.dataset.mwlStrategy as "layered" | "raw") ?? "layered";
+        stratBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        answerEl.textContent = "策略已切换，点击「提问：帮我点一份外卖」查看效果。";
+        render();
+      });
+    });
+
+    addBtn.addEventListener("click", () => {
+      const pair = EXTRA_TURNS[turnIndex % EXTRA_TURNS.length];
+      turnIndex += 1;
+      history.push({ role: "user", text: pair.u }, { role: "assistant", text: pair.a });
+      callout.textContent = `已追加第 ${turnIndex} 轮闲聊（历史共 ${history.length} 条）。对比「三层记忆」的稳定体积和「全量硬塞」的膨胀速度！`;
+      render();
+    });
+
+    askBtn.addEventListener("click", () => {
+      if (strategy === "layered") {
+        answerEl.className = "mwl-answer is-ok";
+        answerEl.textContent = "✅ 模型回答：“帮你选了微辣牛肉面，已备注【不要香菜】！”（长期记忆精准命中，即使闲聊了十轮也不会忘。）";
+        callout.textContent = "✅ 三层记忆把长期偏好单独检索出来放在最前面，既省 token 又不会忘事！";
+      } else if (history.length > 8) {
+        answerEl.className = "mwl-answer is-bad";
+        answerEl.textContent = "❌ 模型回答：“好的，帮你点一份经典香菜牛肉面！”（惨了！早先说‘不吃香菜’的那条消息已经被挤出窗口截断了！）";
+        callout.textContent = "⚠️ 全量硬塞导致窗口溢出，最早的偏好被截断丢弃，模型当你是新用户！";
+      } else {
+        answerEl.className = "mwl-answer is-ok";
+        answerEl.textContent = "⚠️ 暂时还记得：“帮你点牛肉面，不要香菜。”（但再多聊几轮把窗口撑爆，这条偏好就会被挤掉！点几下「+ 追加一轮闲聊」试试。）";
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      history = [...baseHistory];
+      turnIndex = 0;
+      answerEl.className = "mwl-answer";
+      answerEl.textContent = "点击「提问：帮我点一份外卖」，看模型在不同记忆策略下能否避开香菜。";
+      callout.textContent = "🔄 对话已重置。";
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .mwl-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .mwl-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .mwl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .mwl-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .mwl-mode {
+    display: flex;
+    gap: 8px;
+  }
+
+  .mwl-chip {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mwl-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .mwl-callout {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .mwl-budget {
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .mwl-budget-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .mwl-bar {
+    height: 8px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .mwl-bar span {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: #3c7a47;
+    transition: width 0.3s ease, background-color 0.3s ease;
+  }
+
+  .mwl-bar span.is-danger {
+    background: var(--accent);
+  }
+
+  .mwl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .mwl-btn {
+    padding: 7px 13px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mwl-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .mwl-btn.ghost {
+    background: transparent;
+  }
+
+  .mwl-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.9fr;
+    gap: 16px;
+  }
+
+  .mwl-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .mwl-panel-title {
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-faint);
+  }
+
+  .mwl-ctx {
+    display: grid;
+    gap: 7px;
+    max-height: 230px;
+    overflow-y: auto;
+  }
+
+  .mwl-ctx :global(.mwl-block) {
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .mwl-ctx :global(.mwl-block.is-long) {
+    border-left: 4px solid #3c7a47;
+  }
+
+  .mwl-ctx :global(.mwl-block.is-summary) {
+    border-left: 4px solid #6ea8cc;
+  }
+
+  .mwl-ctx :global(.mwl-block.is-dropped) {
+    opacity: 0.45;
+    text-decoration: line-through;
+    border-style: dashed;
+  }
+
+  .mwl-ctx :global(.mwl-btag) {
+    display: block;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-faint);
+    margin-bottom: 2px;
+  }
+
+  .mwl-store {
+    display: grid;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+
+  .mwl-store-item {
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 12px;
+    opacity: 0.65;
+  }
+
+  .mwl-store-item.is-hit {
+    opacity: 1;
+    border-color: #3c7a47;
+    border-left: 4px solid #3c7a47;
+    font-weight: 600;
+  }
+
+  .mwl-answer {
+    padding: 12px;
+    border: 1px dashed var(--line-strong);
+    background: var(--paper-bright);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .mwl-answer.is-ok {
+    border-style: solid;
+    border-left: 4px solid #3c7a47;
+  }
+
+  .mwl-answer.is-bad {
+    border-style: solid;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+  }
+
+  @media (max-width: 780px) {
+    .mwl-grid {
+      grid-template-columns: 1fr;
+    }
+    .mwl-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>
