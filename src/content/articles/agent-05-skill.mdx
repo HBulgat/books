@@ -1,6 +1,6 @@
 ---
 title: "Skill"
-description: "工具和规则一多，System Prompt 就会爆炸。用 Skill 把做法、脚本和参考资料打包，按需加载给 Agent。"
+description: "工具和规则一多，System Prompt 就会爆炸。用 Skill 把做法、脚本和参考资料打包，按三层渐进式加载给 Agent。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Skill", "Python"]
 category: "agent"
@@ -12,76 +12,94 @@ draft: false
 import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-如果一个 Agent 既要帮你写周报、又要做代码审查、还要处理报销和查数据库，把这 20 件事的注意事项全塞进 System Prompt，很快会出两个问题：
+随着你的 Agent 越做越大，它要干的活从“查天气”变成了 20 种完全不同的事：写周报、做代码审查、审核发票报销、分析数据库慢查询、生成测试数据。
 
-1. **上下文太重**：每次问个“今天几号”，都要先白白吃掉几万字的无关规则。
-2. **规则互相打架**：写周报要求“语言精炼”，写客服邮件要求“语气热情礼貌”，全摊在桌面上模型容易看串。
+如果你把这 20 件事的操作手册全塞进 `SYSTEM_PROMPT`，很快会遇到两个死穴：
 
-**Skill（技能）**的思路很简单：**把每套专业做法单独存成一个文件夹，平时只给模型看目录；真遇到对应任务，再把那本手册翻开塞进上下文。**
+1. **Token 爆炸**：用户只问了一句“今天周几”，你却先白白往接口里塞了 2 万字无关的报销规则和代码审查清单。
+2. **规则打架**：写周报要求“越简短越好”，写客诉回复要求“耐心安抚、分点说明”，全摊在桌面上，模型经常把 A 任务的规矩错套到 B 任务上。
 
+**Skill（技能包）**就是为了治这个毛病：**把每类任务的“固定做法 + 配套脚本 + 参考文档”单独存成一个文件夹；平时只给模型看一句话目录，真干到那件事时，才把对应的那本手册翻开塞进上下文。**
 
-## 一个 Skill 目录长什么样
+## 一个 Skill 目录里面装了什么
 
-在工程里，一个 Skill 通常就是一个包含 `SKILL.md` 的文件夹，按需还可以附带 `scripts/`（配套脚本）和 `references/`（参考资料）：
+在本地项目里，一个标准的 Skill 文件夹通常长这样：
 
 ```text
 skills/
 ├── code-review/
-│   ├── SKILL.md          # 审查标准与步骤说明
-│   └── scripts/lint.py   # 配套静态检查脚本
+│   ├── SKILL.md            # 核心做法说明书（SOP）
+│   └── scripts/lint.py     # 配套静态检查脚本
 └── expense-audit/
-    ├── SKILL.md          # 报销审核规则
-    └── references/policy.md
+    ├── SKILL.md            # 报销审核步骤与红线
+    └── references/policy.md # 详细的报销制度原文
 ```
 
-`SKILL.md` 开头通常用 YAML 写两行元数据（`name` 和 `description`），正文写具体做法（SOP）。
+其中 `SKILL.md` 最前面会用几行简单标签写清楚名字和适用场景，后面才是具体步骤：
 
-## 渐进式披露：三层按需加载
+```markdown
+---
+name: expense-audit
+description: 审核员工差旅与餐饮报销单，核对发票金额与报销制度。
+---
+# 执行步骤
+1. 先读取 `references/policy.md` 确认当前城市住宿上限。
+2. 逐条核对发票日期与金额是否超标。
+3. 超标项标出具体差额，不自动批准。
+```
 
-为了不撑爆上下文，Skill 调度一般分成三层加载（Progressive Disclosure）：
+## 渐进式披露：三层按需打开
 
-1. **第一层（常驻上下文）**：只把所有 Skill 的 `name` 和 `description` 拼进 System Prompt，每个技能只占三五十个 token。
-2. **第二层（命中后加载）**：模型判断某个任务需要 `code-review`，或者路由函数命中了它，程序才去读取 `code-review/SKILL.md` 的完整正文，塞进当前对话。
-3. **第三层（按需读取）**：正文里提到“参考 `references/policy.md`”或“运行 `scripts/lint.py`”，模型真用到时再调工具去读或跑。
+Skill 之所以省钱又稳，靠的是三层加载（工程上叫 Progressive Disclosure，渐进式披露）：
 
-## 用 Python 写一个 Skill 加载器
+1. **第 1 层（目录常驻，极轻）**：程序启动时扫描 `skills/` 文件夹，只把每个技能的 `name` 和 `description` 拼进 System Prompt。就算你有 50 个技能，也只占 1500 字左右。
+2. **第 2 层（命中再读正文）**：用户问“帮我审一下这周的打车报销”，模型看目录觉得该用 `expense-audit`，或者路由器匹配到了关键词，程序才把 `expense-audit/SKILL.md` 的完整正文塞进对话。
+3. **第 3 层（用到再读附件）**：正文里提到“查制度原文请看 `references/policy.md`”，模型需要核对细节时再调用 `read_file` 去读，用不到就不占上下文。
 
-几十行 Python 就能跑通这套机制。扫描本地 `skills/` 目录，平时只暴露目录摘要，被调用时才把完整说明书喂给模型：
+## 用 Python 手写一个 Skill 加载与路由
+
+把 Skill 接进第 0 章的 `run_agent()` 非常容易——只需要把 `use_skill` 注册成一个普通工具就行：
 
 ```python
-import os
 import glob
+import os
 
-def load_skill_catalog(skills_dir="skills"):
-    catalog = {}
+def scan_skills(skills_dir="skills"):
+    registry = {}
     for path in glob.glob(os.path.join(skills_dir, "*", "SKILL.md")):
-        name = os.path.basename(os.path.dirname(path))
+        folder = os.path.basename(os.path.dirname(path))
         with open(path, "r", encoding="utf-8") as f:
-            text = f.read()
-        # 取第一行非空非标记文字当作简短描述
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.startswith("---")]
-        catalog[name] = {
-            "summary": lines[0][:80] if lines else name,
-            "path": path,
-            "content": text,
-        }
-    return catalog
+            content = f.read()
+        # 提取第一句正文作为简介（实际项目可用 yaml 解析 frontmatter）
+        lines = [ln.strip() for ln in content.splitlines() if ln.strip() and not ln.startswith("---")]
+        summary = next((ln for ln in lines if not ln.startswith("name:")), folder)
+        registry[folder] = {"summary": summary[:100], "content": content}
+    return registry
 
-def plugin_use_skill(skill_name, catalog):
-    if skill_name not in catalog:
-        return f"Error: 未找到技能 '{skill_name}'，可用技能：{list(catalog)}"
-    return catalog[skill_name]["content"]
+SKILLS = scan_skills()
+
+def plugin_use_skill(name):
+    if name not in SKILLS:
+        return f"Error: 找不到技能 '{name}'，当前可用：{list(SKILLS)}"
+    return SKILLS[name]["content"]
 ```
 
-把 `use_skill` 当成一个普通工具注册给 Agent 就行——模型看目录觉得需要用哪个技能，就调一下 `use_skill("code-review")`，说明书立刻就会出现在下一轮的 `Observation` 里。
+在 `SYSTEM_PROMPT` 里只放目录：
 
-## Skill 和 Tool、MCP 的区别
+```python
+catalog_lines = [f"- {k}: {v['summary']}" for k, v in SKILLS.items()]
+SYSTEM_PROMPT += "\n\n可用技能目录（需要时调用 use_skill(name) 获取详细步骤）：\n" + "\n".join(catalog_lines)
+```
 
-- **Tool** 是单个动作（比如 `read_file`、`run_sql`）。
-- **MCP** 是连接外部 Tool 的统一接口标准。
-- **Skill** 是“怎么组合这些 Tool 把某一类活干漂亮”的说明书和脚手架。
+这样一来，**不管以后往 `skills/` 文件夹里新加多少套复杂工作流，主循环和工具注册代码一行都不用改**，模型自己就会按目录去翻对应的说明书。
 
-下面可以输入或选一个任务，看路由怎么命中 Skill 并一步步展开步骤：
+## 理清三个容易搞混的词
+
+- **Tool（工具）**：单个具体动作，比如 `read_file`、`calc`、`send_email`。
+- **MCP**：把外部 Tool 插进 Agent 的统一接口标准。
+- **Skill（技能）**：教模型“遇到某类任务时，先调哪个 Tool、注意什么坑、最后输出什么格式”的操作手册。
+
+下面可以输入或选一个任务，看路由怎么命中 Skill 并一步步展开执行轨迹：
 
 <ReActSkillRouterLab />
 

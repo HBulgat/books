@@ -1,6 +1,6 @@
 ---
 title: "MCP"
-description: "M 个 Agent 对接 N 个工具的适配噩梦怎么解决？拆解 MCP 的三层架构、三种能力原语和 JSON-RPC 通信。"
+description: "M 个 Agent 对接 N 个工具的适配噩梦怎么解决？从零看懂 MCP 的三层结构、三种能力原语、stdio 进程通信与 Python 实战。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "MCP", "JSON-RPC", "Python"]
 category: "agent"
@@ -22,60 +22,78 @@ import McpProtocolLab from "../../components/McpProtocolLab.astro";
 import McpPlugDiagram from "../../components/McpPlugDiagram.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-假如你有 3 个 AI 应用（终端助手、网页客服、IDE 插件），要接 5 个数据源（GitHub、Postgres、本地文件、Slack、日历）。没有统一标准时，你得写 `3 × 5 = 15` 套胶水代码。
+前面几章里，工具都是我们自己在 Python 字典里手写的。
 
-**MCP（Model Context Protocol）**做的事，就是把 `M × N` 变成 `M + N`：工具提供方写一次 MCP Server，AI 应用写一次 MCP Client，两边按同一套 JSON-RPC 协议对话。
+真开始做实际项目，你很快会遇到一个麻烦：手头有 3 个 AI 应用（终端助手、网页客服、IDE 插件），同时要接 4 个外部系统（本地文件、GitHub、MySQL 数据库、公司日历）。
+
+没有统一协议时，每个应用接每个工具都得单独写一套适配代码，一共要写 `3 × 4 = 12` 套。**MCP（Model Context Protocol）**干的事就像电脑上的 **USB-C 接口**：两边约定同一套插头格式，应用只写一次对接，工具也只写一次包装，12 套对接立刻变成 `3 + 4 = 7` 套。
 
 <McpPlugDiagram />
 
+## 三个角色：Host、Client、Server
 
-## 三层结构：Host、Client、Server
+零基础刚看 MCP 文档最容易晕的就是这三个词，其实对应到日常生活特别好懂：
 
-- **Host**：AI 应用本体（比如 Claude Desktop、Cursor，或你自己写的 Python 主程序）。它掌控全局权限，决定哪些工具能连、哪些操作要弹框确认。
-- **Client**：由 Host 创建，**一对一**连着某一个 Server。Client 负责握手协商、收发 JSON-RPC 消息。
-- **Server**：真正干活的外部进程或服务。一个 Server 只能看到 Host 明确传给它的那次请求参数，**看不到完整的用户聊天记录，也看不到其他 Server**——这是很关键的安全隔离。
+- **Host（总控台）**：你打开的 AI 软件本体，比如 Cursor 编辑器、Claude Desktop，或者你自己写的 Python 主程序。它管全局权限，决定哪些工具能连、高危操作要不要弹框问人。
+- **Client（专属接线员）**：由 Host 在内部创建出来，**一对一**连着某一个工具服务。它只负责按规范发请求、收回复，不参与业务判断。
+- **Server（外部工具箱）**：真正提供某项能力的独立程序，比如“专门读写本地文件的 Server”或“专门查 GitHub 的 Server”。
 
-## Server 能暴露三种东西
+这里有一条很重要的安全设计：**每个 Server 都是隔离的**。查天气的 Server 看不到你的完整聊天记录，也看不到你连的数据库 Server 里有什么数据，它只能收到 Host 明确发给它的那一次工具参数。
 
-很多人以为 MCP 只有工具，其实规范里定义了三种原语：
+## 工具箱能提供哪三种东西
 
-1. **Tools（模型控制）**：类似函数，比如 `search`、`run_sql`、`write_file`，由大模型决定什么时候调。
-2. **Resources（应用控制）**：类似只读文件或数据 URI（比如 `file:///logs/app.log`），由宿主应用决定什么时候拉取并塞进上下文。
-3. **Prompts（用户控制）**：Server 预置好的提示词模板，用户在 UI 里直接点选触发（比如斜杠命令 `/review-pr`）。
+很多人以为 MCP 只能暴露函数，其实规范里把能力分成三种：
 
-## 通信方式：stdio 与 Streamable HTTP
+1. **Tools（模型自己调的函数）**：比如 `search`、`run_sql`、`write_file`。大模型觉得需要时，自己在循环里发起调用。
+2. **Resources（只读资料）**：类似文件或网页地址（比如 `file:///logs/error.log`）。一般由软件界面或用户选好后，直接塞进上下文给模型看。
+3. **Prompts（预置提示词模板）**：工具箱作者提前写好的常用指令（比如 `/review-pr` 代码审查模板），用户在界面里点一下就能直接套用。
 
-- **stdio（本地进程）**：Host 用 `subprocess.Popen` 启动一个本地命令（比如 `python3 weather_server.py`），通过标准输入 `stdin` 写一行 JSON 发请求，从标准输出 `stdout` 读一行 JSON 收响应。
-- **Streamable HTTP（远程服务）**：Server 跑在远程服务器上，Client 通过 HTTP POST 发请求，支持用 SSE（Server-Sent Events）流式推回进度和结果。
+## 消息怎么传过去：本地管道 vs 网络
 
-## 一次工具调用的真实数据包
+MCP 基于 **JSON-RPC 2.0** 格式通信——说白了就是用标准 JSON 写请求，每个请求带一个编号 `id`，对面干完活带着同一个 `id` 把结果吐回来，这样并发好几个请求也不会乱套。
 
-连上 Server 后，通常先发 `initialize` 握手，再发 `tools/list` 拿到工具列表和 `inputSchema`：
+把这些 JSON 送过去，常见有两种方式：
 
-```json
-{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
-```
+- **stdio（本地标准输入输出）**：最常用！AI 软件直接在后台用命令行启动一个本地脚本（比如 `python3 my_mcp_server.py`），通过键盘输入管道（`stdin`）写一行 JSON 过去，从屏幕输出管道（`stdout`）读一行 JSON 回来。不需要开端口，也不用配 HTTPS。
+- **Streamable HTTP（远程网络服务）**：当工具部署在公司内网服务器上时，Client 通过 HTTP POST 发请求，服务器可以用流式响应一点点推回进度。
 
-真要执行时发 `tools/call`：
+## 看懂一次完整的对话过程
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 2,
-  "method": "tools/call",
-  "params": {"name": "search", "arguments": {"query": "MCP 教程"}}
-}
-```
-
-Server 处理完后，带着同一个 `id: 2` 返回 `content` 数组和 `isError` 标志。
-
-在下面点几个按钮，看 JSON-RPC 数据包怎么穿过三层，以及沙箱怎么拦下危险代码：
+点下面几个按钮，看请求怎么穿过三层，以及最上面的大白话翻译：
 
 <McpProtocolLab />
 
-## 用 Python 写一个迷你 MCP Server
+## 用 Python 手写一个最小 Client 连 Server
 
-下面这份脚本用纯 Python 实现了一个迷你的 MCP 风格 Server，包含 `tools/list`、`tools/call`、白名单代码执行和 `subprocess` 超时隔离：
+很多教程只讲概念不写 Client，其实用 Python 标准库 `subprocess` 就能自己写一个连接本地 MCP Server 的小客户端，一共不到 20 行：
+
+```python
+import json
+import subprocess
+
+# 1. 启动本地 MCP Server 子进程，用 stdin/stdout 管道通信
+proc = subprocess.Popen(
+    ["python3", "examples/mcp_mini.py"],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    text=True,
+)
+
+def rpc_call(req_id, method, params=None):
+    packet = json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params or {}})
+    proc.stdin.write(packet + "\n")
+    proc.stdin.flush()
+    reply = proc.stdout.readline()
+    return json.loads(reply)
+
+# 2. 先问 Server 有哪些工具，再调用其中一个
+tools_resp = rpc_call(1, "tools/list")
+call_resp = rpc_call(2, "tools/call", {"name": "search", "arguments": {"query": "MCP"}})
+```
+
+看懂这 20 行，你就彻底明白 MCP 没有任何黑魔法：它本质上就是**两个进程之间用 JSON 文本一问一答的约定**。
+
+下面这份脚本实现了对应的 Server 端，包含 `tools/list`、`tools/call`、白名单代码执行和 1 秒超时沙箱隔离：
 
 <CollapsibleCode
   src="examples/mcp_mini.py"

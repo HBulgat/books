@@ -1,8 +1,8 @@
 ---
 title: "多 Agent"
-description: "单 Agent 扛不住时怎么拆？拆解编排器-工人、交接、评审修改三种架构，以及子 Agent 上下文隔离怎么写。"
+description: "单 Agent 扛不住时怎么拆？拆解编排器-工人、交接、评审修改三种架构，以及子 Agent 上下文隔离与并发实现。"
 pubDate: 2026-12-06
-tags: ["AI Agent", "Multi-Agent", "架构"]
+tags: ["AI Agent", "Multi-Agent", "架构", "Python"]
 category: "agent"
 series: "从零手搓 AI Agent"
 order: 8
@@ -12,17 +12,19 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-很多新手一上来就想搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”互相开会。
+很多新手一上来就想搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”互相在群里开会。
 
-真跑起来往往会发现：四个 Agent 互相客套半天，烧掉十倍 Token，干的活还不如一个配置得当的单 Agent。**工程上的第一原则是：能用单 Agent + 多个工具解决的，绝不拆成多 Agent。**
+真跑起来往往会发现：四个 Agent 互相客套半天，烧掉十倍 Token，干的活还不如一个配置得当的单 Agent。而且一旦其中一个理解偏了，后面三个全跟着跑偏。
+
+**工程上的第一原则是：能用单 Agent + 多个工具解决的，绝不拆成多 Agent。**
 
 ## 真正需要多 Agent 的三个信号
 
-只有遇到下面这三种情况，拆分才划算：
+只有遇到下面这三种情况，拆成多 Agent 才真正划算：
 
-1. **上下文隔离**：主 Agent 需要同时调研 5 个网页或翻 30 个代码文件。如果全在主对话里读，几万字中间过程会把主上下文彻底淹没；派 5 个子 Agent 各自拿着空白的 `messages=[]` 去读，最后每人只交回 200 字结论，主 Agent 的桌面就干净得多。
-2. **高度并行**：几个子任务互不依赖（比如同时分析 4 家公司的财报），并发跑完能把总耗时从 2 分钟压到 30 秒。
-3. **对抗评审**：写方案的 Agent 和挑刺的 Agent 分开。让同一个模型在同一个对话里“自己夸自己再自己改”，往往下不去手；新开一个只带评审标准的 Critic Agent 效果好得多。
+1. **上下文会互相污染**：主 Agent 需要同时调研 5 个网页或翻 30 个代码文件。如果全在主对话里读，几万字中间过程会把主上下文彻底淹没；派 5 个子 Agent 各自拿着空白的 `messages=[]` 去读，最后每人只交回 200 字结论，主 Agent 的桌面就干净得多。
+2. **高度并行节省时间**：几个子任务互不依赖（比如同时分析 4 家公司的财报），并发跑完能把总耗时从 2 分钟压到 30 秒。
+3. **对抗评审（避免自己批改自己）**：让同一个模型在同一个对话里“自己写完方案又自己挑刺”，它往往下不去手；新开一个只拿评审标准的 Critic Agent，更容易挑出真毛病。
 
 ## 三种常见协作模式
 
@@ -36,24 +38,51 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
   ]}
 />
 
-## 用 Python 写一个子 Agent 工具
+## 用 Python 实现“编排器 + 并发子 Agent”
 
-在代码里，“派发子 Agent”其实特别简单——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行**：
+在代码里，“派发子 Agent”其实特别直观——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行**。如果需要同时跑多个子任务，用 Python 标准库 `concurrent.futures` 就能并发执行：
 
 ```python
-def plugin_delegate(sub_goal):
-    # 关键：子 Agent 必须拥有全新的空白 messages，不继承主对话的冗余历史
-    result = run_subagent(goal=sub_goal, max_steps=5)
-    # 只返回最终结论字符串，绝不把子 Agent 中间调工具的记录传回主 Agent
-    return f"子任务结论：{result}"
+from concurrent.futures import ThreadPoolExecutor
+
+def run_subagent(sub_goal):
+    # 关键：子 Agent 拥有全新的空白 messages，绝不继承主对话的历史垃圾
+    # 且子 Agent 的工具表里不再包含 delegate，防止无限套娃
+    return run_agent(sub_goal, max_steps=5, allow_delegate=False)
+
+def plugin_parallel_research(sub_goals):
+    """主 Agent 一次传入多个子任务列表，并发跑完后汇总简短结论返回。"""
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(run_subagent, sub_goals))
+    lines = [f"- 任务【{g}】结论：{r}" for g, r in zip(sub_goals, results)]
+    return "\n".join(lines)
 ```
 
-只要主 Agent 觉得某个子活太脏、太长（比如“去把 `src/` 目录下所有包含支付逻辑的文件找出来并总结接口”），它就会调一次 `delegate(sub_goal=...)`。子 Agent 在自己的沙箱和空白上下文里翻几十次文件，最后只吐回一段 200 字的接口清单。
+再看一个“生成 - 评审循环”的极简写法，非常适合写代码或写长文：
 
-## 最常见的两个坑
+```python
+def generate_and_review(task, max_rounds=3):
+    draft = call_llm_text([{"role": "user", "content": f"完成任务：{task}"}])
 
-- **传话失真（Telephone Game）**：主 Agent 派活时没把关键约束（比如“今天日期”“文件编码要求”）写进 `sub_goal`，子 Agent 根本看不见主对话，干完才发现方向错了。
-- **没有全局熔断**：A 调 B、B 又调 A，或者外层 5 步乘以里层 8 步，一不小心跑出 40 次模型调用。子 Agent 必须禁止再递归创建孙 Agent，且整个任务树要共享一个总步数/预算上限。
+    for r in range(1, max_rounds + 1):
+        critique = call_llm_json([{
+            "role": "user",
+            "content": f"任务：{task}\n当前草稿：{draft}\n请严格打分，返回 {{\"pass\": true/false, \"feedback\": \"...\"}}",
+        }])
+        if critique.get("pass"):
+            return draft
+        draft = call_llm_text([{
+            "role": "user",
+            "content": f"任务：{task}\n上一版草稿：{draft}\n修改意见：{critique['feedback']}\n请重写。",
+        }])
+    return draft
+```
+
+## 最容易踩的三个坑
+
+- **把子 Agent 的整段过程传回主 Agent**：Worker 干活时搜了 20 次网页、报了 3 次错，这些中间过程绝对不能塞回主上下文，只交回**结论 + 关键数据/链接**。
+- **传话失真（Telephone Game）**：子 Agent 看不到主对话，主 Agent 派活时如果偷懒只写“去查一下那个公司”，子 Agent 根本不知道“那个公司”是谁。派活指令必须自包含（Self-contained）。
+- **没有全局预算上限**：外层跑 5 步，每步里层再跑 8 步，一不小心调了 40 次大模型，一定要设共享的总步数或费用熔断。
 
 <ChoiceLab
   eyebrow="判断一下"

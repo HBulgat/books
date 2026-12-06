@@ -1,6 +1,6 @@
 ---
 title: "Claude Code 剖析"
-description: "拆解 Claude Code 这种终端 Coding Agent 的真实设计：单主循环、Unix 工具集、CLAUDE.md 记忆与局部精准编辑。"
+description: "拆解 Claude Code 这种终端 Coding Agent 的真实设计：单主循环、Unix 工具集、CLAUDE.md、精确编辑、自动压缩与权限分级。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Claude Code", "Coding Agent"]
 category: "agent"
@@ -12,57 +12,175 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-前面学完循环、上下文、Tool Calling、Skill、Memory 和 Harness，来看一个把这些零件拼得特别克制、却非常好用的真实产品：**Claude Code**。
+前面学完循环、上下文、Tool Calling、Skill、Memory 和 Harness，现在来看一个把这些零件拼得特别克制、却非常好用的真实产品：**Claude Code**。
 
-很多人打开它之后会惊讶：没有炫酷的节点连线图，也没有“产品/研发/测试”多角色聊天面板，就是一个黑框终端，为什么改起真实大仓库这么稳？
+很多人第一次打开它都会惊讶：没有炫酷的流程图画布，也没有“产品经理 / 架构师 / 测试工程师”多角色聊天框，就是一个黑框终端，为什么改起几十万行的真实仓库反而这么稳？
 
-## 1. 一条扁平的主循环 + Unix 工具集
+答案不在花哨的界面，而在它把第 0 到第 9 章讲的每一条工程原则都落到了实处。
 
-Claude Code 的骨架就是一个扁平的单主循环，配上几个贴近操作系统的基础工具：
+## 1. 一条扁平的主循环 + 6 个 Unix 原语工具
 
-- **找和读**：`Glob`（按通配符找文件）、`Grep`（按正则全文搜代码）、`Read`（只读指定起止行，不把 3000 行全吐出来）。
+Claude Code 的骨架没有任何神秘的多层状态机，就是一条扁平的 `while` 主循环，配上 6 个贴近操作系统的基础工具：
+
+- **找和读**：`Glob`（按通配符找文件路径）、`Grep`（按正则全文搜代码）、`Read`（按起止行号读文件，默认截断，不把 3000 行全吐进上下文）。
 - **改和写**：`Edit`（精确替换一小段旧文本）、`Write`（新建文件）。
-- **跑和查**：`Bash`（直接跑 `pytest`、`npm run build`、`git diff`）。
+- **跑和查**：`Bash`（直接执行 `pytest`、`npm run build`、`git diff`）。
 
-它没有给每种语言、每种框架单独包几十个专用工具，而是把 `Bash` 和 `Grep` 直接交给模型——模型平时受过海量命令行和代码训练，自己就会像工程师一样先 `grep` 定位，再 `read` 几行，改完立刻跑测试看报错。
+它没有为 Python、Go、React、Docker 各自封装几十个专用工具，而是把最基础的搜索、读写和命令行交给模型。因为大模型在预训练和微调阶段见过海量命令行和代码库，它天然知道先 `Grep` 定位符号，再 `Read` 局部几行，改完立刻跑 `Bash` 看测试报错。
+
+用不到 70 行 Python，就能把这套核心工具箱复刻出来（注意每一步都在防上下文爆炸）：
+
+```python
+import glob as py_glob
+import re
+import subprocess
+from pathlib import Path
+
+def tool_glob(pattern):
+    matches = sorted(py_glob.glob(pattern, recursive=True))
+    return "\n".join(matches[:100]) or "无匹配文件"
+
+def tool_grep(regex, path="."):
+    hits = []
+    pattern = re.compile(regex)
+    for file_path in Path(path).rglob("*"):
+        if not file_path.is_file() or ".git" in file_path.parts:
+            continue
+        try:
+            lines = file_path.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        for idx, line in enumerate(lines, 1):
+            if pattern.search(line):
+                hits.append(f"{file_path}:{idx}: {line[:120]}")
+                if len(hits) >= 50:
+                    return "\n".join(hits) + "\n...(结果已截断至 50 条)"
+    return "\n".join(hits) or "未找到匹配"
+
+def tool_read(path, start_line=1, limit=120):
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    end_line = min(len(lines), start_line - 1 + limit)
+    chunk = [f"{i + 1}: {lines[i]}" for i in range(start_line - 1, end_line)]
+    return "\n".join(chunk) + f"\n(共 {len(lines)} 行，当前显示 {start_line}-{end_line})"
+
+def tool_bash(cmd):
+    try:
+        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+        out = (res.stdout + res.stderr).strip()
+        if len(out) > 3000:
+            out = out[:1200] + "\n...[中间省略]...\n" + out[-1200:]
+        return f"exit_code={res.returncode}\n{out}"
+    except subprocess.TimeoutExpired:
+        return "Error: 命令执行超过 30 秒已超时"
+```
+
+注意两个细节：`tool_read` 带了行号和 `limit` 上限，`tool_bash` 带了 `timeout=30` 和首尾截断。这样就算模型不小心 `cat` 了一个 5 万行的日志文件或者跑了个死循环命令，主循环也不会直接卡死或爆 Token。
 
 <StepFlow
   eyebrow="工程细节"
   title="Claude Code 身上最值得抄的 4 个设计"
   steps={[
     { title: "CLAUDE.md 项目记忆", body: "仓库根目录放一份纯文本规范，写清怎么跑测试、用什么包管理器、哪些目录别碰。每次会话自动读进 System Context。" },
-    { title: "自动压缩（Auto-Compaction）", body: "上下文快满时，自动把早先试错的对话压成摘要，但保留“最近改过哪些文件”和“当前做到哪一步”，不会越聊越失忆。" },
+    { title: "自动压缩（Auto-Compaction）", body: "上下文用到 80% 左右时，自动把早先试错的对话压成摘要，但保留“最近改过哪些文件”和“当前做到哪一步”。" },
     { title: "Subagent 只读探索", body: "需要满仓库翻几十个文件找线索时，拉起一个只读子 Agent 去翻，主对话只收回来一条简洁的定位结论。" },
-    { title: "分级权限拦截", body: "读文件、列目录直接放行；改文件、跑写操作或网络命令弹出来让人点一次确认，也可按前缀配置白名单。" },
+    { title: "分级权限拦截", body: "读文件、列目录直接放行；改文件、跑写操作或网络命令弹出来让人点一次确认，也可按命令前缀配置白名单。" },
   ]}
 />
 
 ## 2. 为什么 Edit 要用“旧文本精确替换”
 
-新手写改代码工具时，常让模型输出整份新文件去覆盖。文件一旦超过 300 行，不仅慢、烧 Token，模型还经常偷懒在中间写一行 `// ... 其余代码省略 ...`，直接把你的源码删光。
+新手自己写改代码工具时，最容易踩的坑是让模型输出“整份新文件”直接覆盖原文件。文件一旦超过 300 行，就会同时出现三个灾难：
 
-更好的写法是要求模型只传 `old_string` 和 `new_string`，Python 校验 `old_string` 在原文件里**只出现过恰好 1 次**才执行替换；出现 0 次或多次就返回 `Error`，逼着模型先去 `Read` 准确行号再改：
+1. **极慢且烧钱**：只改 2 行代码，却要让模型重新吐出 500 行全文。
+2. **模型偷懒截断**：模型经常在文件中间写一行 `// ... 其余代码保持不变 ...`，覆盖之后直接把你的源码删光。
+3. **行号漂移**：如果按行号替换，连续改两处时第二处的行号早就变了。
+
+更好的做法是要求模型只传 `old_string` 和 `new_string`，Python 校验 `old_string` 在原文件里**只出现过恰好 1 次**才执行替换；出现 0 次或多次就返回 `Error`，逼着模型先去 `Read` 准确内容、多带两行上下文再改：
 
 ```python
-def plugin_edit(path, old_string, new_string):
-    with open(path, "r", encoding="utf-8") as f:
-        content = f.read()
+def tool_edit(path, old_string, new_string):
+    file_path = Path(path)
+    content = file_path.read_text(encoding="utf-8")
     count = content.count(old_string)
     if count == 0:
-        return "Error: 未在文件中找到匹配的 old_string，请先 Read 确认内容"
+        return "Error: 未找到匹配的 old_string，请先调用 tool_read 确认原文与缩进"
     if count > 1:
-        return f"Error: 找到 {count} 处匹配，请扩大上下文范围使其唯一"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(content.replace(old_string, new_string, 1))
+        return f"Error: 找到 {count} 处相同片段，请在 old_string 中多带上下各两行使其唯一"
+    file_path.write_text(content.replace(old_string, new_string, 1), encoding="utf-8")
     return f"已更新 {path}"
 ```
+
+## 3. CLAUDE.md：把项目常识写进启动上下文
+
+同一个团队里，不同仓库的规矩完全不同：有的用 `pytest`，有的用 `uv run pytest`；有的禁止直接改 `migrations/` 下的数据库迁移文件。每次开新对话都让人重新叮嘱一遍，既烦又容易漏。
+
+Claude Code 的解法极其朴素——在仓库根目录放一个 `CLAUDE.md`，启动时自动拼进 System Prompt 末尾：
+
+```markdown
+# 项目规范
+- 运行单测：uv run pytest -q
+- 代码风格：Python 3.12，禁止新增第三方依赖
+- 禁止修改：db/migrations/ 下的历史文件
+```
+
+这本质上就是第 5 章讲的**项目级 Skill + 第 6 章的持久化记忆**的极简落地：不用搞向量数据库，一份跟着 Git 走的 Markdown 文件，全团队共享，模型每次开工前先读一遍。
+
+## 4. 自动压缩（Auto-Compaction）与只读 Subagent
+
+改一个复杂的 Bug 往往要跑十几轮 `Grep -> Read -> Edit -> Bash`。第 2 章算过，只要跑到第 15 轮，前面读过的源码和报错日志就会把上下文塞满。
+
+当上下文接近阈值（比如窗口的 80%）时，主循环会自动触发一次压缩，把早期的工具调用过程压成一份结构化摘要，但**强行保留三样东西**，防止压缩完失忆：
+
+```python
+def maybe_compact(messages, max_chars=60000):
+    total_chars = sum(len(str(m)) for m in messages)
+    if total_chars < max_chars:
+        return messages
+
+    system_msg = messages[0]
+    recent_msgs = messages[-6:]  # 保留最近几轮真实对话与报错
+    history_text = "\n".join(str(m) for m in messages[1:-6])
+
+    summary = call_llm_summarizer(
+        "请压缩以下调试过程，必须保留：1) 用户原始目标；2) 已修改的文件路径；3) 尚未解决的报错。\n"
+        + history_text
+    )
+    return [system_msg, {"role": "user", "content": f"[历史压缩摘要]\n{summary}"}] + recent_msgs
+```
+
+而当任务一开始需要先搞清楚“用户登录鉴权到底经过哪几个文件”时，如果直接在主对话里连着 `Glob` + `Read` 20 个无关文件，主上下文还没开始写代码就脏了一半。此时派一个**只有 `Glob`/`Grep`/`Read` 权限的只读 Subagent** 去翻，最后只把“核心逻辑在 `auth/jwt.py:42-88`”这 5 行结论带回来，主对话就能一直保持清爽。
+
+## 5. 分级权限：读放行、写确认、危险命令直接拦
+
+把 `Bash` 交给模型，安全上绝对不能裸奔。Claude Code 把操作分成三档：
+
+```python
+READ_ONLY_TOOLS = {"tool_glob", "tool_grep", "tool_read"}
+BASH_ALLOW_PREFIXES = ("pytest", "git status", "git diff", "ls")
+DANGEROUS_PATTERNS = ("rm -rf", "sudo ", "curl ", "| sh")
+
+def check_permission(tool_name, args):
+    if tool_name in READ_ONLY_TOOLS:
+        return True
+    if tool_name == "tool_bash":
+        cmd = args.get("cmd", "").strip()
+        if any(p in cmd for p in DANGEROUS_PATTERNS):
+            return False  # 高危命令直接拒绝
+        if cmd.startswith(BASH_ALLOW_PREFIXES):
+            return True   # 只读/测试白名单命令免确认
+    # 写文件或白名单外的命令，交给人拍板
+    ans = input(f"[权限确认] 允许执行 {tool_name}({args})? [y/N]: ")
+    return ans.strip().lower() == "y"
+```
+
+只读操作全自动飞奔，测试命令进白名单省去反复点击，一旦要改文件或执行未知命令就停下来让人看一眼。这就是“既好用又不敢乱删库”的平衡点。
 
 <ChoiceLab
   eyebrow="原理思考"
   title="为什么终端 Coding Agent 比网页框复制粘贴强那么多？"
   prompt="模型用的是同一个模型，差异出在哪里？"
   options={[
-    { label: "A. 终端能把“改代码 → 跑测试 → 看报错 → 再改”的反馈循环闭环起来", result: "对。网页框里是人在充当循环；终端 Agent 自己拿到了编译和测试的真实 Observation。" },
+    { label: "A. 终端能把“改代码 -> 跑测试 -> 看报错 -> 再改”的反馈循环闭环起来", result: "对。网页框里是人在充当循环；终端 Agent 自己拿到了编译和测试的真实 Observation。" },
     { label: "B. 因为终端字体是黑色的，模型推理更快", result: "当然不是，核心在可自动验证的闭环反馈。" },
   ]}
 />

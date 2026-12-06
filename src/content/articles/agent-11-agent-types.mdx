@@ -1,6 +1,6 @@
 ---
 title: "Agent 类型"
-description: "Coding Agent、办公 Agent、Personal Agent 虽然底层都是循环加工具，但反馈机制、风险边界和记忆重心完全不同。"
+description: "Coding Agent、办公 Agent、Personal Agent 虽然底层都是循环加工具，但反馈机制、权限模型和记忆重心完全不同。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Coding Agent", "Personal Agent", "办公 Agent"]
 category: "agent"
@@ -12,9 +12,16 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-市面上的 Agent 产品五花八门，但如果用同一套架构去硬套所有场景，十有八九会翻车。
+市面上的 Agent 产品五花八门，但很多团队一上来就想做一套“万能通用架构”硬套所有场景，最后往往两头不讨好。
 
-按落地领域分，目前最常见的是三类：**Coding Agent**、**办公 Agent** 和 **Personal Agent**。它们的核心区别，在于**外部环境能不能立刻给出对错反馈**，以及**出错后的代价能不能撤回**。
+按落地场景分，最常见的是三类：**Coding Agent**、**办公 Agent** 和 **Personal Agent**。它们底层的 `while` 循环一模一样，真正把它们区分开的，是**外部环境能不能立刻给出对错反馈**，以及**出错之后的代价能不能撤回**。
+
+| 维度 | Coding Agent | 办公 Agent | Personal Agent |
+| :--- | :--- | :--- | :--- |
+| 反馈来源 | 编译器、单测、Linter（客观硬反馈） | 人工审批、业务规则校验（主观/软反馈） | 用户偏好与长期使用反馈 |
+| 错误代价 | 低（Git 一行命令回滚，沙箱隔离） | 极高（错发客户邮件、错打款无法撤回） | 中等（订错时间、提醒打扰人） |
+| 工程重心 | 代码检索、局部编辑、自动跑测 | RBAC 权限隔离、草稿先行、审批流 | 长期 Memory、多端触达、定时唤醒 |
+| 典型耗时 | 几十秒到十几分钟异步推进 | 几秒查数 + 等待人工拍板 | 跨天甚至跨月的持续陪伴 |
 
 <StepFlow
   eyebrow="三类对比"
@@ -28,23 +35,82 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 ## 1. Coding Agent：最先大规模跑通的赛道
 
-写代码之所以最适合做 Agent，是因为计算机工程里早就建好了全套自动验收工具：Linter、编译器、单元测试、`git diff`。
+写代码之所以最适合做 Agent，是因为计算机工程在过去几十年里早就建好了全套自动验收工具：编译器、类型检查、单元测试和 Git。
 
-模型只要改完代码跑一遍测试，就能拿到极其明确的 `Observation`。工程上最该打磨的是：**代码检索速度**（Ripgrep / AST）、**局部精准编辑**和**隔离沙箱**（防止跑测试时误删系统文件）。
+模型改完代码，只要跑一遍 `pytest`，退出码是 `0` 还是 `1`、第几行抛了什么异常，全都清清楚楚写在 `Observation` 里。不需要人盯着，Agent 自己就能循环迭代 5 到 10 轮把 Bug 修绿。
 
-## 2. 办公 Agent：权限和审批比模型智商更关键
+工程上，Coding Agent 的核心防线是**把改动关在工作区或沙箱里**，并拿测试结果当唯一验收标准：
 
-企业办公场景常见需求是：读完上周客户邮件、查一下库存表格、核对 ERP 报价、起草合同并发送审批。
+```python
+import subprocess
 
-这里的难点根本不在模型够不够聪明，而在于：
-- **权限边界**：Agent 替张三干活时，绝对不能越权读到李四的薪资表。
-- **操作可逆性**：读资料、建草稿、做摘要都可以全自动；**只要涉及发外部邮件、改账单、删文件、提交付款，Harness 必须卡死在最后一步，弹出确认卡片让人拍板。**
+def verify_code_change():
+    # 先跑单测，拿到客观的退出码和报错栈
+    test_res = subprocess.run(["pytest", "-q"], capture_output=True, text=True, timeout=60)
+    if test_res.returncode == 0:
+        diff = subprocess.run(["git", "diff", "--stat"], capture_output=True, text=True).stdout
+        return f"PASS: 测试全部通过。\n变更概览：\n{diff}"
+    return f"FAIL (exit={test_res.returncode}):\n{test_res.stdout}\n{test_res.stderr}"
+```
 
-## 3. Personal Agent：靠记忆和主动性吃饭
+只要有这层硬反馈，哪怕中途某一步改偏了，模型下一轮看到 `FAIL` 也能自己调头，或者用 `git checkout -- .` 退回干净状态重来。
 
-个人助理类 Agent 处理的是琐碎但高频的事：记住你“不吃香菜”“周三晚上要健身”“下周飞北京喜欢靠窗座位”，并结合你的日历和邮件，在合适的时候主动提醒你或先草拟好回复。
+## 2. 办公 Agent：权限隔离与“草稿先行”比模型智商更关键
 
-它对延迟不太敏感，但对**长期记忆（Memory）**和**固定习惯复用（Skill）**要求极高——如果聊十次还得重新交代一遍自己的偏好，用户很快就会放弃。
+企业办公场景的典型需求是：读上周的客户邮件、查一下库存表格、核对 ERP 报价单、起草合同并发送审批。
+
+这里的难点根本不在模型够不够聪明，而在于两个硬约束：
+
+1. **权限绝对不能靠提示词约束**：绝对不能在 System Prompt 里写“你现在服务张三，不要读取李四的薪资表”——提示词防不住越权。**当前登录用户的身份和权限（RBAC）必须在 Python 工具层强制注入和校验**，模型甚至看不到越权查询的参数入口。
+2. **读和起草全自动，提交和发送必须卡在确认门外**：生成摘要、拉报表、新建邮件草稿都可以直接跑；一旦涉及发外部邮件、改账单、发起打款，工具函数不能直接执行，而是返回一张“待确认单”，等人类点下确认按钮再真正提交：
+
+```python
+def execute_office_action(user_role, action, payload, confirmed=False):
+    # 1. 权限校验写在代码里，绝不信任模型传来的角色参数
+    if action == "approve_payout" and user_role != "finance_manager":
+        return "Error: 当前账号无财务打款审批权限"
+
+    # 2. 对外/资金等不可逆动作，未确认前只生成预览单
+    irreversible_actions = {"send_external_email", "approve_payout", "delete_record"}
+    if action in irreversible_actions and not confirmed:
+        return {
+            "status": "PENDING_CONFIRMATION",
+            "preview": f"即将执行 [{action}]，参数：{payload}。请人类确认后再提交。"
+        }
+
+    return commit_to_erp(action, payload)
+```
+
+这就是为什么成熟的办公 Agent 都会把“写邮件”拆成 `create_draft`（自动）和 `send_message`（弹窗确认）两个动作——宁可多点一次鼠标，也不能让幻觉把报价单发错客户。
+
+## 3. Personal Agent：靠长期记忆与主动唤醒吃饭
+
+个人助理类 Agent 面对的不是代码仓库，也不是严格的 ERP 表单，而是个人生活流：日程、聊天消息、订票习惯、饮食忌口、待办事项。
+
+它有两个和前两类完全不同的特点：
+- **没有标准答案，但极其看重个人偏好**：如果每聊十次还得重新告诉它“我周三晚上要健身”“我不吃香菜”“报销发票要保存 PDF”，用户很快就会弃用。所以第 6 章的**分层 Memory** 和第 5 章的**习惯 Skill** 是它的命根子。
+- **不能永远等人开口才动**：很多个人事务需要“主动性”——比如每天早上 8 点半扫一眼今天的日历和昨晚的重要邮件，只在真有冲突或紧急事项时推一条简短提醒，平时保持安静不打扰。
+
+在代码实现上，这就是在主循环外面套一个定时触发的检查器（常被称为 Heartbeat 或定时任务）：
+
+```python
+def morning_heartbeat(now_str, memory_store, calendar_events, unread_emails):
+    urgent = [e for e in unread_emails if e.get("is_important")]
+    if not calendar_events and not urgent:
+        return "SILENT"  # 没事发生就静默，不骚扰用户
+
+    prefs = memory_store.search("日程 提醒 偏好")
+    prompt = (
+        f"当前时间：{now_str}\n用户偏好：{prefs}\n"
+        f"今日日程：{calendar_events}\n重要未读邮件：{urgent}\n"
+        "请用不超过 100 字总结今天最需要注意的两件事，有日程冲突请直接标出。"
+    )
+    brief = call_llm([{"role": "user", "content": prompt}])
+    notify_user(brief)
+    return "NOTIFIED"
+```
+
+把这三类放到一起看，规律就很清晰了：**做 Coding Agent 要打磨反馈闭环和沙箱，做办公 Agent 要死守权限边界和人工确认门，做 Personal Agent 要做好长期记忆和克制的主动提醒。**
 
 <ChoiceLab
   eyebrow="架构取舍"
@@ -52,6 +118,6 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
   prompt="对比 Coding Agent 和办公 Agent 的容错率。"
   options={[
     { label: "A. 只要换上推理最强的模型，全自动直接打款", result: "风险极高。资金流转没有 git reset 可以一键回滚。" },
-    { label: "B. 金额规则硬校验 + OAuth 最小权限 + 打款前强制人工确认卡片", result: "对。读取和核对交给 Agent 自动跑，拍板和资金动作锁在人工确认门后面。" },
+    { label: "B. 金额规则硬校验 + 最小权限控制 + 打款前强制人工确认卡片", result: "对。读取和核对交给 Agent 自动跑，拍板和资金动作锁在人工确认门后面。" },
   ]}
 />

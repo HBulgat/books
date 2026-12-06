@@ -1,6 +1,6 @@
 ---
 title: "Harness 工程"
-description: "跑通 demo 只要 50 行代码，但上线后扛得住超时、重复调用、高危操作和线上排障，靠的是外层 Harness 工程。"
+description: "跑通 demo 只要 50 行代码，但上线后扛得住超时、重复调用、高危操作、日志追踪和回归评测，靠的是外层 Harness 工程。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Harness", "工程实践", "Python"]
 category: "agent"
@@ -19,32 +19,40 @@ import HarnessCompareLab from "../../components/HarnessCompareLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-把大模型比作引擎，**Harness 就是车架、安全带、仪表盘和刹车。**
+如果把大模型比作引擎，**Harness 就是车架、安全带、仪表盘和刹车。**
 
-写完第 0 章的循环，很多人会觉得 Agent 不过如此。真把它接到真实业务里跑上一周，问题全冒出来了：搜索接口偶尔超时、网络抖动导致同一个删除指令被执行两次、模型跑偏连续刷 50 轮把 API 额度烧光、出了 Bug 回头看聊天记录根本不知道当时工具传了什么参数。
+写完第 0 章的循环，很多人会觉得 Agent 也就这么回事。可一旦把代码丢到真实环境里跑上一周，各种在玩具演示里根本没见过的事故全冒出来了：
 
-解决这些问题的外围工程，统称 **Harness Engineering**。
+- 搜索接口偶尔超时 3 秒，整个脚本直接抛异常挂掉，前几步全白跑；
+- 网络抖动导致客户端没收到回执，模型以为失败又调了一次 `delete_file`，把刚新建的同名文件误删了；
+- 某条查询一直返回空，模型死脑筋微调参数连跑了 150 轮，一晚上烧光几十块 API 额度；
+- 昨天有个用户投诉回复错了，翻开数据库只有最后一句回答，根本查不到当时工具传了什么参数、返回了什么。
+
+把这堆脏活累活兜住的外围代码，在工程里统称为 **Harness Engineering**。
 
 <HarnessCompareLab />
 
-
-## Harness 要解决的五件事
+## Harness 要管住哪五件事
 
 <StepFlow
   eyebrow="五道护栏"
   title="生产环境里离不开的外壳"
   steps={[
     { title: "1. 分类重试（退避）", body: "只对 TimeoutError、429 限流、5xx 服务端错误重试，每次等的时间翻倍；参数错、权限错绝不重试。" },
-    { title: "2. 幂等防重", body: "超时不代表没执行，可能只是回执丢了。给改状态的请求带 request_id，或本地记已执行集合，防止重复扣款/删文件。" },
+    { title: "2. 幂等防重", body: "超时不代表没执行，可能只是回执丢了。给改状态的请求带 request_id，或本地记已执行集合，防止重复扣款或删文件。" },
     { title: "3. 人工确认门", body: "删文件、发邮件、改数据库、下单付款，必须在工具外壳里拦截挂起，等用户点确认才真执行。" },
     { title: "4. 沙箱与熔断", body: "代码执行放进受限子进程或容器，限制超时和目录范围；循环上加 max_steps 和费用上限。" },
     { title: "5. 链路日志与评测", body: "每次用户请求配 trace_id，每次工具调用配 call_id，并攒一套回归测试集验证每次改动。" },
   ]}
 />
 
-## 带退避的重试和人工确认怎么写
+## 把安全外壳写成可复用的 Python 代码
 
-在 Python 里，工具外壳把调用包裹起来，主循环完全不用关心里面重试了几次：
+注意区分两个很容易搞混的上限：
+- `max_steps` 管的是**整个任务循环最多走几轮**（比如 8 轮）；
+- `max_retries` 管的是**单次工具调用超时后最多重连几次**（比如 3 次）。
+
+下面这段外壳代码把人工确认、幂等去重、指数退避重试和结构化日志全部包在了一起：
 
 ```python
 import time
@@ -53,33 +61,43 @@ import uuid
 CONFIRM_REQUIRED = {"delete_file", "send_email"}
 EXECUTED_IDS = set()
 
-def call_tool_safe(name, args, req_id=None, human_confirmed=False, max_retries=3):
+def log_event(event, **fields):
+    parts = " ".join(f"{k}={v}" for k, v in fields.items())
+    print(f"[{event}] {parts}")
+
+def call_tool_safe(name, args, trace_id, req_id=None, human_confirmed=False, max_retries=3):
     call_id = uuid.uuid4().hex[:8]
 
-    # 1. 危险操作拦截
-    if name in CONFIRM_REQUIRED and not human_confirmed:
-        print(f"[blocked] call_id={call_id} tool={name}")
-        return f"Error: {name} 属于高危操作，需要人工确认后才能执行"
+    if name not in TOOLS:
+        return f"Error: 未知工具 '{name}'"
 
-    # 2. 幂等检查
+    # 1. 高危操作先拦截
+    if name in CONFIRM_REQUIRED and not human_confirmed:
+        log_event("blocked", trace_id=trace_id, call_id=call_id, tool=name)
+        return f"Error: {name} 需要人工确认后才能执行"
+
+    # 2. 幂等防重：同一个 req_id 只真执行一次
     if req_id and req_id in EXECUTED_IDS:
+        log_event("idempotent_skip", trace_id=trace_id, call_id=call_id, req_id=req_id)
         return f"已处理过请求 {req_id}，跳过重复执行"
 
-    # 3. 仅对超时做指数退避重试
+    # 3. 仅对 TimeoutError 做指数退避重试
     for attempt in range(1, max_retries + 1):
+        t0 = time.time()
         try:
             res = TOOLS[name](**args)
             if req_id:
                 EXECUTED_IDS.add(req_id)
-            print(f"[tool_ok] call_id={call_id} tool={name} attempt={attempt}")
+            ms = round((time.time() - t0) * 1000, 1)
+            log_event("tool_ok", trace_id=trace_id, call_id=call_id, tool=name, attempt=attempt, ms=ms)
             return res
         except TimeoutError as e:
-            print(f"[tool_timeout] call_id={call_id} attempt={attempt} err={e}")
+            log_event("tool_timeout", trace_id=trace_id, call_id=call_id, tool=name, attempt=attempt, err=e)
             if attempt == max_retries:
-                return f"Error: {name} 重试 {max_retries} 次仍超时"
+                return f"Error: {name} 重试 {max_retries} 次仍然超时"
             time.sleep(0.5 * (2 ** (attempt - 1)))  # 0.5s -> 1.0s -> 2.0s
         except Exception as e:
-            # 参数错误等非临时故障，直接把原因还给模型
+            log_event("tool_error", trace_id=trace_id, call_id=call_id, tool=name, err=e)
             return f"Error: {e}"
 ```
 
@@ -87,11 +105,29 @@ def call_tool_safe(name, args, req_id=None, human_confirmed=False, max_retries=3
 
 <ToolGuardLab />
 
-## 别忘了写回归评测（Evals）
+## 别忘了写回归评测脚本（eval.py）
 
-改了一句 System Prompt，原本能跑通的任务突然挂了，这是做 Agent 最常踩的坑。
+改了一句提示词、或者换了一个新模型，原本能跑通的任务突然挂了，这是做 Agent 最隐蔽的坑。
 
-哪怕只有 10 个核心用例，也建议写一个最朴素的评测脚本：把固定输入喂给 `run_agent()`，检查最终输出有没有包含关键结果、工具调用次数有没有暴增。每次改提示词或换模型前跑一遍，心里才有底。
+写回归评测不需要什么大平台，哪怕只有 10 个核心用例，写一个几十行的 `eval.py` 就非常管用：
+
+```python
+EVAL_CASES = [
+    {"goal": "杭州明天适合穿风衣吗？", "must_contain": ["11", "19", "伞"]},
+    {"goal": "北京明天什么天气？", "must_contain": ["2°C", "晴"]},
+]
+
+def run_eval():
+    passed = 0
+    for case in EVAL_CASES:
+        ans = run_agent(case["goal"])
+        ok = all(kw in ans for kw in case["must_contain"])
+        passed += int(ok)
+        print(f"{'PASS' if ok else 'FAIL'} | {case['goal']} -> {ans}")
+    print(f"总通过率：{passed}/{len(EVAL_CASES)}")
+```
+
+每次改完代码跑一遍 `python3 eval.py`，确定通过率没掉再上线，比靠感觉测试靠谱得多。
 
 <CollapsibleCode
   src="examples/agent_toolkit.py"
