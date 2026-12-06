@@ -20,17 +20,17 @@ references:
 
 线上接口变慢时，不能盲目给表加索引，更不能一上来就喊“分库分表”。标准排查顺序永远是：**先定位慢 SQL 与锁等待 → 再看 `EXPLAIN` 执行计划 → 针对性改写 SQL 或调整索引 → 单机见顶后再评估架构拆分**。
 
-## 慢查询定位与诊断工具
+## 慢查询定位流程
 
 1. **慢查询日志（Slow Query Log）**：开启 `slow_query_log = ON` 并设置阈值 `long_query_time = 1`（秒），记录超过阈值的 SQL、实际扫描行数（`Rows_examined`）与锁等待时间（`Lock_time`）。
 2. **`Performance Schema` 与 `SHOW PROCESSLIST`**：确认当下卡顿究竟是执行计划扫表太慢，还是被长事务或 MDL 锁卡在 `Waiting for ... lock`。
 3. **验证执行计划**：拿到慢 SQL 后，用 `EXPLAIN <SQL>` 查看优化器基于统计信息估算出的执行计划；在测试环境或安全读查询上，MySQL 8.0.18+ 可直接用 **`EXPLAIN ANALYZE`** 真正跑一遍查询，对比估算行数与实际耗时、实际循环次数。
 
-## EXPLAIN 核心字段解读
+## EXPLAIN 核心字段
 
 执行 `EXPLAIN SELECT ...` 后，最需要盯紧的是 `type`、`key`、`key_len`、`rows`、`filtered` 和 `Extra` 六个字段：
 
-### `type`（访问类型，从优到差）
+### type 访问类型
 
 | `type` 值 | 含义 | 典型触发 SQL |
 | :--- | :--- | :--- |
@@ -41,7 +41,7 @@ references:
 | **`index`** | **全索引扫描**（遍历整棵二级索引树，常见于覆盖索引无过滤条件） | `SELECT name FROM users` |
 | **`ALL`** | **全表扫描**（逐页扫描聚簇索引，大表点查时需重点优化） | 条件无索引或命中比例过高 |
 
-### `key_len` 与 `Extra`
+### key_len 与 Extra
 
 - **`key_len`**：实际使用到的索引前缀字节数。对于联合索引 `(a, b, c)`，通过计算 `key_len`（注意加上 `NULL` 标志位 1 字节和 `utf8mb4` 变长字节长度），可以精确反推出这条 SQL 究竟用到了前几列。
 - **`Extra` 高频信号**：
@@ -52,7 +52,7 @@ references:
 
 如果统计信息过期导致优化器选错了索引，可先尝试 `ANALYZE TABLE table_name;` 刷新统计信息；确有必要时再使用 `FORCE INDEX(idx_name)` 强制指定索引。
 
-## 高频 SQL 优化实战
+## 高频 SQL 优化
 
 ### 深度分页优化
 
@@ -79,7 +79,7 @@ JOIN (
 ORDER BY o.created_at DESC, o.id DESC;
 ```
 
-### `ORDER BY` 消除排序与 `COUNT` 选型
+### ORDER BY 与 COUNT
 
 - **`ORDER BY` 避免 `Using filesort`**：让 `WHERE` 等值条件与 `ORDER BY` 排序列按顺序贴合联合索引最左前缀。例如联合索引 `(user_id, status, created_at)` 可以完美消除 `WHERE user_id = 100 AND status = 0 ORDER BY created_at DESC` 的额外排序；但如果跳过了 `status`，或者混合了 `ASC` 与 `DESC`（8.0 前不支持降序索引），就会重新触发 `filesort`。
 - **`COUNT(*)`、`COUNT(1)` 与 `COUNT(字段)`**：

@@ -48,6 +48,13 @@ const base = siteBase;
       <p class="footer-brand">技术笔记</p>
       <p class="footer-note">慢慢写，慢慢读。</p>
     </footer>
+    <dialog class="svg-lightbox" id="svg-lightbox" aria-label="图表放大预览">
+      <div class="svg-lightbox-head">
+        <p class="svg-lightbox-cap" id="svg-lightbox-cap"></p>
+        <button type="button" class="svg-lightbox-close" id="svg-lightbox-close">关闭 (ESC)</button>
+      </div>
+      <div class="svg-lightbox-body" id="svg-lightbox-body"></div>
+    </dialog>
     <script>
       function renderAllTex() {
         const k = (window as any).katex;
@@ -71,6 +78,58 @@ const base = siteBase;
       if (!renderAllTex()) {
         window.addEventListener("load", renderAllTex);
       }
+
+      const lightbox = document.getElementById("svg-lightbox") as HTMLDialogElement | null;
+      const lightboxBody = document.getElementById("svg-lightbox-body");
+      const lightboxCap = document.getElementById("svg-lightbox-cap");
+      const lightboxClose = document.getElementById("svg-lightbox-close");
+
+      if (lightbox && lightboxBody && lightboxCap) {
+        document.querySelectorAll<HTMLElement>(".agsvg-fig, .mysqlsvg-fig").forEach((fig) => {
+          fig.addEventListener("click", () => {
+            const svg = fig.querySelector("svg");
+            if (!svg) return;
+            lightboxBody.innerHTML = "";
+            lightboxBody.appendChild(svg.cloneNode(true));
+            const cap = fig.querySelector("figcaption");
+            lightboxCap.textContent = cap?.textContent?.trim() || "架构图解";
+            lightbox.showModal();
+          });
+        });
+
+        lightboxClose?.addEventListener("click", () => lightbox.close());
+        lightbox.addEventListener("click", (e) => {
+          if (e.target === lightbox) lightbox.close();
+        });
+      }
+
+      document.querySelectorAll<HTMLPreElement>(".prose pre").forEach((pre) => {
+        if (pre.parentElement?.classList.contains("code-block-wrap")) return;
+        const wrap = document.createElement("div");
+        wrap.className = "code-block-wrap";
+        pre.parentNode?.insertBefore(wrap, pre);
+        wrap.appendChild(pre);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "code-copy-btn";
+        btn.textContent = "复制";
+        btn.addEventListener("click", async () => {
+          const text = pre.innerText || pre.textContent || "";
+          try {
+            await navigator.clipboard.writeText(text);
+            btn.textContent = "已复制";
+            btn.classList.add("copied");
+            setTimeout(() => {
+              btn.textContent = "复制";
+              btn.classList.remove("copied");
+            }, 1600);
+          } catch {
+            btn.textContent = "复制失败";
+          }
+        });
+        wrap.appendChild(btn);
+      });
     </script>
   </body>
 </html>
