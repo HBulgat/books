@@ -24,9 +24,9 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
   <div class="ag-toolbar">
     <div class="ag-presets" role="group" aria-label="选择任务场景">
       <span class="ag-label-inline">任务：</span>
-      <button type="button" class="ag-chip" data-ag-preset="weather" aria-pressed="true">查天气并给穿搭建议</button>
-      <button type="button" class="ag-chip" data-ag-preset="math" aria-pressed="false">算复利并存成笔记</button>
-      <button type="button" class="ag-chip" data-ag-preset="bug" aria-pressed="false">排查报错（含工具纠错）</button>
+      <button type="button" class="ag-chip" data-ag-preset="research_ablation" aria-pressed="true">科研：消融实验统计检验与作图</button>
+      <button type="button" class="ag-chip" data-ag-preset="office_expense" aria-pressed="false">办公：报销单核对与特批关联</button>
+      <button type="button" class="ag-chip" data-ag-preset="research_paper" aria-pressed="false">科研：论文检索与源码实查</button>
     </div>
 
     <div class="ag-mode-switch" role="group" aria-label="切换运行模式">
@@ -74,136 +74,238 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
   };
 
   const SCENARIOS: Record<string, Scenario> = {
-    weather: {
-      userPrompt: "帮我查一下杭州明天天气，看看适不适合穿风衣出门？",
-      chatReply: "我无法访问实时天气数据。不过杭州这个季节通常早晚较凉，建议您查看手机天气预报后再决定是否穿风衣。",
+    research_ablation: {
+      userPrompt: "把 checkpoints/ 下三组消融实验的 eval_log.json 汇总成 LaTeX 对比表，检验 LoRA-R16 相对 Baseline 是否显著，并生成柱状图。",
+      chatReply: "我可以为您写一份汇总表格和检验脚本的参考模板，但无法读取您本地的 eval_log.json，也无法运行检验或输出图片，以下数值均为示例占位……",
       agentSteps: [
         {
           role: "THOUGHT",
           tag: "模型思考 · 第 1 轮",
           phase: "think",
-          text: "用户问的是“杭州明天”的实时天气，我训练时的记忆里没有明天的预报，必须调用天气查询工具。",
+          text: "需要先确认 checkpoints/ 目录下具体有哪些实验日志文件，不能凭空猜路径。",
         },
         {
           role: "ACTION",
-          tag: "调用工具 · get_weather",
+          tag: "调用工具 · list_files",
           phase: "act",
-          text: 'get_weather(city="杭州", day="tomorrow")',
+          text: 'list_files(dir="checkpoints", pattern="*.json")',
         },
         {
           role: "OBSERVATION",
           tag: "工具返回 · Observation",
           phase: "obs",
-          text: '{"city": "杭州", "temp": "11°C ~ 19°C", "weather": "多云转小雨", "wind": "东北风 3 级"}',
+          text: '["checkpoints/baseline_sft/eval_log.json", "checkpoints/lora_r8/eval_log.json", "checkpoints/lora_r16/eval_log.json"]',
         },
         {
           role: "THOUGHT",
           tag: "模型思考 · 第 2 轮",
           phase: "think",
-          text: "已经拿到确切气温（11~19°C）和“多云转小雨”，信息足够回答穿搭建议，不需要再调工具了。",
-        },
-        {
-          role: "ASSISTANT",
-          tag: "最终回复 · Final Answer",
-          phase: "done",
-          text: "杭州明天 11°C ~ 19°C，多云转小雨、东北风 3 级。非常适合穿防风风衣，早晚偏凉建议内搭薄针织衫，记得带一把折叠伞。",
-        },
-      ],
-    },
-    math: {
-      userPrompt: "本金 10 万、年化 6%、复利 15 年是多少？算完帮我记到备忘录里。",
-      chatReply: "100,000 × (1.06)^15 大约是 23.9 万左右（心算可能有误差），另外我无法直接操作您的备忘录。",
-      agentSteps: [
-        {
-          role: "THOUGHT",
-          tag: "模型思考 · 第 1 轮",
-          phase: "think",
-          text: "1.06 的 15 次方容易算错，先用计算器工具算出精确值，再调用写笔记工具保存。",
+          text: "拿到 3 个日志路径。写一段 Python 脚本读取三组 5-fold 得分、计算均值标准差、用 scipy 跑配对 t 检验并画出柱状图。",
         },
         {
           role: "ACTION",
-          tag: "调用工具 · calc",
+          tag: "调用工具 · run_python",
           phase: "act",
-          text: 'calc(expression="100000 * (1.06 ** 15)")',
+          text: 'run_python(code="import json, scipy.stats as st, matplotlib.pyplot as plt; ...")',
         },
         {
           role: "OBSERVATION",
-          tag: "工具返回 · Observation",
-          phase: "obs",
-          text: "239655.8193",
-        },
-        {
-          role: "THOUGHT",
-          tag: "模型思考 · 第 2 轮",
-          phase: "think",
-          text: "精确结果是 239,655.82 元。任务还没完，用户要求“记到备忘录里”，继续调用 save_note。",
-        },
-        {
-          role: "ACTION",
-          tag: "调用工具 · save_note",
-          phase: "act",
-          text: 'save_note(title="复利测算", content="10万 年化6% 15年复利 = 239,655.82元")',
-        },
-        {
-          role: "OBSERVATION",
-          tag: "工具返回 · Observation",
-          phase: "obs",
-          text: '{"status": "ok", "note_id": "note_42"}',
-        },
-        {
-          role: "ASSISTANT",
-          tag: "最终回复 · Final Answer",
-          phase: "done",
-          text: "已计算并保存：本金 10 万元按年化 6% 复利 15 年后约为 239,655.82 元，结果已写入备忘录「复利测算」。",
-        },
-      ],
-    },
-    bug: {
-      userPrompt: "帮我查一下为什么订单接口今天上午一直报 500？",
-      chatReply: "500 错误通常是服务端内部异常，建议检查数据库连接、空指针或查看服务器日志。",
-      agentSteps: [
-        {
-          role: "THOUGHT",
-          tag: "模型思考 · 第 1 轮",
-          phase: "think",
-          text: "先去日志系统查一下 order-service 今天的 ERROR 日志。",
-        },
-        {
-          role: "ACTION",
-          tag: "调用工具 · query_logs",
-          phase: "act",
-          text: 'query_logs(service="order-svc", level="ERROR")',
-        },
-        {
-          role: "OBSERVATION",
-          tag: "工具报错 · Self-Correction",
+          tag: "工具报错 · 触发自我纠错",
           phase: "obs",
           isError: true,
-          text: 'Error: service "order-svc" not found. Available services: ["order-api", "pay-api", "user-api"]',
+          text: "ModuleNotFoundError: No module named 'scipy'",
         },
         {
           role: "THOUGHT",
-          tag: "模型思考 · 第 2 轮（自我纠错）",
+          tag: "模型思考 · 第 3 轮（换方案绕过缺包）",
           phase: "think",
-          text: "服务名猜错了！工具返回的可用列表里叫 `order-api`，我改用正确的名字再查一次。",
+          text: "沙箱里没装 scipy，改用 Python 标准库 math + statistics 手算双侧配对 t 值，再用 matplotlib 导出图片。",
         },
         {
           role: "ACTION",
-          tag: "调用工具 · query_logs",
+          tag: "调用工具 · run_python",
           phase: "act",
-          text: 'query_logs(service="order-api", level="ERROR")',
+          text: 'run_python(code="import json, math, statistics, matplotlib.pyplot as plt; ...")',
         },
         {
           role: "OBSERVATION",
           tag: "工具返回 · Observation",
           phase: "obs",
-          text: '[09:14:02] TimeoutError: Redis connection pool exhausted (max=50)',
+          text: '{"baseline": "71.4 ± 1.2", "lora_r8": "74.8 ± 0.9", "lora_r16": "78.6 ± 0.7", "t_stat": 11.42, "p_lt_001": true, "chart": "outputs/ablation_bar.png"}',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 4 轮",
+          phase: "think",
+          text: "统计检验 t=11.42 (p < 0.001) 且图表已出，接下来把带 booktabs 规范的 LaTeX 表格写入文件。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · write_file",
+          phase: "act",
+          text: 'write_file(path="outputs/ablation_table.tex", content="\\begin{tabular}{lcc}...")',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"status": "ok", "bytes": 418}',
         },
         {
           role: "ASSISTANT",
           tag: "最终回复 · Final Answer",
           phase: "done",
-          text: "定位到了：`order-api` 从今天 09:14 开始持续出现 `Redis connection pool exhausted (max=50)` 连接池耗尽超时，导致接口返回 500。",
+          text: "已完成三组 5-fold 消融实验汇总：LoRA-R16 达到 78.6 ± 0.7（对比 Baseline 71.4 ± 1.2，t = 11.42, p < 0.001 显著提升）。LaTeX 表格已写入 outputs/ablation_table.tex，柱状图已生成至 outputs/ablation_bar.png。",
+        },
+      ],
+    },
+    office_expense: {
+      userPrompt: "核对本周华东出差报销单 EXP-2026-118，对照最新差旅制度查出超标项，核实特批后给财务存草稿邮件，不要直接发送。",
+      chatReply: "抱歉，我无法访问贵司 ERP 报销单 EXP-2026-118 和内部差旅制度文档，也无法代为创建邮件草稿，请您自行核对后发送。",
+      agentSteps: [
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 1 轮",
+          phase: "think",
+          text: "先从 ERP 系统拉取报销单 EXP-2026-118 的出差城市、天数和逐项发票金额。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · erp_get_expense",
+          phase: "act",
+          text: 'erp_get_expense(expense_id="EXP-2026-118")',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"employee": "张敏", "city": "上海", "nights": 2, "items": [{"type": "住宿", "amount": 1560}, {"type": "高铁", "amount": 553}, {"type": "餐饮", "amount": 420}]}',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 2 轮",
+          phase: "think",
+          text: "张敏在上海出差 2 晚，住宿 1560 元（780/晚）、餐饮 420 元。我去知识库查 2026 年上海差旅日上限和豁免条款。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · kb_search",
+          phase: "act",
+          text: 'kb_search(query="2026 差旅报销制度 上海 住宿 餐饮 上限")',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"city_tier": "一线城市(上海)", "hotel_limit_per_night": 650, "meal_limit_per_day": 150, "note": "展会期间协议酒店满房需附特批单号方可豁免"}',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 3 轮（交叉核验审批单）",
+          phase: "think",
+          text: "住宿超 260 元、餐饮超 120 元。制度写着展会期间有特批单号可豁免住宿，我去 OA 审批流查张敏本周有没有特批记录。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · oa_query_approvals",
+          phase: "act",
+          text: 'oa_query_approvals(employee="张敏", week="2026-W49")',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"approvals": [{"id": "AP-904", "type": "展会住宿特批", "status": "已通过", "remark": "进博会期间协议酒店满房"}]}',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 4 轮",
+          phase: "think",
+          text: "结论清晰：住宿超标已关联特批单 AP-904，餐饮超标 120 元无特批。按用户红线只存草稿邮件，绝不自动发出。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · create_email_draft",
+          phase: "act",
+          text: 'create_email_draft(to="finance@company.com", subject="EXP-2026-118 核对：住宿已特批，餐饮超标 120 元")',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"draft_id": "draft_8831", "status": "SAVED_AS_DRAFT"}',
+        },
+        {
+          role: "ASSISTANT",
+          tag: "最终回复 · Final Answer",
+          phase: "done",
+          text: "已完成 EXP-2026-118 核对：住宿超标 260 元已关联已通过特批单 AP-904；餐饮实报 420 元超出 2 日上限（300 元），存在 120 元无特批超标。核对明细已存入财务草稿邮件 draft_8831，等您确认后发送。",
+        },
+      ],
+    },
+    research_paper: {
+      userPrompt: "调研近两年用强化学习训练 Tool-Use Agent 的代表工作，去 GitHub 核对代码库是否还在维护、依赖什么沙箱，整理选型建议。",
+      chatReply: "代表工作有 Toolformer、Gorilla 等，开源代码通常基于 Docker 运行。（注：训练记忆截止较早，无法核实仓库当前是否还在维护以及具体依赖文件。）",
+      agentSteps: [
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 1 轮",
+          phase: "think",
+          text: "先按时间范围检索 2025 年以来用强化学习训练 Tool-Use Agent 的代表论文与附带开源仓库。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · search_papers",
+          phase: "act",
+          text: 'search_papers(query="reinforcement learning tool use agent LLM", year_from=2025, limit=4)',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '[{"title": "ReTool (2025)", "repo": "example/retool-rl"}, {"title": "Search-R1 (2025)", "repo": "example/Search-R1"}]',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 2 轮",
+          phase: "think",
+          text: "先去查这两个 GitHub 仓库的最近提交时间和归档状态，避免把已经停更跑不通的仓库推给用户。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · github_repo_info",
+          phase: "act",
+          text: 'github_repo_info(repos=["example/retool-rl", "example/Search-R1"])',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"example/retool-rl": {"archived": true, "last_commit": "2025-04-10"}, "example/Search-R1": {"archived": false, "last_commit": "2026-11-22", "files": ["Dockerfile", "scripts/train_grpo.sh"]}}',
+        },
+        {
+          role: "THOUGHT",
+          tag: "模型思考 · 第 3 轮（实查源码依赖）",
+          phase: "think",
+          text: "retool-rl 已归档，Search-R1 上个月刚更新。读一下它的 Dockerfile 和训练脚本，确认真实沙箱组件与硬件要求。",
+        },
+        {
+          role: "ACTION",
+          tag: "调用工具 · github_read_file",
+          phase: "act",
+          text: 'github_read_file(repo="example/Search-R1", paths=["Dockerfile", "scripts/train_grpo.sh"])',
+        },
+        {
+          role: "OBSERVATION",
+          tag: "工具返回 · Observation",
+          phase: "obs",
+          text: '{"Dockerfile": "FROM vllm/vllm-openai:v0.6.3; pip install verl ray firecracker-sdk", "train_grpo.sh": "n_gpus=8, rollout_sandbox=microvm, max_turns=6"}',
+        },
+        {
+          role: "ASSISTANT",
+          tag: "最终回复 · Final Answer",
+          phase: "done",
+          text: "核验结论：retool-rl 已于 2025-04 归档；Search-R1 仍在活跃维护（2026-11-22 更新）。实查其 Dockerfile 与 train_grpo.sh 确认基于 verl + vLLM v0.6.3，采用 Firecracker 微虚拟机沙箱隔离多轮执行（max_turns=6），默认需 8 卡并行。建议直接基于 Search-R1 复现。",
         },
       ],
     },
@@ -222,7 +324,7 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
 
     if (!callout || !counter || !traceEl || !stepBtn || !autoBtn || !resetBtn) return;
 
-    let currentPreset = "weather";
+    let currentPreset = "research_ablation";
     let currentMode: "agent" | "chat" = "agent";
     let cursor = 0;
     let timer: number | null = null;
@@ -266,7 +368,7 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
       counter.textContent =
         currentMode === "chat"
           ? "模式：单轮直出（无循环）"
-          : `工具调用轮次：${roundCount} / 5 (max_steps)`;
+          : `工具调用轮次：${roundCount} / 8 (max_steps)`;
 
       traceEl.innerHTML = "";
 
@@ -306,16 +408,16 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
       } else if (finished) {
         callout.textContent =
           currentMode === "agent"
-            ? `✅ 任务完成！Agent 共调用 ${roundCount} 次工具，拿到真实数据后再给出最终回复。`
-            : "⚠️ 普通模型只能凭训练记忆“猜”或直接拒绝——这就是为什么我们需要给它加上工具和循环。";
+            ? `任务完成：Agent 共调用 ${roundCount} 次工具，拿到真实数据并完成交叉核验后给出回复。`
+            : "普通模型只能凭训练记忆猜测或直接拒绝——这就是为什么必须给它加上工具和循环。";
       } else if (currentEntry?.role === "THOUGHT") {
-        callout.textContent = "🧠 模型正在思考：判断自己缺什么信息、下一步该调哪个工具。";
+        callout.textContent = "模型正在思考：判断当前缺什么信息、下一步该调哪个工具。";
       } else if (currentEntry?.role === "ACTION") {
-        callout.textContent = "模型输出了工具调用指令，由外部代码真正去执行这个函数。";
+        callout.textContent = "模型输出了工具调用指令，由外部 Python 代码真正去执行这个函数。";
       } else if (currentEntry?.role === "OBSERVATION") {
         callout.textContent = currentEntry.isError
-          ? "🔁 工具报错了！代码把报错信息原封不动塞回上下文，让模型自己看懂并纠错。"
-          : "👀 工具返回了真实结果，塞回上下文后，模型准备进入下一轮思考。";
+          ? "工具报错了！代码把报错原封不动塞回上下文，让模型自己看懂并换方案绕过。"
+          : "工具返回了真实结果，塞回上下文后，模型准备进入下一轮思考。";
       }
     };
 
@@ -335,7 +437,7 @@ const uid = `agent-lab-${Math.random().toString(36).slice(2, 8)}`;
     presetBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         stopAuto();
-        currentPreset = btn.dataset.agPreset ?? "weather";
+        currentPreset = btn.dataset.agPreset ?? "research_ablation";
         presetBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
         cursor = 0;
         render();
