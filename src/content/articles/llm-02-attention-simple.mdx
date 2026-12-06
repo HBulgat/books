@@ -34,7 +34,7 @@ import Tex from "../../components/Tex.astro";
 
 <AttentionPlayground />
 
-## 为什么非要拆成 Q、K、V 三个东西？
+## Q、K、V 三组向量的分工
 
 写代码时，每个词的向量 <Tex f="x" /> 都会分别乘以三组不同的权重矩阵 <Tex f="W_Q" />、<Tex f="W_K" />、<Tex f="W_V" />（和词向量一样，开局全用随机小数初始化，训练时一起调准），算出三个新向量：<strong>Q（Query）</strong>、<strong>K（Key）</strong>、<strong>V（Value）</strong>。
 
@@ -45,7 +45,7 @@ import Tex from "../../components/Tex.astro";
 2. <strong>有了 Q 和 K 算出权重后，为什么不直接把原来的 <Tex f="x" /> 抄过来，非要再乘出第三个 V？</strong>
    因为原本的 <Tex f="x" /> 里混着很多“用来吸引注意力的标签特征”（比如“我是名词”），而“它”真正想抄走的是“猫（会睡觉的动物）”这部分的<strong>核心内容</strong>。再乘一个 <Tex f="W_V" />，就是把“用来被检索的标签”和“真正传递出去的干货内容”彻底分开。
 
-### Q、K、V 具体怎么算出来？（手算 + 7 行代码）
+### Q、K、V 的手算过程与 7 行代码
 
 前面一直说“向量 <Tex f="x" /> 乘以矩阵 <Tex f="W_Q" />”，到底是怎么乘的？其实就是拿 <Tex f="x" /> 和 <Tex f="W_Q" /> 的每一行做<strong>对应相乘再相加</strong>。
 
