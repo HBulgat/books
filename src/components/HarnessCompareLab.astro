@@ -1,0 +1,170 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "事故对比 · 为什么需要 Harness",
+  title = "点一下常见线上事故，对比「裸奔 Loop」和「套上 Harness 外壳」的结果",
+} = Astro.props;
+const uid = `hcl-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="hcl-wrap" data-hcl aria-labelledby={`${uid}-title`}>
+  <div class="hcl-head">
+    <p class="hcl-eyebrow">{eyebrow}</p>
+    <h3 id={`${uid}-title`}>{title}</h3>
+  </div>
+
+  <div class="hcl-tabs" role="group" aria-label="选择线上事故">
+    <button type="button" class="hcl-tab" data-hcl-case="timeout" aria-pressed="true">1. 搜索接口超时</button>
+    <button type="button" class="hcl-tab" data-hcl-case="dup" aria-pressed="false">2. 网络抖动发两次删文件</button>
+    <button type="button" class="hcl-tab" data-hcl-case="danger" aria-pressed="false">3. 模型自己决定发邮件</button>
+    <button type="button" class="hcl-tab" data-hcl-case="loop" aria-pressed="false">4. 模型卡死无限循环</button>
+  </div>
+
+  <div class="hcl-grid">
+    <div class="hcl-card is-bad">
+      <div class="hcl-card-badge">裸奔 Loop（只写了第 0 章的循环）</div>
+      <div class="hcl-card-body" data-hcl-bad></div>
+    </div>
+    <div class="hcl-card is-good">
+      <div class="hcl-card-badge">套上 Harness 外壳之后</div>
+      <div class="hcl-card-body" data-hcl-good></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const CASES: Record<string, { bad: string; good: string }> = {
+    timeout: {
+      bad: "search() 抛出 TimeoutError，整个 Python 程序直接报错崩溃，用户页面显示 500，前面跑了 3 步的成果全丢了。",
+      good: "外壳捕获到 TimeoutError，自动等 0.5 秒、1 秒重试一次，第 2 次拿到结果，主循环完全无感知地继续往下走。",
+    },
+    dup: {
+      bad: "第一次删除其实已经成功，但回执丢了；模型以为没删掉又调了一次 delete_file()，结果报错或者误删刚生成的同名文件。",
+      good: "外壳给请求带上唯一编号（request_id），发现这个编号已经处理过，直接返回“已处理，跳过重复执行”。",
+    },
+    danger: {
+      bad: "模型把收件人地址猜错了，二话不说调 send_email() 把内部报价单直接发给了外部客户，收不回来。",
+      good: "send_email 命中高危名单，外壳在执行前强行暂停，弹出确认卡片让用户点“批准”或“拒绝”。",
+    },
+    loop: {
+      bad: "工具一直返回查不到，模型死脑筋反复换微调参数调了 200 次，一口气烧掉几十块钱的 API 账单，用户还在干等。",
+      good: "触发 max_steps=8 上限和重复动作拦截（seen），跑满后立刻安全刹车，并记下 trace_id 方便程序员排查。",
+    },
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-hcl]").forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-hcl-case]"));
+    const badEl = root.querySelector<HTMLElement>("[data-hcl-bad]");
+    const goodEl = root.querySelector<HTMLElement>("[data-hcl-good]");
+    if (!badEl || !goodEl) return;
+
+    const show = (key: string) => {
+      const c = CASES[key];
+      if (!c) return;
+      badEl.textContent = c.bad;
+      goodEl.textContent = c.good;
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        tabs.forEach((t) => t.setAttribute("aria-pressed", String(t === tab)));
+        show(tab.dataset.hclCase ?? "timeout");
+      });
+    });
+
+    show("timeout");
+  });
+</script>
+
+<style>
+  .hcl-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .hcl-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .hcl-head h3 {
+    margin: 0 0 14px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .hcl-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .hcl-tab {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .hcl-tab[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .hcl-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .hcl-card {
+    padding: 14px 16px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+  }
+
+  .hcl-card.is-bad {
+    border-left: 4px solid var(--accent);
+  }
+
+  .hcl-card.is-good {
+    border-left: 4px solid #3c7a47;
+  }
+
+  .hcl-card-badge {
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .hcl-card-body {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 720px) {
+    .hcl-grid {
+      grid-template-columns: 1fr;
+    }
+    .hcl-wrap {
+      padding: 20px 16px 18px;
+    }
+  }
+</style>

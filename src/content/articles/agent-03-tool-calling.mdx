@@ -16,7 +16,6 @@ references:
 
 import AgentPluginSandbox from "../../components/AgentPluginSandbox.astro";
 import StructuredOutputLab from "../../components/StructuredOutputLab.astro";
-import RichDemo from "../../components/RichDemo.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 第 0 章里，我们在 `SYSTEM_PROMPT` 里手写了“请返回 JSON”，然后用 `json.loads()` 去解析。这种做法叫**提示词约定**，任何文本模型都能用。
@@ -64,7 +63,6 @@ messages.append({
 
 原生 `tools` 经过专门微调，格式稳得多，但不管用哪种，模型依然可能抽风：漏传必填参数、把数字传成字符串、或者编出一个根本不存在的工具名。
 
-<RichDemo variant="validate" />
 
 ## 四道校验门 + 原路重写
 

@@ -19,14 +19,15 @@ references:
 ---
 
 import McpProtocolLab from "../../components/McpProtocolLab.astro";
-import RichDemo from "../../components/RichDemo.astro";
+import McpPlugDiagram from "../../components/McpPlugDiagram.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 假如你有 3 个 AI 应用（终端助手、网页客服、IDE 插件），要接 5 个数据源（GitHub、Postgres、本地文件、Slack、日历）。没有统一标准时，你得写 `3 × 5 = 15` 套胶水代码。
 
 **MCP（Model Context Protocol）**做的事，就是把 `M × N` 变成 `M + N`：工具提供方写一次 MCP Server，AI 应用写一次 MCP Client，两边按同一套 JSON-RPC 协议对话。
 
-<RichDemo variant="mcp" />
+<McpPlugDiagram />
+
 
 ## 三层结构：Host、Client、Server
 

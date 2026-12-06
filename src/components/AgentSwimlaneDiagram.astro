@@ -1,0 +1,427 @@
+---
+interface Props {
+  eyebrow?: string;
+  title?: string;
+}
+
+const {
+  eyebrow = "时序图解 · 一目了然",
+  title = "按时间顺序往下看：普通聊天和 Agent 到底差在哪几步",
+} = Astro.props;
+const uid = `asd-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<section class="asd-wrap" data-asd aria-labelledby={`${uid}-title`}>
+  <div class="asd-head">
+    <div>
+      <p class="asd-eyebrow">{eyebrow}</p>
+      <h3 id={`${uid}-title`}>{title}</h3>
+    </div>
+    <div class="asd-modes" role="group" aria-label="切换模式">
+      <button type="button" class="asd-chip" data-asd-mode="agent" aria-pressed="true">Agent 循环模式（6 步）</button>
+      <button type="button" class="asd-chip" data-asd-mode="chat" aria-pressed="false">普通聊天模式（3 步）</button>
+    </div>
+  </div>
+
+  <div class="asd-callout" data-asd-callout aria-live="polite">
+    从上往下看：每一行代表时间推进了一步。点「下一步」或「全部展开」，看清楚谁在什么时候干了什么。
+  </div>
+
+  <div class="asd-lanes-header">
+    <div class="asd-lh">1. 你（用户）</div>
+    <div class="asd-lh">2. Python 循环（跑腿代码）</div>
+    <div class="asd-lh">3. 大模型（无记忆大脑）</div>
+    <div class="asd-lh">4. 外部工具（查天气/算账）</div>
+  </div>
+
+  <div class="asd-rows" data-asd-rows></div>
+
+  <div class="asd-controls">
+    <button type="button" class="asd-btn primary" data-asd-step>下一步</button>
+    <button type="button" class="asd-btn" data-asd-all>全部展开</button>
+    <button type="button" class="asd-btn ghost" data-asd-reset>重置</button>
+    <span class="asd-progress" data-asd-progress>当前第 0 步</span>
+  </div>
+</section>
+
+<script>
+  interface SwimRow {
+    stepNo: number;
+    fromCol: number; // 0: user, 1: loop, 2: llm, 3: tool
+    toCol: number;
+    label: string;
+    detail: string;
+    note: string;
+  }
+
+  const AGENT_ROWS: SwimRow[] = [
+    {
+      stepNo: 1,
+      fromCol: 0,
+      toCol: 1,
+      label: "提出问题 → 放进对话列表",
+      detail: '用户问：“杭州明天适合穿风衣吗？”',
+      note: "第 1 步：你把问题交给 Python 程序，程序把它放进 messages 列表。",
+    },
+    {
+      stepNo: 2,
+      fromCol: 1,
+      toCol: 2,
+      label: "第 1 次打包发给大模型",
+      detail: "Python 把 [问题 + 工具清单] 发给 LLM",
+      note: "第 2 步：Python 把问题和“你会哪些工具”一起发给大模型。",
+    },
+    {
+      stepNo: 3,
+      fromCol: 2,
+      toCol: 1,
+      label: "大模型点菜（不直接回答）",
+      detail: '返回 JSON：请帮我调 weather("杭州")',
+      note: "第 3 步：大模型发现自己不知道明天几度，于是吐出一段 JSON 让 Python 去查天气。",
+    },
+    {
+      stepNo: 4,
+      fromCol: 1,
+      toCol: 3,
+      label: "Python 亲自跑工具 → 拿到真实天气",
+      detail: '执行 plugin_weather("杭州") → "11~19°C，小雨"',
+      note: "第 4 步：真正去查天气的是你的 Python 函数，不是大模型！查到结果后塞回 messages。",
+    },
+    {
+      stepNo: 5,
+      fromCol: 1,
+      toCol: 2,
+      label: "第 2 次重发全量对话（关键！）",
+      detail: "Python 把 [问题 + 点菜记录 + 天气结果] 再发一次给 LLM",
+      note: "第 5 步（最关键）：因为大模型没有记忆，Python 必须把刚才查到的天气也打包进去，再问它一次。",
+    },
+    {
+      stepNo: 6,
+      fromCol: 2,
+      toCol: 0,
+      label: "信息齐了 → 给出最终建议",
+      detail: "“明天 11~19°C 有小雨，适合穿风衣，记得带伞。”",
+      note: "第 6 步：大模型看到桌面上的天气结果，终于给出准确答复，循环结束！",
+    },
+  ];
+
+  const CHAT_ROWS: SwimRow[] = [
+    {
+      stepNo: 1,
+      fromCol: 0,
+      toCol: 1,
+      label: "提出问题",
+      detail: '用户问：“杭州明天适合穿风衣吗？”',
+      note: "第 1 步：你输入问题。",
+    },
+    {
+      stepNo: 2,
+      fromCol: 1,
+      toCol: 2,
+      label: "只问一次大模型（无工具清单）",
+      detail: "只把这句话发给 LLM，没有 Loop 也没有 Tools",
+      note: "第 2 步：普通聊天模式直接把问题发给大模型，没有任何工具可调。",
+    },
+    {
+      stepNo: 3,
+      fromCol: 2,
+      toCol: 0,
+      label: "直接结束（答不上来）",
+      detail: "“抱歉，我无法获取实时天气，请自己查天气预报。”",
+      note: "第 3 步：没有工具、也没有第二次循环，一问一答直接结束。",
+    },
+  ];
+
+  document.querySelectorAll<HTMLElement>("[data-asd]").forEach((root) => {
+    const modeBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-asd-mode]"));
+    const rowsEl = root.querySelector<HTMLElement>("[data-asd-rows]");
+    const callout = root.querySelector<HTMLElement>("[data-asd-callout]");
+    const progress = root.querySelector<HTMLElement>("[data-asd-progress]");
+    const stepBtn = root.querySelector<HTMLButtonElement>("[data-asd-step]");
+    const allBtn = root.querySelector<HTMLButtonElement>("[data-asd-all]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-asd-reset]");
+
+    if (!rowsEl || !callout || !progress || !stepBtn || !allBtn || !resetBtn) return;
+
+    let mode: "agent" | "chat" = "agent";
+    let cursor = 1;
+
+    const getRows = () => (mode === "agent" ? AGENT_ROWS : CHAT_ROWS);
+
+    const render = () => {
+      const rows = getRows();
+      const visible = rows.slice(0, cursor);
+      rowsEl.innerHTML = "";
+
+      visible.forEach((r, idx) => {
+        const row = document.createElement("div");
+        row.className = "asd-row" + (idx === visible.length - 1 ? " is-latest" : "");
+
+        const minCol = Math.min(r.fromCol, r.toCol);
+        const maxCol = Math.max(r.fromCol, r.toCol);
+        const dir = r.toCol >= r.fromCol ? "→" : "←";
+
+        // Build 4 cells; span the arrow card across [minCol..maxCol]
+        for (let c = 0; c < 4; c++) {
+          if (c < minCol || c > maxCol) {
+            const empty = document.createElement("div");
+            empty.className = "asd-cell is-empty";
+            row.appendChild(empty);
+          } else if (c === minCol) {
+            const card = document.createElement("div");
+            card.className = "asd-span-card";
+            card.style.gridColumn = `${minCol + 1} / ${maxCol + 2}`;
+            card.innerHTML = `
+              <div class="asd-card-top">
+                <span class="asd-step-badge">Step ${r.stepNo}</span>
+                <strong>${dir} ${r.label}</strong>
+              </div>
+              <div class="asd-card-detail"></div>
+            `;
+            card.querySelector(".asd-card-detail")!.textContent = r.detail;
+            row.appendChild(card);
+          }
+        }
+        rowsEl.appendChild(row);
+      });
+
+      const current = visible[visible.length - 1];
+      callout.textContent = current ? current.note : "点击「下一步」，从上往下看每一步是谁把数据传给了谁。";
+      progress.textContent = `当前第 ${cursor} / ${rows.length} 步`;
+      stepBtn.disabled = cursor >= rows.length;
+    };
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = (btn.dataset.asdMode as "agent" | "chat") ?? "agent";
+        modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        cursor = 1;
+        render();
+      });
+    });
+
+    stepBtn.addEventListener("click", () => {
+      const rows = getRows();
+      if (cursor < rows.length) {
+        cursor += 1;
+        render();
+      }
+    });
+
+    allBtn.addEventListener("click", () => {
+      cursor = getRows().length;
+      render();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      cursor = 1;
+      render();
+    });
+
+    render();
+  });
+</script>
+
+<style>
+  .asd-wrap {
+    margin-block: 30px;
+    padding: 24px 26px 22px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .asd-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .asd-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .asd-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .asd-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .asd-chip {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .asd-chip[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--ink);
+    color: var(--paper-bright);
+  }
+
+  .asd-callout {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--accent-wash);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+
+  .asd-lanes-header {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .asd-lh {
+    padding: 8px 6px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-sunk);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--ink);
+  }
+
+  .asd-rows {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .asd-rows :global(.asd-row) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .asd-rows :global(.asd-cell.is-empty) {
+    border-left: 1px dashed var(--line);
+    border-right: 1px dashed var(--line);
+    opacity: 0.45;
+  }
+
+  .asd-rows :global(.asd-span-card) {
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+  }
+
+  .asd-rows :global(.asd-row.is-latest .asd-span-card) {
+    border-color: var(--accent);
+    border-left: 4px solid var(--accent);
+    animation: asd-in 0.25s ease both;
+  }
+
+  .asd-rows :global(.asd-card-top) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+
+  .asd-rows :global(.asd-step-badge) {
+    padding: 1px 6px;
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .asd-rows :global(.asd-card-detail) {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+
+  .asd-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .asd-btn {
+    padding: 7px 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .asd-btn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-weight: 600;
+  }
+
+  .asd-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .asd-btn.ghost {
+    background: transparent;
+  }
+
+  .asd-progress {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  @keyframes asd-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 720px) {
+    .asd-wrap {
+      padding: 20px 14px 18px;
+    }
+    .asd-lanes-header {
+      display: none;
+    }
+    .asd-rows :global(.asd-row) {
+      grid-template-columns: 1fr;
+    }
+    .asd-rows :global(.asd-cell.is-empty) {
+      display: none;
+    }
+    .asd-rows :global(.asd-span-card) {
+      grid-column: 1 / -1 !important;
+    }
+  }
+</style>

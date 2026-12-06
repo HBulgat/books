@@ -5,8 +5,8 @@ interface Props {
 }
 
 const {
-  eyebrow = "交互实验 · MCP 协议与沙箱边界",
-  title = "发送真实 JSON-RPC 数据包：观察 Host ↔ Client ↔ Server 如何通信与拦截越权",
+  eyebrow = "交互实验 · MCP 协议",
+  title = "点一下请求，看 AI 应用（插座）怎么和外部工具（插头）对话",
 } = Astro.props;
 const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
 ---
@@ -18,57 +18,70 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
   </div>
 
   <div class="mpl-callout" data-mpl-callout aria-live="polite">
-    点击下面任意一个 MCP 请求，看 JSON-RPC 数据包怎么穿过 Host、Client、Server，以及沙箱如何拦下越权代码。
+    点击下面任意一个按钮，看请求怎么穿过 Host、Client、Server 三层，以及两边实际发了什么消息。
   </div>
 
   <div class="mpl-actions" role="group" aria-label="发送 MCP 请求">
-    <button type="button" class="mpl-btn primary" data-mpl-cmd="list">1. tools/list（发现工具）</button>
-    <button type="button" class="mpl-btn" data-mpl-cmd="search">2. tools/call（搜索资料）</button>
-    <button type="button" class="mpl-btn" data-mpl-cmd="ping">3. run_snippet（白名单代码）</button>
-    <button type="button" class="mpl-btn warn" data-mpl-cmd="hack">4. run_snippet（越权 os 注入）</button>
+    <button type="button" class="mpl-btn primary" data-mpl-cmd="list">1. 问对方有什么工具 (tools/list)</button>
+    <button type="button" class="mpl-btn" data-mpl-cmd="search">2. 调用搜索工具 (tools/call)</button>
+    <button type="button" class="mpl-btn" data-mpl-cmd="ping">3. 跑安全代码 (ping)</button>
+    <button type="button" class="mpl-btn warn" data-mpl-cmd="hack">4. 试图执行危险代码（拦截）</button>
   </div>
 
   <div class="mpl-layers">
     <div class="mpl-node" data-mpl-node="host">
-      <span class="mpl-badge">HOST</span>
+      <span class="mpl-badge">HOST · 总控台</span>
       <strong>AI 应用本体</strong>
-      <small>管权限 · 持有 trace_id</small>
+      <small>比如 Cursor / 你的主程序</small>
     </div>
-    <div class="mpl-pipe" data-mpl-pipe="hc">JSON-RPC ⇄</div>
+    <div class="mpl-pipe" data-mpl-pipe="hc">传递消息 →</div>
     <div class="mpl-node" data-mpl-node="client">
-      <span class="mpl-badge">CLIENT</span>
+      <span class="mpl-badge">CLIENT · 接线员</span>
       <strong>协议客户端</strong>
-      <small>一对一连接 Server</small>
+      <small>一对一专门对接一个工具</small>
     </div>
-    <div class="mpl-pipe" data-mpl-pipe="cs">stdio / HTTP ⇄</div>
+    <div class="mpl-pipe" data-mpl-pipe="cs">传递消息 →</div>
     <div class="mpl-node" data-mpl-node="server">
-      <span class="mpl-badge">SERVER + SANDBOX</span>
-      <strong>工具服务与沙箱</strong>
-      <small>白名单 + timeout=1s</small>
+      <span class="mpl-badge">SERVER · 工具箱</span>
+      <strong>外部工具服务</strong>
+      <small>白名单 + 1秒超时保护</small>
     </div>
   </div>
 
   <div class="mpl-grid">
     <div class="mpl-panel">
-      <div class="mpl-panel-title">发送的 JSON-RPC 请求 (Request)</div>
-      <pre class="mpl-pre" data-mpl-req>// 点击上方按钮发送请求...</pre>
+      <div class="mpl-panel-title">发出去的请求</div>
+      <div class="mpl-plain" data-mpl-req-plain>等待选择...</div>
+      <pre class="mpl-pre" data-mpl-req>// 点击上方按钮查看实际 JSON 格式</pre>
     </div>
     <div class="mpl-panel">
-      <div class="mpl-panel-title">收到的 JSON-RPC 响应 (Response)</div>
-      <pre class="mpl-pre" data-mpl-res>// 等待 Server 响应...</pre>
+      <div class="mpl-panel-title">收到的回复</div>
+      <div class="mpl-plain" data-mpl-res-plain>等待选择...</div>
+      <pre class="mpl-pre" data-mpl-res>// 等待工具服务回复...</pre>
     </div>
   </div>
 </section>
 
 <script>
-  const COMMANDS: Record<string, { req: object; res: object; callout: string; isErr?: boolean }> = {
+  interface McpCmd {
+    reqPlain: string;
+    resPlain: string;
+    req: object;
+    res: object;
+    callout: string;
+    isErr?: boolean;
+  }
+
+  const COMMANDS: Record<string, McpCmd> = {
     list: {
-      callout: "📋 tools/list：Host 通过 Client 向 Server 索要工具清单和 inputSchema，Agent 这边不需要硬编码工具定义！",
+      callout: "第一步永远是“先问清楚对方会干嘛”。AI 应用发一个 tools/list，工具箱就把自己能提供的函数名和参数表发回来。",
+      reqPlain: "大白话：AI 应用问工具箱——“你这里有哪些工具？各自需要传什么参数？”",
+      resPlain: "大白话：工具箱回复——“我有 search（需要 query）和 run_snippet（需要 code）两个工具。”",
       req: {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/list",
-        params: { _meta: { trace_id: "tr_8a12f0" } },
+        params: {},
       },
       res: {
         jsonrpc: "2.0",
@@ -82,12 +95,14 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
       },
     },
     search: {
-      callout: "✅ tools/call(search)：Server 执行搜索后，把结果包装在 content 数组里，并标记 isError: false。",
+      callout: "拿到清单后，需要查资料时就发 tools/call。请求里的 id: 2 和回复里的 id: 2 对上号，就知道是谁的回复。",
+      reqPlain: "大白话：AI 应用对工具箱说——“帮我运行 search 工具，搜索关键词是 ‘MCP 协议’。”",
+      resPlain: "大白话：工具箱回复——“搜完了（isError: false 表示没出错），找到 3 条相关文档。”",
       req: {
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "search", arguments: { query: "MCP 协议" }, _meta: { trace_id: "tr_8a12f0" } },
+        params: { name: "search", arguments: { query: "MCP 协议" } },
       },
       res: {
         jsonrpc: "2.0",
@@ -99,12 +114,14 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
       },
     },
     ping: {
-      callout: "📦 run_snippet('ping')：命中白名单，在独立子进程沙箱（timeout=1s）中安全跑出 pong。",
+      callout: "run_snippet 只允许跑白名单里的安全代码，并且在独立的小进程里跑（超过 1 秒自动掐断）。",
+      reqPlain: "大白话：AI 应用请求——“帮我运行一下白名单里的 ping 测试代码。”",
+      resPlain: "大白话：沙箱安全跑完，返回输出 ‘pong’。",
       req: {
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "run_snippet", arguments: { code: "ping" }, _meta: { trace_id: "tr_8a12f0" } },
+        params: { name: "run_snippet", arguments: { code: "ping" } },
       },
       res: {
         jsonrpc: "2.0",
@@ -116,13 +133,15 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
       },
     },
     hack: {
-      callout: "🛡️ 拦截成功！模型试图传入 __import__('os').system('rm -rf')，沙箱白名单直接拒绝，返回 isError: true。",
+      callout: "拦截成功！模型试图传入系统删除命令，工具箱的白名单直接拒绝执行，并把 isError 标为 true。",
       isErr: true,
+      reqPlain: "大白话：模型试图让工具箱执行系统命令 __import__('os').system('ls')。",
+      resPlain: "大白话：工具箱直接拦下（isError: true），回复——“这段代码不在白名单里，拒绝执行。”",
       req: {
         jsonrpc: "2.0",
         id: 4,
         method: "tools/call",
-        params: { name: "run_snippet", arguments: { code: "__import__('os').system('ls')" }, _meta: { trace_id: "tr_8a12f0" } },
+        params: { name: "run_snippet", arguments: { code: "__import__('os').system('ls')" } },
       },
       res: {
         jsonrpc: "2.0",
@@ -138,33 +157,38 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
   document.querySelectorAll<HTMLElement>("[data-mpl]").forEach((root) => {
     const btns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-mpl-cmd]"));
     const callout = root.querySelector<HTMLElement>("[data-mpl-callout]");
+    const reqPlain = root.querySelector<HTMLElement>("[data-mpl-req-plain]");
+    const resPlain = root.querySelector<HTMLElement>("[data-mpl-res-plain]");
     const reqEl = root.querySelector<HTMLElement>("[data-mpl-req]");
     const resEl = root.querySelector<HTMLElement>("[data-mpl-res]");
     const nodes = Array.from(root.querySelectorAll<HTMLElement>("[data-mpl-node]"));
     const pipes = Array.from(root.querySelectorAll<HTMLElement>("[data-mpl-pipe]"));
 
-    if (!callout || !reqEl || !resEl) return;
+    if (!callout || !reqPlain || !resPlain || !reqEl || !resEl) return;
 
     const trigger = async (key: string) => {
       const data = COMMANDS[key];
       if (!data) return;
 
+      reqPlain.textContent = data.reqPlain;
       reqEl.textContent = JSON.stringify(data.req, null, 2);
-      resEl.textContent = "// 正在穿过 Host -> Client -> Server ...";
+      resPlain.textContent = "正在穿过 Host → Client → Server ...";
+      resEl.textContent = "// 等待工具服务响应...";
       resEl.classList.remove("is-err");
 
       nodes.forEach((n) => n.classList.remove("is-active"));
       pipes.forEach((p) => p.classList.remove("is-active"));
 
       nodes[0]?.classList.add("is-active");
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 160));
       pipes[0]?.classList.add("is-active");
       nodes[1]?.classList.add("is-active");
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 160));
       pipes[1]?.classList.add("is-active");
       nodes[2]?.classList.add("is-active");
-      await new Promise((r) => setTimeout(r, 180));
+      await new Promise((r) => setTimeout(r, 160));
 
+      resPlain.textContent = data.resPlain;
       resEl.textContent = JSON.stringify(data.res, null, 2);
       if (data.isErr) resEl.classList.add("is-err");
       callout.textContent = data.callout;
@@ -317,6 +341,16 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
     color: var(--ink-faint);
   }
 
+  .mpl-plain {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--accent);
+    background: var(--paper-bright);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+
   .mpl-pre {
     margin: 0;
     padding: 10px 12px;
@@ -327,7 +361,7 @@ const uid = `mpl-${Math.random().toString(36).slice(2, 8)}`;
     font-size: 11px;
     line-height: 1.5;
     overflow-x: auto;
-    min-height: 140px;
+    min-height: 120px;
   }
 
   .mpl-pre.is-err {

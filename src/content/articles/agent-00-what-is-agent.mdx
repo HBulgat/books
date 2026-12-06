@@ -9,10 +9,9 @@ order: 0
 draft: false
 ---
 
-import AgentArchitectureFlow from "../../components/AgentArchitectureFlow.astro";
 import AgentCodePlayground from "../../components/AgentCodePlayground.astro";
 import AgentLoopLab from "../../components/AgentLoopLab.astro";
-import RichDemo from "../../components/RichDemo.astro";
+import AgentSwimlaneDiagram from "../../components/AgentSwimlaneDiagram.astro";
 import FileDownload from "../../components/FileDownload.astro";
 
 用普通聊天机器人时，你大概遇到过这种事：问“杭州明天适合穿风衣吗”，它回“我无法获取实时天气”。
@@ -21,7 +20,8 @@ import FileDownload from "../../components/FileDownload.astro";
 
 Agent 多出来的东西，其实就是一个循环：**模型说“我缺信息，去查一下天气”，你的程序真去查，把结果放回对话里，再问模型一次。**
 
-<RichDemo variant="loop" />
+<AgentSwimlaneDiagram />
+
 
 ## 能干什么
 
@@ -53,7 +53,6 @@ Agent 多出来的东西，其实就是一个循环：**模型说“我缺信息
 - **Loop**：你写的 `for` 循环。大脑说要调工具，循环就去跑函数，把结果塞回 `messages` 末尾，再问一次。
 - **Plugin**：查天气、算算式这些普通 Python 函数，统一登记在字典里。
 
-<AgentArchitectureFlow />
 
 ## 用 Python 手搓一个
 
