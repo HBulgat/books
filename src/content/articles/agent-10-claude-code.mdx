@@ -1,8 +1,8 @@
 ---
 title: "Claude Code 剖析"
-description: "拆解 Claude Code 这种终端 Coding Agent 的真实设计：单主循环、Unix 工具集、CLAUDE.md、精确编辑、自动压缩与权限分级。"
+description: "拆解 Claude Code 这种终端 Coding Agent 的真实设计：单主循环、Unix 工具集、CLAUDE.md、精确编辑、自动压缩与完整代码组装。"
 pubDate: 2026-12-06
-tags: ["AI Agent", "Claude Code", "Coding Agent"]
+tags: ["AI Agent", "Claude Code", "Coding Agent", "Python"]
 category: "agent"
 series: "从零手搓 AI Agent"
 order: 10
@@ -16,7 +16,7 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 很多人第一次打开它都会惊讶：没有炫酷的流程图画布，也没有“产品经理 / 架构师 / 测试工程师”多角色聊天框，就是一个黑框终端，为什么改起几十万行的真实仓库反而这么稳？
 
-答案不在花哨的界面，而在它把第 0 到第 9 章讲的每一条工程原则都落到了实处。
+答案不在花哨的界面，而在它把前面几章讲的每一条工程原则都落到了实处。
 
 ## 1. 一条扁平的主循环 + 6 个 Unix 原语工具
 
@@ -26,9 +26,25 @@ Claude Code 的骨架没有任何神秘的多层状态机，就是一条扁平�
 - **改和写**：`Edit`（精确替换一小段旧文本）、`Write`（新建文件）。
 - **跑和查**：`Bash`（直接执行 `pytest`、`npm run build`、`git diff`）。
 
-它没有为 Python、Go、React、Docker 各自封装几十个专用工具，而是把最基础的搜索、读写和命令行交给模型。因为大模型在预训练和微调阶段见过海量命令行和代码库，它天然知道先 `Grep` 定位符号，再 `Read` 局部几行，改完立刻跑 `Bash` 看测试报错。
+它没有为 Python、Go、React、Docker 各自封装几十个专用工具，而是把最基础的搜索、读写和命令行交给模型。因为大模型在训练时见过海量命令行和代码库，它天然知道先 `Grep` 定位符号，再 `Read` 局部几行，改完立刻跑 `Bash` 看测试报错。
 
-用不到 70 行 Python，就能把这套核心工具箱复刻出来（注意每一步都在防上下文爆炸）：
+### 看一眼真实修 Bug 的 5 步轨迹
+
+假设项目里登录接口突然报 `TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'`，Claude Code 典型的工作节奏是这样走的：
+
+```text
+Step 1: tool_grep(regex="def create_token", path="src")
+        -> 定位到 src/auth/jwt.py:42
+Step 2: tool_read(path="src/auth/jwt.py", start_line=35, limit=30)
+        -> 看见第 48 行写了 expire_at = now + ttl，而配置未设时 ttl 为 None
+Step 3: tool_edit(path="src/auth/jwt.py", old_string="...", new_string="...")
+        -> 把默认值 None 改成 3600
+Step 4: tool_bash(cmd="pytest tests/test_auth.py -q")
+        -> exit_code=0，3 passed
+Step 5: 回复用户修复位置、原因和测试结果
+```
+
+用不到 70 行 Python，就能把这套核心工具箱复刻出来（注意 `tool_read` 带了行号和 `limit` 上限，`tool_bash` 带了 `timeout=30` 和首尾截断，防止爆掉上下文）：
 
 ```python
 import glob as py_glob
@@ -74,8 +90,6 @@ def tool_bash(cmd):
         return "Error: 命令执行超过 30 秒已超时"
 ```
 
-注意两个细节：`tool_read` 带了行号和 `limit` 上限，`tool_bash` 带了 `timeout=30` 和首尾截断。这样就算模型不小心 `cat` 了一个 5 万行的日志文件或者跑了个死循环命令，主循环也不会直接卡死或爆 Token。
-
 <StepFlow
   eyebrow="工程细节"
   title="Claude Code 身上最值得抄的 4 个设计"
@@ -110,54 +124,22 @@ def tool_edit(path, old_string, new_string):
     return f"已更新 {path}"
 ```
 
-## 3. CLAUDE.md：把项目常识写进启动上下文
+## 3. CLAUDE.md、自动压缩与分级权限怎么拼成完整循环
 
-同一个团队里，不同仓库的规矩完全不同：有的用 `pytest`，有的用 `uv run pytest`；有的禁止直接改 `migrations/` 下的数据库迁移文件。每次开新对话都让人重新叮嘱一遍，既烦又容易漏。
+把前面第 2、5、6、7 章的零件全装上来，其实不到 50 行胶水代码就能拼出一个极简版 Claude Code：
 
-Claude Code 的解法极其朴素——在仓库根目录放一个 `CLAUDE.md`，启动时自动拼进 System Prompt 末尾：
-
-```markdown
-# 项目规范
-- 运行单测：uv run pytest -q
-- 代码风格：Python 3.12，禁止新增第三方依赖
-- 禁止修改：db/migrations/ 下的历史文件
-```
-
-这本质上就是第 5 章讲的**项目级 Skill + 第 6 章的持久化记忆**的极简落地：不用搞向量数据库，一份跟着 Git 走的 Markdown 文件，全团队共享，模型每次开工前先读一遍。
-
-## 4. 自动压缩（Auto-Compaction）与只读 Subagent
-
-改一个复杂的 Bug 往往要跑十几轮 `Grep -> Read -> Edit -> Bash`。第 2 章算过，只要跑到第 15 轮，前面读过的源码和报错日志就会把上下文塞满。
-
-当上下文接近阈值（比如窗口的 80%）时，主循环会自动触发一次压缩，把早期的工具调用过程压成一份结构化摘要，但**强行保留三样东西**，防止压缩完失忆：
-
-```python
-def maybe_compact(messages, max_chars=60000):
-    total_chars = sum(len(str(m)) for m in messages)
-    if total_chars < max_chars:
-        return messages
-
-    system_msg = messages[0]
-    recent_msgs = messages[-6:]  # 保留最近几轮真实对话与报错
-    history_text = "\n".join(str(m) for m in messages[1:-6])
-
-    summary = call_llm_summarizer(
-        "请压缩以下调试过程，必须保留：1) 用户原始目标；2) 已修改的文件路径；3) 尚未解决的报错。\n"
-        + history_text
-    )
-    return [system_msg, {"role": "user", "content": f"[历史压缩摘要]\n{summary}"}] + recent_msgs
-```
-
-而当任务一开始需要先搞清楚“用户登录鉴权到底经过哪几个文件”时，如果直接在主对话里连着 `Glob` + `Read` 20 个无关文件，主上下文还没开始写代码就脏了一半。此时派一个**只有 `Glob`/`Grep`/`Read` 权限的只读 Subagent** 去翻，最后只把“核心逻辑在 `auth/jwt.py:42-88`”这 5 行结论带回来，主对话就能一直保持清爽。
-
-## 5. 分级权限：读放行、写确认、危险命令直接拦
-
-把 `Bash` 交给模型，安全上绝对不能裸奔。Claude Code 把操作分成三档：
+- **启动加载 `CLAUDE.md`**：自动读取根目录规范拼进系统提示词；
+- **80% 阈值自动压缩**：超过字符上限时，保留 `CLAUDE.md` + 最近 6 条对话，把早期试错压成摘要；
+- **分级权限门**：`glob/grep/read` 和 `pytest/git status` 直接放行，`rm -rf` 直接拒绝，写文件弹确认。
 
 ```python
 READ_ONLY_TOOLS = {"tool_glob", "tool_grep", "tool_read"}
 BASH_ALLOW_PREFIXES = ("pytest", "git status", "git diff", "ls")
 DANGEROUS_PATTERNS = ("rm -rf", "sudo ", "curl ", "| sh")
+
+def load_project_guide():
+    p = Path("CLAUDE.md")
+    return p.read_text(encoding="utf-8") if p.exists() else ""
 
 def check_permission(tool_name, args):
     if tool_name in READ_ONLY_TOOLS:
@@ -165,15 +147,23 @@ def check_permission(tool_name, args):
     if tool_name == "tool_bash":
         cmd = args.get("cmd", "").strip()
         if any(p in cmd for p in DANGEROUS_PATTERNS):
-            return False  # 高危命令直接拒绝
+            return False
         if cmd.startswith(BASH_ALLOW_PREFIXES):
-            return True   # 只读/测试白名单命令免确认
-    # 写文件或白名单外的命令，交给人拍板
+            return True
     ans = input(f"[权限确认] 允许执行 {tool_name}({args})? [y/N]: ")
     return ans.strip().lower() == "y"
+
+def maybe_compact(messages, max_chars=60000):
+    if sum(len(str(m)) for m in messages) < max_chars:
+        return messages
+    summary = call_llm_text([{
+        "role": "user",
+        "content": "压缩以下调试历史，必须保留：1) 用户目标；2) 已修改文件；3) 未解决报错。\n" + str(messages[1:-6]),
+    }])
+    return [messages[0], {"role": "user", "content": f"[历史压缩摘要]\n{summary}"}] + messages[-6:]
 ```
 
-只读操作全自动飞奔，测试命令进白名单省去反复点击，一旦要改文件或执行未知命令就停下来让人看一眼。这就是“既好用又不敢乱删库”的平衡点。
+写代码时只需要在主循环里把 `check_permission` 卡在执行工具之前，把 `maybe_compact` 卡在发给 `call_llm` 之前，整个终端 Coding Agent 就稳稳立住了。
 
 <ChoiceLab
   eyebrow="原理思考"

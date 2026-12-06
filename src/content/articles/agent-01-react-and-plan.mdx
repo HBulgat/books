@@ -1,6 +1,6 @@
 ---
 title: "ReAct 模式与 Plan 模式"
-description: "边想边干还是先列清单再做？从零看懂 ReAct、Plan-and-Execute 和混合模式的底层循环、真实运行轨迹与 Python 代码。"
+description: "边想边干还是先列清单再做？从零看懂 ReAct、Plan-and-Execute 和混合模式的底层循环、真实运行轨迹与可运行 Python 代码。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "ReAct", "Plan", "Python"]
 category: "agent"
@@ -18,7 +18,7 @@ import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 
-第 0 章的 `for` 循环跑通之后，很快会碰到一个问题：
+第 0 章的 `for` 循环跑通之后，很多人会立刻遇到一个新问题：
 
 如果任务只有两步（查天气、算温差），走一步看一步完全够用；一旦任务变成“帮我调研 3 家云厂商的 GPU 报价、算完性价比、最后写一份对比邮件存成草稿”，第 0 章那种写法很容易跑到第 5 步就忘了自己最初要干嘛，或者在某一步原地打转。
 
@@ -26,7 +26,7 @@ import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 
 ## ReAct 模式：先在草稿纸上想清楚，再动手
 
-ReAct 是 *Reasoning + Acting* 的缩写，2022 年一篇很经典的论文提出来的。它的做法其实特别朴素：**每次调用工具之前，强迫模型先把“我为什么要这么做”写出来，然后再输出要调哪个工具。**
+ReAct 是 *Reasoning + Acting*（推理 + 行动）的缩写，出自 2022 年一篇很经典的论文。它的做法特别朴素：**每次调用工具之前，强迫模型先把“我现在知道了什么、为什么要调这个工具”写出来，然后再输出具体要调哪个函数。**
 
 每跑一轮，上下文里都会留下这样三段话：
 
@@ -36,15 +36,15 @@ Action:      {"plugin": "weather", "args": {"city": "杭州"}}
 Observation: 11°C~19°C，多云转小雨
 ```
 
-很多初学者会问：`Thought` 这句话程序又不会去执行，纯属废话，删掉省点钱不行吗？
+很多初学者会问：`Thought` 这句话 Python 代码又不会去执行，纯属废话，删掉省点 Token 不行吗？
 
-还真不行。上一系列讲大模型原理时说过，大模型本质上是“根据前面的字，猜后面的字”。如果直接让它输出 `{"plugin": ...}`，它没有缓冲思考的空间，很容易参数乱填；让它先把 `Thought` 写出来，等于逼着它在草稿纸上把已知条件捋一遍，后面的 `Action` 准确率会高一大截。
+还真不行。大模型本质上是在“根据前面的字，猜后面的字”。如果第 0 章那样直接让它输出 `{"plugin": ...}`，它没有任何缓冲思考的空间，很容易把参数名拼错、或者漏掉题干里的隐含条件；让它先把 `Thought` 写出来，等于逼着它在草稿纸上把已知条件捋一遍，后面的 `Action` 准确率会明显提高。
 
-而且一旦出 Bug，程序员翻日志时看到 `Thought`，一眼就知道模型当时是“哪根筋搭错了”才调了那个工具。
+而且一旦线上出 Bug，程序员翻日志时看到 `Thought`，一眼就能看出模型当时是“哪根筋搭错了”才调了那个工具，排障成本低得多。
 
-### 一个完整的 ReAct 轨迹长什么样
+### 一次完整的 ReAct 排障轨迹
 
-假设任务是“查一下 `order-api` 今天上午为什么报 500”，模型在第 1 轮拼错了服务名：
+假设用户让 Agent“查一下 `order-api` 今天上午为什么报 500”，而模型第 1 轮自己猜错了服务名：
 
 ```text
 [Step 1]
@@ -53,30 +53,38 @@ Action:      query_logs(service="order-service", level="ERROR")
 Observation: Error: service "order-service" not found. Available: ["order-api", "pay-api"]
 
 [Step 2]
-Thought:     服务名写错了，返回列表里叫 order-api，换这个名字再查一次。
+Thought:     服务名猜错了，返回列表里叫 order-api，换这个名字再查一次。
 Action:      query_logs(service="order-api", level="ERROR")
 Observation: [09:14:02] TimeoutError: Redis connection pool exhausted (max=50)
 
 [Step 3]
-Thought:     已经拿到明确报错，Redis 连接池耗尽，不需要再调工具了。
+Thought:     已经拿到明确报错，是 Redis 连接池耗尽，不需要再调工具了。
 Final:       order-api 从 09:14 开始出现 Redis 连接池耗尽超时（max=50），导致接口返回 500。
 ```
 
 ### 用 Python 写一个显式的 ReAct 循环
 
-在第 0 章的基础上，只要让模型返回体里多带一个 `thought` 字段，并把每一轮的 `Thought / Action / Observation` 原样拼回 `messages` 就行：
+在第 0 章的基础上，只需要两点改动：
+1. 在 `SYSTEM_PROMPT` 里要求返回 JSON 多带一个 `"thought"` 字段。
+2. 每次工具执行完，把 `"Thought: ...\nAction: ..."` 和 `"Observation: ..."` 明确标记写回 `messages`。
+
+下面这段代码可以直接接第 0 章的 `PLUGINS` 和 `call_llm` 跑通：
 
 ```python
 import json
+
+REACT_SYSTEM = """你是一个用 ReAct 模式解决问题的助手。
+可用工具：weather(city), calc(expression), query_logs(service, level)
+每次必须先思考再行动，严格返回以下两种 JSON 之一：
+{"thought": "你的推理过程", "type": "call", "plugin": "工具名", "args": {...}}
+{"thought": "已经拿到全部信息", "type": "final", "content": "给用户的最终回答"}
+"""
 
 def run_react(goal, max_steps=6):
     messages = [{"role": "user", "content": goal}]
 
     for step in range(1, max_steps + 1):
-        # 约定模型返回：
-        # {"thought": "...", "type": "call", "plugin": "...", "args": {...}}
-        # 或 {"thought": "...", "type": "final", "content": "..."}
-        decision = call_llm(messages)
+        decision = call_llm(messages, system_prompt=REACT_SYSTEM)
         thought = decision.get("thought", "")
         print(f"[Step {step}] Thought: {thought}")
 
@@ -98,41 +106,51 @@ def run_react(goal, max_steps=6):
             "content": f"Observation: {obs}",
         })
 
-    return "达到最大步数，提前结束。"
+    return "Error: 达到最大步数，未能完成任务。"
 ```
 
-ReAct 的短板也很明显：**步数一多（比如超过 10 步），上下文里全是前面每一步的试错碎片，模型容易迷失在大方向里**。
+ReAct 非常灵活，但也有两个明显的短板：
+- **长任务容易跑偏**：步数超过 10 步后，上下文里塞满了前面每一步的试错碎片和冗长日志，模型很容易忘记最开始要干嘛。
+- **容易陷入死循环**：比如搜一个不存在的关键词，第 3 步搜不到、第 4 步换个大小写又搜一遍、第 5 步原地打转，直到 `max_steps` 耗尽。
 
 ## Plan 模式：先列清单，再一项一项勾掉
 
-遇到步骤长、结构清楚的任务，更好的办法是把“想全局”和“干具体活”拆开，这就是 **Plan-and-Execute（规划-执行）模式**。
+遇到步骤长、阶段清楚的任务，更好的办法是把“想全局”和“干具体活”拆开，这就是 **Plan-and-Execute（规划-执行）模式**。
 
-它把整个过程分成三个独立角色（可以共用同一个大模型，只是提示词不同）：
+它把一次大任务拆成三个阶段（工程上可以共用同一个大模型，只是每次给它的任务和提示词不同）：
 
-1. **Planner（规划器）**：只看用户目标和工具清单，先把完整步骤列成一个列表，例如 `["1. 查 A 公司报价", "2. 查 B 公司报价", "3. 计算价差", "4. 写对比邮件"]`。这一步不调任何工具。
-2. **Executor（执行器）**：每次只领清单里的**当前那 1 项任务**，拿着干净的临时上下文去调工具把它做完，交回一个简短结果。
-3. **Replanner（重规划器）**：万一第 2 步发现 B 公司官网打不开，就把“已完成的结果 + 第 2 步的报错”交回给 Planner，让它修改剩下的清单（比如改成“查 B 公司的第三方报价”）。
+1. **Planner（规划器）**：只看用户目标和可用工具清单，先把完整步骤列成一个有序数组，例如 `["查 A 公司 GPU 报价", "查 B 公司 GPU 报价", "计算每小时性价比", "汇总成对比表格"]`。这一步不调任何工具。
+2. **Executor（执行器）**：每次只从清单里领**当前那 1 项**任务，拿着“已完成结论摘要 + 当前这一步目标”去跑一个短小的 ReAct，做完只交回一句话结论。
+3. **Replanner（重规划器）**：真实环境经常出意外——比如第 2 步发现 B 公司官网打不开、返回 `Error:`。此时把“已完成结果 + 卡住的步骤 + 报错信息”交回给 Replanner，让它调整剩下的清单（比如改成“搜第三方测评里的 B 公司报价”）。
 
 ```python
 def make_plan(goal):
-    # 让模型只输出一个 JSON 字符串列表，比如 ["步骤1", "步骤2", ...]
-    prompt = f"目标：{goal}\n请拆成 2~5 个有序子步骤，只返回 JSON 字符串数组。"
-    return call_llm_json([{"role": "user", "content": prompt}])
+    prompt = (
+        f"目标：{goal}\n"
+        "请把目标拆成 2~5 个具体可执行的有序子步骤，只返回 JSON 格式：{\"steps\": [\"步骤1\", \"步骤2\"]}"
+    )
+    data = call_llm_json([{"role": "user", "content": prompt}])
+    return data["steps"]
 
 
 def execute_step(step_goal, completed_notes):
-    # 每个子步骤用一次独立的短 ReAct（最多 3 步），上下文非常干净
-    sub_prompt = f"已完成记录：{completed_notes}\n当前只需完成这一步：{step_goal}"
+    # 关键：每个子步骤拥有干净的局部 ReAct（最多 3 步），不继承前面步骤的冗长工具日志
+    sub_prompt = (
+        f"此前已完成步骤及结论：{json.dumps(completed_notes, ensure_ascii=False)}\n"
+        f"你现在只需要完成这一步：{step_goal}"
+    )
     return run_react(sub_prompt, max_steps=3)
 
 
 def replan(goal, completed_notes, failed_step, error):
     prompt = (
-        f"总目标：{goal}\n已完成：{completed_notes}\n"
+        f"总目标：{goal}\n"
+        f"已完成：{json.dumps(completed_notes, ensure_ascii=False)}\n"
         f"卡住的步骤：{failed_step}\n报错：{error}\n"
-        "请重新规划剩下的步骤，只返回 JSON 字符串数组。"
+        "请重新规划剩下的步骤，只返回 JSON：{\"steps\": [\"新步骤1\", ...]}"
     )
-    return call_llm_json([{"role": "user", "content": prompt}])
+    data = call_llm_json([{"role": "user", "content": prompt}])
+    return data["steps"]
 
 
 def run_plan_agent(goal, max_replans=2):
@@ -142,33 +160,41 @@ def run_plan_agent(goal, max_replans=2):
 
     while plan:
         current = plan.pop(0)
-        print(f"正在执行步骤：{current}")
+        print(f"=== 正在执行：{current} ===")
         res = execute_step(current, completed)
 
+        # 如果子步骤失败且还有重规划次数，动态改写后续计划
         if res.startswith("Error:") and replan_count < max_replans:
             replan_count += 1
+            print(f"步骤失败，触发第 {replan_count} 次重规划...")
             plan = replan(goal, completed, current, res)
             continue
 
         completed.append({"step": current, "result": res})
 
-    # 所有步骤清空后，统一汇总成最终回复
-    summary_prompt = f"目标：{goal}\n各步骤结果：{completed}\n请汇总给用户。"
+    summary_prompt = f"总目标：{goal}\n各步骤结果：{json.dumps(completed, ensure_ascii=False)}\n请整理成给用户的最终答复。"
     return call_llm_text([{"role": "user", "content": summary_prompt}])
 ```
 
-你看这段代码的设计巧思在哪里：**`execute_step` 每次只带着 `completed`（简短结论）和当前这 1 步去跑，它根本看不见前面几步调工具时踩过的坑和冗长日志。** 这样主线永远不会乱，Token 消耗也稳得多。
+看懂这段代码的核心设计：**`execute_step` 每次只带着 `completed`（简短结论）和当前这 1 步去跑，它根本看不见前面步骤查网页、读报错时留下的几千字垃圾上下文。** 这不仅让主线极其稳固，还大幅省下了重复发历史消息的 Token 费用。
 
-## 真实项目里怎么做：先粗后细
+## 对比与选型：真实项目里怎么用
 
-实际工程里很少非此即彼，最顺手的是把两种合起来用：
+| 维度 | ReAct 模式 | Plan-and-Execute 模式 |
+| :--- | :--- | :--- |
+| 执行方式 | 边想边干，走一步看一步 | 先列清单，逐项执行，遇错重排 |
+| 适用步骤数 | 2~5 步短任务 | 5 步以上的多阶段复杂任务 |
+| 探索型任务 | 极强（查完日志才知道下一步查谁） | 偏弱（一开始往往列不出准确清单） |
+| 额外开销 | 每步都要带全量历史 | 规划和汇总各多一次 LLM 调用，但执行期更省 Token |
+
+实际工程里很少非此即彼，最顺手的是**先粗后细的混合模式**：
 
 <StepFlow
   eyebrow="三种节奏"
   title="按任务特点选模式"
   steps={[
     { title: "纯 ReAct", body: "适合 2~5 步短任务，或排查 Bug 这种“看一步结果才能定下一步”的探索任务。" },
-    { title: "纯 Plan", body: "适合步骤完全固定的流水线，比如“读表 → 算指标 → 发日报”，清单列出来基本不用改。" },
+    { title: "纯 Plan", body: "适合步骤完全固定的流水线，比如“读表 -> 算指标 -> 发日报”，清单列出来基本不用改。" },
     { title: "先粗后细（混合）", body: "Planner 只列 3~4 个大里程碑，每个里程碑内部交给一个局部 ReAct 循环自己摸索完成。" },
   ]}
 />

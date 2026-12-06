@@ -1,6 +1,6 @@
 ---
 title: "Tool Calling"
-description: "拆解 Tool Calling 的两种底层写法（提示词 JSON 与原生 tools 参数），以及参数校验、错误重写和安全计算器。"
+description: "拆解 Tool Calling 的两种底层写法（提示词 JSON 与原生 tools 参数），从零实现可运行的原生调用、四道校验门、原路重写与安全计算器。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Tool Calling", "JSON", "Python"]
 category: "agent"
@@ -22,61 +22,107 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 现在主流大模型接口（OpenAI、Claude、DeepSeek 等）还提供了第二种方式：**原生 Tool Calling**。
 
-## 两种 Tool Calling 的底层区别
-
-先试着把下面几个工具拔掉或装上，看工具清单怎么决定 Agent 的能力边界：
+先在下面把几个工具拔掉或装上，直观感受一下：Agent 能干什么，完全取决于你挂上去的工具清单；把“计算器”拔掉，它就算不准大数；把“天气”拔掉，它就只能老实承认不知道。
 
 <AgentPluginSandbox />
 
-两种写法的区别不在“模型会不会自己运行代码”（两种都不会，都是你的 Python 代码在跑），而在**接口协议**：
+## 两种 Tool Calling 的底层区别
 
-1. **提示词约定 JSON**：把工具说明全塞进 `system` 消息，模型在普通 `content` 字段里吐一段 JSON 字符串，你自己 `json.loads`。
-2. **原生 `tools` 参数**：请求体里多传一个 `tools` 数组（用 JSON Schema 描述每个函数和参数）。模型想调工具时，不回 `content`，而是回一个专门的 `tool_calls` 字段，里面自带 `id`、`name` 和 `arguments`。
+很多初学者会误以为“原生 Tool Calling 是大模型在云端替我把函数跑了”。其实**两种写法都没有让模型自己跑代码**——真正执行函数的，永远是你本地那段 Python 代码。它们的区别只在**接口通信协议**：
 
-用原生 `tools` 调接口时，请求体和回写格式长这样（同样用标准库 `urllib.request` 就能发）：
+1. **提示词约定 JSON**：把工具说明书全塞进 `system` 消息，模型在普通回复文本 `content` 里吐一段 JSON 字符串，你自己写 `json.loads` 去拆。优点是兼容一切老模型；缺点是模型偶尔会在 JSON 外面包一层 ` ```json ` 代码块，或者多写一句“好的，我来帮你查：”。
+2. **原生 `tools` 参数**：在发给 API 的请求体里，除了 `messages`，多传一个专门的 `tools` 数组（用 **JSON Schema** 格式写清每个函数的名字、用途、参数名、参数类型和必填项）。模型想调工具时，不会把内容写在 `content` 里，而是返回一个专门的 `tool_calls` 字段，里面自带唯一的 `id`、函数名 `name` 和参数字符串 `arguments`。
+
+## 用纯 Python 跑通原生 `tools` 参数
+
+把第 0 章的 `real_llm` 稍微改几行，就能用标准库 `urllib.request` 跑通原生 Tool Calling。注意看回写结果时的格式变化：**模型一次可能连续点两个工具，回写时必须带着它给的 `tool_call["id"]`，一条一条对号入座**：
 
 ```python
-tools_schema = [
+import json
+import os
+import urllib.request
+
+TOOLS_SCHEMA = [
     {
         "type": "function",
         "function": {
             "name": "weather",
-            "description": "查询指定城市明天天气",
+            "description": "查询指定城市明天的天气情况",
             "parameters": {
                 "type": "object",
-                "properties": {"city": {"type": "string", "description": "城市名"}},
+                "properties": {
+                    "city": {"type": "string", "description": "城市名称，如杭州、北京"}
+                },
                 "required": ["city"],
             },
         },
     }
 ]
 
-# 收到回复后检查 msg.get("tool_calls")：
-# 如果有，执行本地函数得到 obs，然后按 tool_call_id 回写：
-messages.append(assistant_msg)  # 原样保留带 tool_calls 的消息
-messages.append({
-    "role": "tool",
-    "tool_call_id": tool_call["id"],
-    "content": str(obs),
-})
+def run_native_tool_agent(user_goal, max_steps=6):
+    api_key = os.environ["OPENAI_API_KEY"]
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    messages = [{"role": "user", "content": user_goal}]
+
+    for _ in range(max_steps):
+        payload = json.dumps({
+            "model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+            "messages": messages,
+            "tools": TOOLS_SCHEMA,
+            "temperature": 0,
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            f"{base_url}/chat/completions",
+            data=payload,
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            assistant_msg = json.loads(resp.read().decode("utf-8"))["choices"][0]["message"]
+
+        # 1. 如果模型没有点菜，说明直接给出了最终文本回答
+        tool_calls = assistant_msg.get("tool_calls")
+        if not tool_calls:
+            return assistant_msg["content"]
+
+        # 2. 原样保留带 tool_calls 的 assistant 消息（API 协议硬性要求）
+        messages.append(assistant_msg)
+
+        # 3. 逐个执行模型点的工具，并用 tool_call_id 对号回写
+        for tc in tool_calls:
+            fn_name = tc["function"]["name"]
+            fn_args = json.loads(tc["function"]["arguments"])
+            obs = PLUGINS[fn_name](**fn_args) if fn_name in PLUGINS else f"Error: 未知工具 {fn_name}"
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tc["id"],
+                "content": str(obs),
+            })
+
+    return "达到最大步数"
 ```
 
-原生 `tools` 经过专门微调，格式稳得多，但不管用哪种，模型依然可能抽风：漏传必填参数、把数字传成字符串、或者编出一个根本不存在的工具名。
+## 为什么有了原生 `tools`，依然要做四道校验门？
 
+原生 `tools` 经过专门微调，格式稳定性比提示词约定好得多，但线上跑久了依然会遇到四类抽风：
+1. 返回的根本不是合法 JSON（比如网络截断导致括号少了一半）；
+2. 编造了一个工具列表里不存在的函数名（比如你只有 `weather`，它非要调 `get_weather_forecast`）；
+3. 漏传必填参数，或者把原本该传字符串 `"19 - 11"` 传成了数字 `8`；
+4. `final` 回答里夹带了奇怪的多余字段。
 
-## 四道校验门 + 原路重写
-
-在执行任何工具前，代码里必须卡一道校验器，检查四件事：能不能 `json.loads`、顶层字段对不对、工具名在不在白名单、参数名和类型全不全。
+所以在执行任何工具前，代码里必须卡一道校验器，一关一关拦住：
 
 ```python
 PLUGIN_ARGS = {"weather": ["city"], "calc": ["expression"]}
 
 def validate_decision(raw):
+    # 第 1 关：能不能解析成 JSON
     try:
         decision = json.loads(raw)
     except json.JSONDecodeError:
         return None, "不是合法的 JSON"
 
+    # 第 2 关：顶层必须是字典，且 type 合法
     if type(decision) is not dict:
         return None, "顶层必须是对象"
 
@@ -86,10 +132,12 @@ def validate_decision(raw):
             return None, "final 只能有 type 和字符串 content"
         return decision, ""
 
+    # 第 3 关：工具名必须在白名单内
     if kind == "call":
         name = decision.get("plugin")
         if name not in PLUGIN_ARGS:
             return None, f"未知工具 {name}"
+        # 第 4 关：必填参数必须齐全且类型正确
         args = decision.get("args")
         if type(args) is not dict:
             return None, "args 必须是对象"
@@ -101,7 +149,9 @@ def validate_decision(raw):
     return None, "type 只能是 call 或 final"
 ```
 
-校验没过时，别让整个任务崩掉。把出错原因塞回 `messages` 让模型重写一次（同时用 `max_steps` 和重复动作集合 `seen` 防止它死循环）：
+## 校验挂了别崩溃：原路重写 + 死循环拦截
+
+第 0 章说过，遇到错误不要直接让程序抛出异常退出。校验器返回错误原因后，把错误提示塞回 `messages` 让模型原路重写一次，同时用 `seen` 集合记录已经试过的 `(工具名, 参数)`——如果模型连续两次一模一样地调同一个工具，说明它死循环了，直接打断提示换思路：
 
 ```python
 def repair_message(raw, error):
@@ -111,31 +161,51 @@ def repair_message(raw, error):
     }
 ```
 
-可以在下面把各种“脏输出”送进校验门，看它在哪一关被拦下、怎么生成修复消息：
+可以在下面把各种“脏输出”送进校验门，亲眼看它在哪一关被拦下、怎么生成修复消息：
 
 <StructuredOutputLab />
 
-## 别用 eval 写计算器
+## 写计算器工具千万别用 `eval()`
 
-如果工具要算数学表达式，千万别图省事写 `eval(expression)`——模型传一段 `__import__('os').system('rm -rf ...')` 进来就全完了。
+初学者写计算器工具时，最顺手的写法就是 `return str(eval(expression))`。
 
-用 Python 标准库 `ast.parse(expr, mode="eval")` 先把算式拆成语法树，递归只放行数字和 `+ - * /`：
+**这是极高危的安全漏洞。** 因为这个参数是外部模型（甚至间接来自用户粘贴的网页内容）生成的，如果里面混进了一句：
+
+```python
+"__import__('os').system('rm -rf ~')"
+```
+
+`eval()` 会毫不犹豫地执行它，直接把你的电脑文件删光。
+
+正确的做法是用 Python 标准库 `ast`（抽象语法树）先把字符串拆成树节点，只允许出现**数字**和**加减乘除**四个运算符，出现任何函数调用或变量名直接报错：
 
 ```python
 import ast
 import operator
 
-OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
 
 def safe_eval_node(node):
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
         return node.value
     if isinstance(node, ast.BinOp) and type(node.op) in OPS:
         return OPS[type(node.op)](safe_eval_node(node.left), safe_eval_node(node.right))
-    raise ValueError("只支持数字和加减乘除")
+    raise ValueError("安全拦截：只支持纯数字和加减乘除")
+
+def plugin_safe_calc(expression):
+    try:
+        tree = ast.parse(expression, mode="eval")
+        return str(safe_eval_node(tree.body))
+    except Exception as e:
+        return f"Error: {e}"
 ```
 
-下面是把校验门、错误重写、重复动作拦截和安全计算器串起来的完整脚本，不配 Key 也能直接跑：
+下面这份完整脚本把四道校验门、原路重写、重复动作拦截和安全计算器全部串进了一个可直接运行的循环里，不配 Key 也能直接跑出完整过程：
 
 <CollapsibleCode
   src="examples/structured_agent.py"

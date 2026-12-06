@@ -1,6 +1,6 @@
 ---
 title: "Memory"
-description: "Context 是当前桌面，Memory 是笔记抽屉。从零实现短期窗口、情景摘要、长期检索、冲突覆盖与本地持久化。"
+description: "Context 是当前桌面，Memory 是笔记抽屉。从零实现短期窗口、情景摘要、长期持久化检索、冲突覆盖、隐私过滤与读写闭环。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Memory", "Python"]
 category: "agent"
@@ -12,27 +12,34 @@ draft: false
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-第 2 章讲的上下文（Context），是模型当前这一轮眼里看得到的东西。聊天窗口一关、Python 进程一退，桌上的纸就全收走了。
+第 2 章讲的上下文（Context），是模型当前这一轮眼里看得到的东西。聊天窗口一关、Python 进程一退，内存里的 `messages` 列表就全清空了。
 
-如果想让 Agent 记住跨天、跨会话的事——比如“用户对花生过敏”“项目必须用 Python 3.11”“客户张总喜欢周四上午开会”——就得引入 **Memory（记忆）**：把值得留存的事实写进硬盘文件或数据库，下次打开对话时，程序再按当前问题把相关的几条挑出来放回桌面。
+如果明天你重新打开脚本说“帮我订一张周五去北京的机票，顺便安排晚饭”，一个没有记忆的 Agent 会又一次订成中间座、给你推荐满盘香菜的川菜馆——因为昨天你明明叮嘱过“我坐靠窗座位，不吃香菜”，它却全忘了。
+
+如果想让 Agent 记住跨天、跨会话的事，就得引入 **Memory（记忆）**：**Context 是当前摊在桌面上的纸，Memory 是放在桌旁的笔记抽屉。** 会话结束时把值得留存的事实写进硬盘文件；下次开工时，程序再根据新问题从抽屉里翻出相关的几张纸条放回桌面。
 
 ## 为什么记忆要分成三层
 
-实际工程里，记忆按远近和用途拆成三层：
+实际工程里，如果把过去半年几千条聊天记录全放进一个地方，结果跟不加管理一样灾难。成熟的记忆通常按“远近和用途”分成三层：
 
-1. **短期工作记忆（Working Memory）**：最近几轮对话原样保留（比如 `history[-6:]`），保证刚说过的话、刚查出的数字不走样。
-2. **情景摘要（Episodic Summary）**：更早的对话压成几行短句，记下“刚才干了什么、定下了什么”，省下大量 token。
-3. **长期语义记忆（Semantic Memory）**：用户的稳定偏好、身份、项目约定，单独存成一条条记录，每次提问按相关性检索出来。
+1. **短期工作记忆（Working Memory）**：最近几轮对话原样保留（比如 `history[-6:]`）。刚说过的话、刚查出的数字一字不差地留着，保证当前对话连贯。
+2. **情景摘要（Episodic Summary）**：把同一场对话里较早的轮次压成几行短句（比如“刚才核对了 Q3 报销，定下下周一提交”），既保留脉络又省下大量 Token。
+3. **长期语义记忆（Semantic Memory）**：用户的稳定偏好、身份、项目约定（比如“对花生过敏”“项目使用 Python 3.12”），脱离单次对话，持久化存在本地 JSON 或数据库里，每次提问按相关性检索出来。
 
 ## 检索怎么做：先别一上来就装向量数据库
 
-很多教程一讲记忆就让你装向量数据库、部署 Embedding 模型。其实对个人助理或中小项目来说，记忆库里总共也就几百到几千条事实，**用简单的关键词切分或 SQLite 全文检索，不仅零依赖、速度快，而且出了错一眼就能看明白为什么没搜到。**
+很多教程一讲 Memory 就让你装向量数据库、部署 Embedding 模型。其实对于个人助理或中小项目，一个用户的长期记忆总共也就几百到两千条事实。
 
-下面是一份可直接落盘到 JSON 文件的 `MemoryStore` 实现：支持**持久化保存**、**中文双字切片匹配**，以及**新事实覆盖旧事实**：
+在这个量级下，**用纯 Python 双字切片（Bigram）或者 SQLite 全文检索不仅零依赖、速度快，而且出了问题一眼就能调试出为什么没搜到**——向量检索如果没搜到，你面对两串 1536 维浮点数根本无从下手。
+
+下面是一份可直接落盘到 JSON 文件的 `MemoryStore`：支持**本地持久化**、**中文双字切片评分**、**同 key 覆盖更新**，以及**敏感凭据拦截**：
 
 ```python
 import json
 import os
+import re
+
+SENSITIVE_RE = re.compile(r"(sk-[A-Za-z0-9]{10,}|password|验证码|身份证)", re.I)
 
 class MemoryStore:
     def __init__(self, path="memory.json"):
@@ -47,15 +54,21 @@ class MemoryStore:
             json.dump(self.items, f, ensure_ascii=False, indent=2)
 
     def add(self, text, key=None):
-        # 如果指定了同一个 key（如 "diet_preference"），新记录直接覆盖旧记录
+        # 1. 隐私红线：密码、API Key 绝不落盘
+        if SENSITIVE_RE.search(text):
+            return "Error: 检测到敏感凭据，拒绝写入长期记忆"
+        # 2. 冲突覆盖：同一个 key（如 "diet_cilantro"）直接用新事实替换旧事实
         if key:
             self.items = [it for it in self.items if it.get("key") != key]
         self.items.append({"key": key, "text": text})
         self._save()
+        return f"已记住：{text}"
 
     def _bigrams(self, s):
         s = s.replace(" ", "")
-        return {s[i:i+2] for i in range(max(1, len(s) - 1))}
+        if len(s) <= 1:
+            return {s} if s else set()
+        return {s[i:i+2] for i in range(len(s) - 1)}
 
     def search(self, query, top_k=3):
         q_grams = self._bigrams(query)
@@ -68,13 +81,23 @@ class MemoryStore:
         return [item for _, item in scored[:top_k]]
 ```
 
-注意看 `add(text, key=...)` 里的处理：如果用户以前说过“不吃香菜”（`key="diet_cilantro"`），今天改口说“现在可以吃香菜了”，用同一个 `key` 写进去时会自动把旧条目删掉，避免两条矛盾记忆同时躺在库里让模型精神分裂。
+重点看 `add(text, key=...)` 里的冲突覆盖：如果上个月记录了 `{"key": "diet_cilantro", "text": "不吃香菜"}`，今天用户改口说“我现在开始吃香菜了”，只要用同一个 `key="diet_cilantro"` 写入，旧记忆就会被自动替换掉，避免两条自相矛盾的记忆同时躺在库里让模型精神分裂。
 
-## 把三层拼成这一轮发给模型的 messages
+## 把“读记忆”和“写记忆”都接进 Agent
 
-每次准备调 `call_llm` 前，用一个组装函数把三层记忆按固定顺序拼在一起：
+光有存储类还不够，记忆必须形成**“对话中写入 + 新对话读出”**的闭环：
+
+1. **写入（怎么存进去）**：最简单也最可控的做法，是把 `save_memory(text, key)` 注册成一个普通工具，在 System Prompt 里告诉模型“发现用户的长期偏好或项目规范时，调用 `save_memory` 记下来；临时一次性的问题不要记”。
+2. **读出（怎么拼进桌面）**：每次收到新问题 `goal` 时，调用 `build_context` 把长期检索结果 + 情景摘要 + 最近对话拼成 `messages` 发给模型：
 
 ```python
+store = MemoryStore("memory.json")
+
+# 1. 让 Agent 自己决定什么时候把长期事实存进抽屉
+def plugin_save_memory(text, key=None):
+    return store.add(text, key=key)
+
+# 2. 每次调 call_llm 前，把三层记忆拼成完整桌面
 def summarize_older(history, keep_recent=4):
     older = history[:-keep_recent]
     lines = []
@@ -84,10 +107,10 @@ def summarize_older(history, keep_recent=4):
             lines.append(f"- {msg['role']}: {snippet}")
     return "早先对话摘要：\n" + "\n".join(lines)
 
-def build_context(goal, history, store, recent_n=4):
-    messages = [{"role": "system", "content": "你是一个记得住用户偏好的助手。"}]
+def build_context(goal, history, recent_n=4):
+    messages = [{"role": "system", "content": "你是一个记得住用户偏好的助手。发现长期偏好时可调用 save_memory。"}]
 
-    recalled = store.search(goal)
+    recalled = store.search(goal, top_k=3)
     if recalled:
         facts = "\n".join("- " + item["text"] for item in recalled)
         messages.append({"role": "system", "content": "相关长期记忆：\n" + facts})
@@ -100,13 +123,13 @@ def build_context(goal, history, store, recent_n=4):
     return messages
 ```
 
-## 什么该记，什么不该记
+## 什么该记，什么绝不能记
 
-长期记忆不是垃圾桶，写入之前一定要卡住三条边界：
+长期记忆不是垃圾桶，写进硬盘前必须卡住三条边界：
 
 - **一次性状态不记**：“我今天在杭州出差”“帮我算一下 19-11”这类临时信息不要写进长期记忆，否则下个月还在提醒人家在杭州。
-- **会变化的信息要更新或设过期**：比如项目当前进度、临时的出差城市，要么覆盖更新，要么带时间戳过期。
-- **敏感凭据绝不落盘**：密码、API Key、验证码、身份证号直接过滤，不进记忆库。
+- **会变化的信息要覆盖或带过期时间**：比如“本周重点在做登录重构”，要么用固定 `key="current_focus"` 覆盖，要么加一个 `expires_at` 字段过期自动清理。
+- **敏感凭据绝不落盘**：密码、API Key、短信验证码、身份证号必须在代码层用正则拦截，绝不能写进明文 JSON。
 
 下面可以亲自追加多轮闲聊，直观对比“全量硬塞”和“三层记忆”在多轮对话后的差异：
 

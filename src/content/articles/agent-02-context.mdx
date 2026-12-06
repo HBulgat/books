@@ -1,6 +1,6 @@
 ---
 title: "上下文"
-description: "大模型没有记忆，每一轮全靠 messages 传信息。深入理解上下文窗口、注意力稀释，以及 4 个立竿见影的上下文工程技巧。"
+description: "大模型没有记忆，每一轮全靠 messages 传信息。深入理解 Token 滚雪球、上下文腐烂、4 个 Python 裁剪技巧以及如何接入主循环。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Context", "Python"]
 category: "agent"
@@ -17,29 +17,29 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 
-前面说过，大模型 API 是无状态的。每次你调用 `call_llm(messages)`，模型都要从头到尾重读一遍你传过去的全部内容。
+第 0 章说过，大模型 API 是无状态的。每次你调用 `call_llm(messages)`，模型都要从头到尾重读一遍你传过去的全部内容。
 
-这个每次发过去的完整信息包，就是**上下文（Context）**。如果把大模型比作一个只能看桌面的办事员，上下文就是你每次摊在他桌上的那一摞纸。
+这个每次发过去的完整信息包，就是**上下文（Context）**。如果把大模型比作一个只能看桌面的办事员，上下文就是你每次摊在他桌上的那一摞纸——**他脑子里不存任何东西，桌上没放的纸他就当不存在，桌上放了一堆废纸他就会被干扰。**
 
 ## 一张请求桌面上到底摊了哪几摞纸
 
 很多初学者以为上下文就是“用户和 AI 的聊天记录”。其实在真实 Agent 里，最占地方的往往不是聊天，而是下面四块：
 
-1. **System Prompt（规矩说明书）**：角色设定、输出格式要求、禁止事项，通常 300~2000 个 token。
-2. **Tool Schema（工具说明书）**：告诉模型有哪些工具、每个参数叫什么、什么类型。如果你挂了 30 个工具，光这部分就会吃掉 3000~6000 个 token，而且**每一轮都要重传**。
-3. **工具返回的 Observation（最容易爆炸的一块）**：模型调了一次 `read_file` 或 `search_web`，工具一口气吐回来 8000 字的网页源码或测试日志，全塞进了 `messages`。
+1. **System Prompt（规矩说明书）**：角色设定、输出格式要求、安全红线，通常 300~2000 个 token（中文大约 1 个汉字占 1.5~2 个 token，英文约 4 个字母占 1 个 token）。
+2. **Tool Schema（工具说明书）**：告诉模型有哪些工具、每个参数叫什么、什么类型。如果你一口气挂了 30 个工具，光这部分就会吃掉 3000~6000 个 token，而且**每一轮都要跟着请求重传**。
+3. **工具返回的 Observation（最容易爆炸的一块）**：模型调了一次 `read_file` 或 `search_web`，工具如果没做过滤，一口气吐回来 15000 字的网页 HTML 源码或测试日志，全塞进了 `messages`。
 4. **历史对话和思考过程**：前面几轮用户的话、模型的 `Thought` 和最终回复。
 
-算一笔账就明白有多夸张：假设第 1 轮工具返回了 1 万字日志，你的 Agent 一共跑了 8 步，这 1 万字日志就会在第 2、3、4……8 步里被**重复发送 7 遍**，白白烧掉 7 万字的输入费用，而且响应速度越来越慢。
+算一笔账就明白“滚雪球”有多夸张：假设第 1 轮工具返回了 1 万 token 的日志，你的 Agent 一共跑了 8 步，这 1 万 token 日志就会在第 2、3、4……8 步里被**重复发送 7 遍**。本来一次请求只要 1 万 token，8 步跑完累计输入账单直接变成 `7 万+` token，而且每多一轮响应都会明显变慢。
 
-## 为什么窗口很大，模型还是会“变笨”
+## 为什么窗口明明有 128k，模型还是会“变笨”
 
-现在很多模型号称支持 128k 甚至 1M token 的上下文窗口，为什么不能全塞进去？
+现在很多模型号称支持 128k 甚至 1M token 的上下文窗口，既然塞得下，为什么不干脆全塞进去？
 
-实际跑过长任务就会发现一个现象，叫**上下文腐烂（Context Rot）**，也常伴随“中间迷失（Lost in the Middle）”：
+实际跑过长任务就会发现两个必踩的现象：
 
-- 模型对**最开头（System Prompt）**和**最末尾（刚刚发生的对话）**注意力最集中；
-- 当中间夹杂了几万行无关日志、失败的试错记录、互相矛盾的旧信息时，模型的注意力会被严重稀释，开始漏看规则、编造参数、甚至重复上一轮刚犯过的错。
+- **上下文腐烂（Context Rot）**：随着上下文越来越长、里面充斥着大量失败的试错日志和过时数据，模型的推理准确率会断崖式下跌。
+- **中间迷失（Lost in the Middle）**：研究表明，大模型对**最开头（System Prompt）**和**最末尾（刚刚发生的 1~2 轮对话）**注意力最集中；夹在中间几万字里的关键数字或约束规则，模型极容易视而不见，开始漏看条件、编造参数、甚至重复上一轮刚犯过的错。
 
 所以，**上下文工程（Context Engineering）的核心目标只有一句话：在每一轮发请求前，只把“这一步做决定真正需要的信息”留在桌面上，其余的压扁或请出去。**
 
@@ -47,7 +47,9 @@ import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 
 ### 1. 工具返回先做“留头留尾”截断
 
-查日志、跑单测时，千万别用 `text[:2000]` 暴力截取前 2000 字——因为程序报错的堆栈信息（Traceback）几乎全在**最后 30 行**！更实用的写法是保留开头和结尾，把中间冗长部分折叠：
+查日志、跑单测时，新手常写 `text[:2000]` 暴力截取前 2000 字。这几乎必定翻车——因为程序跑单元测试时，前 2000 字全是通过的绿点点，**真正报错的异常堆栈（Traceback）几乎全在最后 30 行！**
+
+更实用的写法是保留开头（文件名、执行命令）和结尾（真正报错信息），把中间冗长部分折叠并提示模型“如果需要可以按行号局部读取”：
 
 ```python
 def clip_observation(obs, head=600, tail=1400):
@@ -64,9 +66,9 @@ def clip_observation(obs, head=600, tail=1400):
 
 ### 2. 折叠几轮前的“陈旧工具输出”
 
-第 2 轮模型读了一个 4000 字的配置文件，并已经在第 3 轮的 `Thought` 里总结出“端口是 8080、数据库是 postgres”。到了第 7 轮，那 4000 字原文留着已经毫无意义。
+第 2 轮模型读了一个 4000 字的配置文件，并已经在第 3 轮的 `Thought` 里总结出“端口是 8080、数据库是 postgres”。到了第 7 轮，那 4000 字原文留着已经毫无意义，只会白白稀释注意力。
 
-在每次调用 `call_llm` 前，用一个轻量函数把距今超过 2 轮的老旧长输出替换成占位符（注意：**不要直接修改原 `history` 列表，而是返回一个新列表发给模型**，这样日志留档还是完整的）：
+在每次调用 `call_llm` 前，用一个轻量函数把距今超过 2 轮的老旧长输出替换成占位符。注意一个工程细节：**不要直接修改原 `messages` 列表，而是返回一个新列表专门发给模型**，这样你的本地日志和调试记录还是完整的：
 
 ```python
 def compact_old_observations(messages, keep_recent_msgs=4):
@@ -85,11 +87,21 @@ def compact_old_observations(messages, keep_recent_msgs=4):
 
 ### 3. 在工具函数内部消化脏数据
 
-千万别把原始网页 HTML、整张几千行的数据库表直接扔给大模型。在 Python 工具函数里先用 `BeautifulSoup` 或正则把正文抽出来、把空行和 CSS 去掉，只把干货文本返回给 Agent。脏活累活尽量在 Python 代码里消化掉，别让模型花钱去读 `<div><span>`。
+千万别把原始网页 HTML、或者数据库里 50 列全字段的 JSON 直接扔给大模型。在 Python 工具函数里先把脏活干完：比如抓网页时用正则或 `BeautifulSoup` 删掉 `<script>`、`<style>` 和导航栏标签，只抽取正文文本；查数据库时只返回问题需要的 3 个字段。让 Python 代码用 1 毫秒消化掉的垃圾，绝不花钱让大模型去读。
 
-### 4. 估算 Token 预算，超限前触发摘要
+```python
+import re
 
-在发请求前做个粗略字数估算（中文大约 1 字 ≈ 1.5 token，英文大约 4 字符 ≈ 1 token），一旦总预算接近阈值（比如 80%），就先把较早的对话交给模型总结成 200 字摘要，再继续往下跑：
+def clean_html_for_agent(raw_html):
+    no_script = re.sub(r"<(script|style).*?>.*?</\1>", "", raw_html, flags=re.S | re.I)
+    text_only = re.sub(r"<[^>]+>", " ", no_script)
+    # 压缩连续空白，把体积压到原来的十分之一
+    return re.sub(r"\s+", " ", text_only).strip()
+```
+
+### 4. 估算 Token 预算，超限前触发自动摘要
+
+在发请求前做个粗略字数估算，一旦总预算接近安全阈值（比如 6000 token），就先把较早的对话交给模型总结成几句话摘要，替换掉老旧消息再继续跑：
 
 ```python
 def estimate_tokens(messages):
@@ -98,6 +110,43 @@ def estimate_tokens(messages):
         # 粗略估算：按字符数 * 1.2 加上每条消息约 8 token 的格式开销
         total += int(len(m["content"]) * 1.2) + 8
     return total
+
+def trim_or_summarize(messages, max_tokens=6000):
+    if estimate_tokens(messages) <= max_tokens:
+        return messages
+    head = messages[:1]   # 保留最初的用户目标
+    tail = messages[-4:]  # 保留最近两轮对话
+    middle_text = "\n".join(f"{m['role']}: {m['content'][:200]}" for m in messages[1:-4])
+    summary = call_llm_text([{"role": "user", "content": f"用 100 字总结以下中间进展：\n{middle_text}"}])
+    return head + [{"role": "user", "content": f"[历史进度摘要] {summary}"}] + tail
+```
+
+## 把上下文管道接进 `run_agent()`
+
+上面这几招不是孤立的函数，在 `run_agent()` 主循环里，它们各卡在两个固定位置：**工具返回进 `messages` 时先裁剪，发请求给 `call_llm` 前再压一次桌面**：
+
+```python
+def run_agent_with_context_guard(user_goal, max_steps=8):
+    messages = [{"role": "user", "content": user_goal}]
+
+    for step in range(1, max_steps + 1):
+        # 1. 发请求前：折叠老旧工具输出 + 超限时触发摘要
+        view = compact_old_observations(messages, keep_recent_msgs=4)
+        view = trim_or_summarize(view, max_tokens=6000)
+
+        decision = call_llm(view)
+        if decision["type"] == "final":
+            return decision["content"]
+
+        name, args = decision["plugin"], decision["args"]
+        raw_obs = PLUGINS[name](**args) if name in PLUGINS else f"Error: 未知工具 '{name}'"
+
+        # 2. 工具返回后：立刻做留头留尾截断，防止单次爆仓
+        obs = clip_observation(raw_obs, head=600, tail=1400)
+        messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+        messages.append({"role": "plugin", "content": obs})
+
+    return "达到最大步数，提前结束。"
 ```
 
 下面可以点几下「+ 追加一轮闲聊」，直观对比“全量硬塞”和“分层筛选”在 Token 预算条上的差别：

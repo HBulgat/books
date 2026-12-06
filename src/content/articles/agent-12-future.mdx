@@ -1,8 +1,8 @@
 ---
 title: "Agent 未来的发展"
-description: "从同步问答到异步断点续跑、端到端强化学习训练、微虚拟机沙箱，以及为什么评测集才是真正的壁垒。"
+description: "从同步问答到异步断点续跑、端到端强化学习训练、微虚拟机沙箱，以及为什么评测集和可观测性才是真正的壁垒。"
 pubDate: 2026-12-06
-tags: ["AI Agent", "趋势", "工程实践"]
+tags: ["AI Agent", "趋势", "工程实践", "Python"]
 category: "agent"
 series: "从零手搓 AI Agent"
 order: 12
@@ -30,7 +30,7 @@ import StepFlow from "../../components/StepFlow.astro";
 
 只要任务超过 3 分钟（比如“拉取 50 个 PR 的变更，逐个跑测试并汇总一份周报”），传统的单次 HTTP 请求就会超时断开，或者把人干耗在屏幕前。
 
-未来的标配是**可暂停、可恢复的异步任务队列**：每跑完一步就把 `messages` 和当前步数存进数据库或 JSON 检查点；遇到需要人工审批的敏感工具时，把状态标记为 `WAITING_HUMAN`，进程直接释放；等两小时后用户点了“同意”，后台 Worker 再把现场读出来接着往下跑：
+未来的标配是**可暂停、可恢复的异步检查点（Checkpoint）**：每跑完一步就把 `messages` 和当前步数存进数据库或 JSON 文件；遇到需要人工审批的敏感工具时，把状态标记为 `WAITING_HUMAN`，当前进程直接退出释放资源；等两小时后用户点了“同意”，后台 Worker 再把现场读出来，从 `step = 4` 接着往下跑，前面查过的东西一轮都不重跑：
 
 ```python
 import json
@@ -43,6 +43,15 @@ def save_checkpoint(task_id, step, messages, status="RUNNING"):
 
 def load_checkpoint(task_id):
     return json.loads(Path(f"checkpoints/{task_id}.json").read_text(encoding="utf-8"))
+
+def resume_agent(task_id, human_approved=False, max_steps=10):
+    state = load_checkpoint(task_id)
+    messages = state["messages"]
+    if state["status"] == "WAITING_HUMAN":
+        messages.append({"role": "user", "content": f"人工审批结果：{'同意执行' if human_approved else '拒绝执行'}"})
+    for step in range(state["step"] + 1, max_steps + 1):
+        # 继续调用 call_llm(messages) 并每步 save_checkpoint(...)
+        pass
 ```
 
 把内存里的 `messages` 列表变成可序列化的检查点，Agent 就从“一问一答的聊天框”变成了能跨小时、跨天推进工作的后台员工。
@@ -55,17 +64,19 @@ def load_checkpoint(task_id):
 
 ## 3. Micro-VM 沙箱：让每个任务自带一台“用完即焚”的电脑
 
-在自己笔记本上跑 `mini_agent.py`，可以用 `check_permission` 弹窗挡一下 `rm -rf`。但把 Agent 放上云端给成千上万人用，靠字符串关键词拦截命令是远远不够的——模型只要写一行 Python 脚本绕过正则，就能碰到宿主机文件。
+在自己笔记本上跑 `mini_agent.py`，可以用 `check_permission` 弹窗挡一下 `rm -rf`。但把 Agent 放上云端给成千上万人用，靠字符串关键词拦截命令是远远不够的——只要模型写一句 `python3 -c "import os; ..."`，就能轻松绕过 `rm -rf` 的正则黑名单碰到宿主机文件。
 
-所以工程界正在快速普及 **Micro-VM（微虚拟机，如 Firecracker / gVisor）**：启动开销只要一两百毫秒，内存隔离彻底。每当用户发起一个复杂任务，平台就瞬间拉起一台带 Python、Node、Git 和浏览器的小虚拟机让 Agent 在里面折腾，任务结束把产出文件拿出来，整台虚拟机直接销毁。
+所以工程界正在快速普及 **Micro-VM（微虚拟机，如 Firecracker / gVisor）**：启动开销只要一两百毫秒，内存和文件系统彻底隔离。每当用户发起一个复杂任务，平台就瞬间拉起一台带 Python、Node、Git 和浏览器的小虚拟机让 Agent 在里面折腾，任务结束把产出文件拿出来，整台虚拟机直接销毁。
 
 ## 4. 评测（Evals）：真正拉开产品差距的护城河
 
 很多初学者做完 Agent，验收方式就是“自己聊两句感觉挺聪明”。结果上周为了修 A 问题改了两行提示词，这周 B 场景突然全挂了都不知道。
 
-成熟的 Agent 团队会把线上踩过的每一次坑——比如日期格式传错、长日志塞爆上下文、权限越界——全部沉淀成一条条自动化测试用例。每次改完代码或准备换用更便宜的新模型时，直接跑一遍全量评测脚本：
+成熟的 Agent 团队会把线上踩过的每一次坑——比如日期格式传错、长日志塞爆上下文、权限越界——全部沉淀成一条条自动化测试用例。每次改完代码或准备换用更便宜的新模型时，直接跑一遍全量评测脚本，同时盯住**通过率、平均步数、单次耗时**三个指标：
 
 ```python
+import time
+
 EVAL_CASES = [
     {"id": "case_typo_city", "prompt": "查一下杭洲今天天气，再算比 20 度高几度", "must_contain": ["杭州"]},
     {"id": "case_no_hallucination", "prompt": "读一下不存在的文件 missing.txt", "must_contain": ["不存在", "Error"]},
@@ -74,10 +85,11 @@ EVAL_CASES = [
 def run_eval(agent_fn):
     passed = 0
     for case in EVAL_CASES:
+        t0 = time.time()
         answer = agent_fn(case["prompt"])
         ok = all(word in answer for word in case["must_contain"])
         passed += int(ok)
-        print(f"[{'PASS' if ok else 'FAIL'}] {case['id']}")
+        print(f"[{'PASS' if ok else 'FAIL'}] {case['id']} ({time.time() - t0:.2f}s)")
     print(f"总通过率: {passed}/{len(EVAL_CASES)}")
 ```
 

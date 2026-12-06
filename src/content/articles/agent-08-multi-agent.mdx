@@ -1,6 +1,6 @@
 ---
 title: "多 Agent"
-description: "单 Agent 扛不住时怎么拆？拆解编排器-工人、交接、评审修改三种架构，以及子 Agent 上下文隔离与并发实现。"
+description: "单 Agent 扛不住时怎么拆？拆解编排器-工人、交接、生成-评审三种架构，以及子 Agent 上下文隔离、并发调度与全局预算熔断。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Multi-Agent", "架构", "Python"]
 category: "agent"
@@ -12,21 +12,27 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-很多新手一上来就想搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”互相在群里开会。
+很多新手学完单 Agent 后，第一个冲动就是搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”的虚拟团队，让它们在群里互相发消息开会。
 
-真跑起来往往会发现：四个 Agent 互相客套半天，烧掉十倍 Token，干的活还不如一个配置得当的单 Agent。而且一旦其中一个理解偏了，后面三个全跟着跑偏。
+真跑起来十有八九会翻车：四个角色互相客套半天，烧掉十倍 Token，干出来的活还不如一个配置得当的单 Agent。更糟的是，只要“产品经理”第一步把需求理解偏了一点，后面三个全跟着一本正经地往沟里跑。
 
-**工程上的第一原则是：能用单 Agent + 多个工具解决的，绝不拆成多 Agent。**
+**工程上的第一原则是：能用“单 Agent + 多个工具”解决的，绝不拆成多 Agent。**
 
 ## 真正需要多 Agent 的三个信号
 
 只有遇到下面这三种情况，拆成多 Agent 才真正划算：
 
-1. **上下文会互相污染**：主 Agent 需要同时调研 5 个网页或翻 30 个代码文件。如果全在主对话里读，几万字中间过程会把主上下文彻底淹没；派 5 个子 Agent 各自拿着空白的 `messages=[]` 去读，最后每人只交回 200 字结论，主 Agent 的桌面就干净得多。
-2. **高度并行节省时间**：几个子任务互不依赖（比如同时分析 4 家公司的财报），并发跑完能把总耗时从 2 分钟压到 30 秒。
-3. **对抗评审（避免自己批改自己）**：让同一个模型在同一个对话里“自己写完方案又自己挑刺”，它往往下不去手；新开一个只拿评审标准的 Critic Agent，更容易挑出真毛病。
+1. **上下文会互相污染**：主 Agent 需要同时调研 5 家公司的官网，或者在 30 个代码文件里找线索。如果全在主对话里读，几万字网页和中间报错会把主上下文彻底淹没；派 5 个子 Agent 各自拿着全新的空白 `messages = []` 去读，每人只交回 150 字结论，主 Agent 的桌面就一直干净清爽。
+2. **高度并行节省时间**：几个子任务彼此独立、互不依赖（比如同时分析 4 家公司的财报），用多线程并发跑完，总耗时能从 2 分钟压到 30 秒。
+3. **对抗评审（避免自己批改自己）**：让同一个模型在同一个对话里“自己写完方案又自己挑刺”，它往往顺着自己的惯性下不去手；新开一个只看“方案成品 + 评审红线”的独立 Critic Agent，更容易挑出真毛病。
 
-## 三种常见协作模式
+## 三种常见协作模式对比
+
+| 模式 | 谁掌握全局 | 上下文怎么流转 | 最适合的场景 |
+| :--- | :--- | :--- | :--- |
+| **编排器 - 工人（Orchestrator-Worker）** | 主 Agent 拆任务并汇总 | 子 Agent 只拿子任务说明，只交回简短结论 | 多路信息调研、多文件并行代码搜索 |
+| **交接路由（Handoff）** | 控制权从 A 移交到 B | 把最近对话转交给专业 Agent 接管 | 客服分诊（前台判断后转接退款专家/技术支持） |
+| **生成 - 评审（Evaluator-Optimizer）** | 外部 Python 循环控制轮次 | 每次只传“最新草稿 + 评审修改意见” | 代码生成+单测评审、长文按规范打磨 |
 
 <StepFlow
   eyebrow="三种架构"
@@ -38,27 +44,45 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
   ]}
 />
 
-## 用 Python 实现“编排器 + 并发子 Agent”
+## 用 Python 实现“编排器 + 并发子 Agent + 全局预算”
 
-在代码里，“派发子 Agent”其实特别直观——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行**。如果需要同时跑多个子任务，用 Python 标准库 `concurrent.futures` 就能并发执行：
+在代码里，“派发子 Agent”其实没有任何神秘之处——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行。**
+
+注意两个实战细节：
+1. 子 Agent 必须拿到全新的空白 `messages`，且工具表里**禁止再包含派发工具**（`allow_delegate=False`），防止子 Agent 再派孙 Agent 无限套娃。
+2. 加一个线程安全的全局预算计数器 `BudgetTracker`：不管主 Agent 并发派了多少个子 Agent，所有加起来最多调 20 次大模型，超过立刻熔断。
 
 ```python
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
-def run_subagent(sub_goal):
-    # 关键：子 Agent 拥有全新的空白 messages，绝不继承主对话的历史垃圾
-    # 且子 Agent 的工具表里不再包含 delegate，防止无限套娃
-    return run_agent(sub_goal, max_steps=5, allow_delegate=False)
+class BudgetTracker:
+    def __init__(self, max_llm_calls=20):
+        self.remaining = max_llm_calls
+        self.lock = threading.Lock()
 
-def plugin_parallel_research(sub_goals):
-    """主 Agent 一次传入多个子任务列表，并发跑完后汇总简短结论返回。"""
+    def consume(self):
+        with self.lock:
+            if self.remaining <= 0:
+                return False
+            self.remaining -= 1
+            return True
+
+def run_subagent(sub_goal, budget):
+    if not budget.consume():
+        return "Error: 全局调用预算已耗尽，停止子任务"
+    # 子 Agent 拥有全新的空白 messages，不继承主对话的历史杂物
+    return run_agent(sub_goal, max_steps=5, allow_delegate=False, budget=budget)
+
+def plugin_parallel_research(sub_goals, budget):
+    """主 Agent 一次传入多个自包含的子任务列表，并发跑完后汇总简短结论返回。"""
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(run_subagent, sub_goals))
-    lines = [f"- 任务【{g}】结论：{r}" for g, r in zip(sub_goals, results)]
+        results = list(pool.map(lambda g: run_subagent(g, budget), sub_goals))
+    lines = [f"- 子任务【{g}】结论：{r}" for g, r in zip(sub_goals, results)]
     return "\n".join(lines)
 ```
 
-再看一个“生成 - 评审循环”的极简写法，非常适合写代码或写长文：
+再看“生成 - 评审循环”的极简写法，非常适合写代码、翻译或按规范写报告：
 
 ```python
 def generate_and_review(task, max_rounds=3):
@@ -67,22 +91,25 @@ def generate_and_review(task, max_rounds=3):
     for r in range(1, max_rounds + 1):
         critique = call_llm_json([{
             "role": "user",
-            "content": f"任务：{task}\n当前草稿：{draft}\n请严格打分，返回 {{\"pass\": true/false, \"feedback\": \"...\"}}",
+            "content": (
+                f"任务要求：{task}\n当前草稿：{draft}\n"
+                "请严格检查是否漏项或有错别字，只返回 JSON：{\"pass\": true/false, \"feedback\": \"具体修改意见\"}"
+            ),
         }])
         if critique.get("pass"):
             return draft
         draft = call_llm_text([{
             "role": "user",
-            "content": f"任务：{task}\n上一版草稿：{draft}\n修改意见：{critique['feedback']}\n请重写。",
+            "content": f"任务：{task}\n上一版草稿：{draft}\n修改意见：{critique['feedback']}\n请按意见重写。",
         }])
     return draft
 ```
 
 ## 最容易踩的三个坑
 
-- **把子 Agent 的整段过程传回主 Agent**：Worker 干活时搜了 20 次网页、报了 3 次错，这些中间过程绝对不能塞回主上下文，只交回**结论 + 关键数据/链接**。
-- **传话失真（Telephone Game）**：子 Agent 看不到主对话，主 Agent 派活时如果偷懒只写“去查一下那个公司”，子 Agent 根本不知道“那个公司”是谁。派活指令必须自包含（Self-contained）。
-- **没有全局预算上限**：外层跑 5 步，每步里层再跑 8 步，一不小心调了 40 次大模型，一定要设共享的总步数或费用熔断。
+- **传话失真（Telephone Game）**：子 Agent 看不到主对话！主 Agent 派活时如果偷懒只写 `"帮我查一下那家公司的价格"`，子 Agent 根本不知道“那家公司”是谁，只能胡乱去搜。主 Agent 下发的每个子任务指令都必须**自包含（Self-contained）**——比如 `"查询阿里云杭州地域 ecs.g7.large 按量付费每小时人民币价格"`。
+- **把子 Agent 的过程全塞回主对话**：Worker 干活时搜了 10 次网页、报了 2 次错，这些中间过程绝对不能拼回主 `messages`，只交回**结论 + 关键数据或链接**。
+- **把顺序流水线硬写成多 Agent**：如果任务只是“先翻译、再润色、再起标题”，用普通 Python 代码顺序调 3 次函数最稳最快，根本不需要多 Agent。
 
 <ChoiceLab
   eyebrow="判断一下"
