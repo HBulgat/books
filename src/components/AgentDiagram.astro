@@ -12,369 +12,526 @@ interface Props {
 }
 
 const { kind, caption } = Astro.props;
+const uid = `agsvg-${Math.random().toString(36).slice(2, 7)}`;
 ---
 
 <figure class="agsvg-fig">
   {kind === "react-vs-plan" && (
-    <svg viewBox="0 0 760 320" class="agsvg-svg" role="img" aria-label="ReAct 模式与 Plan 模式结构对比图">
+    <svg viewBox="0 0 800 340" class="agsvg-svg" role="img" aria-label="ReAct 模式与 Plan 模式结构对比图">
       <defs>
-        <marker id="arr-ink-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
-        <marker id="arr-acc-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
+      <rect width="800" height="340" rx="10" fill="#faf6ee" />
+      <rect width="800" height="340" rx="10" fill={`url(#${uid}-grid)`} />
+
       <!-- Left Panel: ReAct -->
-      <rect x="12" y="12" width="352" height="296" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="28" y="38" font-size="14" font-weight="700" fill="#a8321a">ReAct 模式：边想边干（单循环）</text>
+      <rect x="18" y="18" width="372" height="304" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
+      <rect x="34" y="34" width="64" height="20" rx="10" fill="#f9e5df" />
+      <text x="66" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">REACT</text>
+      <text x="108" y="49" font-size="14" font-weight="700" fill="#26211d">边想边干 · 单循环模式</text>
 
-      <rect x="44" y="58" width="120" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="104" y="78" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Thought</text>
-      <text x="104" y="94" font-size="11" text-anchor="middle" fill="#6b6156">草稿纸推理</text>
+      <!-- Thought -->
+      <rect x="40" y="74" width="136" height="54" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <rect x="40" y="74" width="4" height="54" rx="2" fill="#b23b22" />
+      <text x="110" y="97" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Thought</text>
+      <text x="110" y="115" font-size="11" text-anchor="middle" fill="#75695c">草稿纸捋思路</text>
 
-      <line x1="164" y1="80" x2="212" y2="80" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+      <!-- Thought -> Action -->
+      <path d="M 176 101 L 222 101" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <rect x="216" y="58" width="120" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="276" y="78" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Action</text>
-      <text x="276" y="94" font-size="11" text-anchor="middle" fill="#6b6156">输出工具指令</text>
+      <!-- Action -->
+      <rect x="228" y="74" width="138" height="54" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <rect x="228" y="74" width="4" height="54" rx="2" fill="#26211d" />
+      <text x="299" y="97" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Action</text>
+      <text x="299" y="115" font-size="11" text-anchor="middle" fill="#75695c">输出工具指令</text>
 
-      <line x1="276" y1="102" x2="276" y2="152" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+      <!-- Action -> Observation -->
+      <path d="M 297 128 C 297 152, 297 154, 297 170" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <rect x="124" y="156" width="212" height="48" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
-      <text x="230" y="177" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Observation</text>
-      <text x="230" y="194" font-size="11" text-anchor="middle" fill="#6b6156">Python 执行工具并塞回结果</text>
+      <!-- Observation -->
+      <rect x="132" y="176" width="234" height="56" rx="8" fill="#fff7f4" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <text x="249" y="199" font-size="13" font-weight="700" text-anchor="middle" fill="#b23b22">Observation</text>
+      <text x="249" y="218" font-size="11" text-anchor="middle" fill="#75695c">Python 跑函数，把结果塞回对话</text>
 
-      <path d="M 124 180 L 72 180 L 72 106" fill="none" stroke="#a8321a" stroke-width="1.5" marker-end="url(#arr-acc-1)" />
-      <text x="58" y="148" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">循环</text>
+      <!-- Loop back arc -->
+      <path d="M 132 204 C 66 204, 66 164, 82 134" fill="none" stroke="#b23b22" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="44" y="156" width="54" height="20" rx="10" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="71" y="170" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">下一轮</text>
 
-      <line x1="230" y1="204" x2="230" y2="244" stroke="#26211d" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-ink-1)" />
-      <rect x="130" y="248" width="200" height="40" rx="4" fill="#26211d" />
-      <text x="230" y="273" font-size="13" font-weight="700" text-anchor="middle" fill="#fdfbf6">信息足够 → Final 回答</text>
+      <!-- Final -->
+      <path d="M 249 232 L 249 258" fill="none" stroke="#4a4037" stroke-width="1.5" stroke-dasharray="4 3" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="132" y="264" width="234" height="40" rx="20" fill="#26211d" filter={`url(#${uid}-sh)`} />
+      <text x="249" y="289" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">信息足够 → 返回 Final 回答</text>
 
       <!-- Right Panel: Plan-and-Execute -->
-      <rect x="384" y="12" width="364" height="296" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="400" y="38" font-size="14" font-weight="700" fill="#1b5e43">Plan 模式：先列清单，逐项执行</text>
+      <rect x="410" y="18" width="372" height="304" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
+      <rect x="426" y="34" width="60" height="20" rx="10" fill="#ddf1e7" />
+      <text x="456" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">PLAN</text>
+      <text x="496" y="49" font-size="14" font-weight="700" fill="#26211d">先列清单 · 规划与执行分离</text>
 
-      <rect x="406" y="56" width="144" height="44" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="478" y="76" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Planner 规划器</text>
-      <text x="478" y="92" font-size="11" text-anchor="middle" fill="#6b6156">拆出 [步骤1, 2, 3]</text>
+      <!-- Planner -->
+      <rect x="430" y="74" width="150" height="58" rx="8" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <text x="505" y="96" font-size="13" font-weight="700" text-anchor="middle" fill="#1b6b4c">Planner 规划器</text>
+      <text x="505" y="116" font-size="11" text-anchor="middle" fill="#75695c">拆成 [1] [2] [3] 清单</text>
 
-      <line x1="550" y1="78" x2="586" y2="78" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+      <path d="M 580 103 L 614 103" fill="none" stroke="#1b6b4c" stroke-width="1.6" marker-end={`url(#${uid}-arr-grn)`} />
 
-      <rect x="590" y="56" width="138" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="659" y="76" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Executor 执行器</text>
-      <text x="659" y="92" font-size="11" text-anchor="middle" fill="#6b6156">领当前 1 步去跑</text>
+      <!-- Executor -->
+      <rect x="620" y="74" width="142" height="58" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <text x="691" y="96" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Executor 执行器</text>
+      <text x="691" y="116" font-size="11" text-anchor="middle" fill="#75695c">每次只领当前 1 步</text>
 
-      <line x1="659" y1="100" x2="659" y2="146" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+      <path d="M 691 132 L 691 168" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <rect x="574" y="150" width="154" height="48" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="651" y="171" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">只记回简短结果</text>
-      <text x="651" y="188" font-size="11" text-anchor="middle" fill="#6b6156">隔离中间冗长日志</text>
+      <!-- Clean summary -->
+      <rect x="598" y="174" width="164" height="58" rx="8" fill="#f3faf6" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <text x="680" y="197" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">只收简短结论</text>
+      <text x="680" y="216" font-size="11" text-anchor="middle" fill="#75695c">隔离中间试错与日志</text>
 
-      <path d="M 574 174 L 478 174 L 478 104" fill="none" stroke="#a8321a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-acc-1)" />
-      <text x="480" y="164" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">遇错 → Replan 重排</text>
+      <!-- Replan curve -->
+      <path d="M 598 203 C 510 203, 505 170, 505 138" fill="none" stroke="#b23b22" stroke-width="1.6" stroke-dasharray="5 3" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="444" y="174" width="128" height="22" rx="11" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="508" y="189" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">遇错 → Replan 重排</text>
 
-      <line x1="651" y1="198" x2="651" y2="244" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
-      <rect x="440" y="248" width="280" height="40" rx="4" fill="#1b5e43" />
-      <text x="580" y="273" font-size="13" font-weight="700" text-anchor="middle" fill="#fdfbf6">清单清空 → 汇总所有步骤结果</text>
+      <path d="M 680 232 L 680 258" fill="none" stroke="#1b6b4c" stroke-width="1.6" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="448" y="264" width="314" height="40" rx="20" fill="#1b6b4c" filter={`url(#${uid}-sh)`} />
+      <text x="605" y="289" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">清单清空 → 汇总所有步骤结论</text>
     </svg>
   )}
 
   {kind === "context-rot" && (
-    <svg viewBox="0 0 760 280" class="agsvg-svg" role="img" aria-label="上下文腐烂与裁剪前后对比图">
+    <svg viewBox="0 0 800 320" class="agsvg-svg" role="img" aria-label="上下文中间迷失曲线与裁剪前后对比图">
       <defs>
-        <marker id="arr-ink-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <linearGradient id={`${uid}-ugrad`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#1b6b4c" />
+          <stop offset="50%" stop-color="#b23b22" />
+          <stop offset="100%" stop-color="#1b6b4c" />
+        </linearGradient>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <!-- Top: Bloated context & Lost in the Middle -->
-      <text x="20" y="28" font-size="13" font-weight="700" fill="#a8321a">失控的桌面：中间塞满 15,000 字网页/日志 → 模型发生“中间迷失”</text>
+      <rect width="800" height="320" rx="10" fill="#faf6ee" />
+      <rect width="800" height="320" rx="10" fill={`url(#${uid}-grid)`} />
 
-      <rect x="20" y="42" width="118" height="58" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="79" y="66" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">System + Tools</text>
-      <text x="79" y="84" font-size="11" text-anchor="middle" fill="#6b6156">注意力高</text>
+      <!-- Top card: Lost in the middle with U-curve -->
+      <rect x="20" y="16" width="760" height="148" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
+      <text x="36" y="40" font-size="13.5" font-weight="700" fill="#b23b22">失控桌面：大模型注意力呈 U 型，中间 15,000 字日志发生“中间迷失”</text>
 
-      <rect x="146" y="42" width="440" height="58" rx="4" fill="#efe4d3" stroke="#a8321a" stroke-width="1.5" stroke-dasharray="5 3" />
-      <text x="366" y="66" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">陈旧工具输出 / 原始 HTML / 失败堆栈（注意力严重稀释）</text>
-      <text x="366" y="85" font-size="11" text-anchor="middle" fill="#6b6156">每跑一轮就要重新发一遍，烧钱又让模型漏掉关键约束</text>
+      <!-- Attention U-curve -->
+      <path d="M 52 54 C 130 56, 175 104, 400 104 C 625 104, 670 56, 748 54" fill="none" stroke={`url(#${uid}-ugrad)`} stroke-width="2.5" stroke-linecap="round" />
+      <circle cx="52" cy="54" r="3.5" fill="#1b6b4c" />
+      <circle cx="400" cy="104" r="3.5" fill="#b23b22" />
+      <circle cx="748" cy="54" r="3.5" fill="#1b6b4c" />
+      <text x="400" y="92" font-size="11" font-weight="700" text-anchor="middle" fill="#b23b22">↓ 注意力谷底：漏看规则、编造参数</text>
 
-      <rect x="594" y="42" width="146" height="58" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="667" y="66" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">最近 1~2 轮对话</text>
-      <text x="667" y="84" font-size="11" text-anchor="middle" fill="#6b6156">注意力高</text>
+      <!-- Bloated blocks -->
+      <rect x="36" y="114" width="132" height="38" rx="6" fill="#f3faf6" stroke="#b7dccb" />
+      <text x="102" y="137" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">System + Tools</text>
 
-      <!-- Down arrow -->
-      <line x1="380" y1="112" x2="380" y2="146" stroke="#26211d" stroke-width="2" marker-end="url(#arr-ink-2)" />
-      <text x="394" y="135" font-size="12" font-weight="700" fill="#26211d">上下文工程：工具清洗 + 留头留尾 + 折叠旧输出</text>
+      <rect x="176" y="114" width="446" height="38" rx="6" fill="#f9e5df" stroke="#e4b5a9" stroke-dasharray="5 3" />
+      <text x="399" y="137" font-size="11.5" font-weight="600" text-anchor="middle" fill="#b23b22">原始 HTML / 陈旧日志 / 失败堆栈（每步重传，白烧 Token）</text>
 
-      <!-- Bottom: Clean context -->
-      <text x="20" y="172" font-size="13" font-weight="700" fill="#1b5e43">清理后的桌面：只留做当前决定真正需要的信息</text>
+      <rect x="630" y="114" width="134" height="38" rx="6" fill="#f3faf6" stroke="#b7dccb" />
+      <text x="697" y="137" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">最近 1~2 轮对话</text>
 
-      <rect x="20" y="186" width="125" height="68" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="82" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">System + Tools</text>
-      <text x="82" y="232" font-size="11" text-anchor="middle" fill="#1b5e43">规矩与工具目录</text>
+      <!-- Transition arrow -->
+      <path d="M 400 166 L 400 194" fill="none" stroke="#1b6b4c" stroke-width="2" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="272" y="170" width="256" height="22" rx="11" fill="#ddf1e7" stroke="#b7dccb" />
+      <text x="400" y="185" font-size="11" font-weight="700" text-anchor="middle" fill="#1b6b4c">清洗脏数据 + 留头留尾 + 折叠旧输出</text>
 
-      <rect x="155" y="186" width="165" height="68" rx="4" fill="#f6f1e7" stroke="#8a7b66" stroke-width="1.5" />
-      <text x="237" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">早期输出已折叠</text>
-      <text x="237" y="232" font-size="11" text-anchor="middle" fill="#6b6156">[原长 4200 字，已摘要]</text>
+      <!-- Bottom card: Clean desk -->
+      <rect x="20" y="202" width="760" height="102" rx="10" fill="#fdfbf7" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <text x="36" y="226" font-size="13.5" font-weight="700" fill="#1b6b4c">清理后桌面：只留做当前决定真正需要的信息</text>
 
-      <rect x="330" y="186" width="240" height="68" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="450" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">当前工具结果（留头留尾）</text>
-      <text x="450" y="232" font-size="11" text-anchor="middle" fill="#6b6156">前 600 字命令 + 后 1400 字报错栈</text>
+      <rect x="36" y="240" width="132" height="50" rx="6" fill="#ffffff" stroke="#b7dccb" />
+      <text x="102" y="262" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">System + Tools</text>
+      <text x="102" y="279" font-size="10.5" text-anchor="middle" fill="#1b6b4c">核心规矩</text>
 
-      <rect x="580" y="186" width="160" height="68" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="660" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">最近几轮对话</text>
-      <text x="660" y="232" font-size="11" text-anchor="middle" fill="#6b6156">完整保留不失真</text>
+      <rect x="178" y="240" width="168" height="50" rx="6" fill="#f5efe4" stroke="#d8ccb8" />
+      <text x="262" y="262" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">早期输出已折叠</text>
+      <text x="262" y="279" font-size="10.5" text-anchor="middle" fill="#75695c">[原长 4200 字，已摘要]</text>
+
+      <rect x="356" y="240" width="242" height="50" rx="6" fill="#ffffff" stroke="#d8ccb8" />
+      <text x="477" y="262" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">当前工具结果（留头留尾）</text>
+      <text x="477" y="279" font-size="10.5" text-anchor="middle" fill="#75695c">前 600 字命令 + 后 1400 字报错栈</text>
+
+      <rect x="608" y="240" width="156" height="50" rx="6" fill="#f3faf6" stroke="#b7dccb" />
+      <text x="686" y="262" font-size="12" font-weight="700" text-anchor="middle" fill="#1b6b4c">最近几轮对话</text>
+      <text x="686" y="279" font-size="10.5" text-anchor="middle" fill="#75695c">完整保留不失真</text>
     </svg>
   )}
 
   {kind === "mcp-isolation" && (
-    <svg viewBox="0 0 760 270" class="agsvg-svg" role="img" aria-label="MCP Host、Client 与 Server 一对一隔离架构图">
+    <svg viewBox="0 0 800 286" class="agsvg-svg" role="img" aria-label="MCP Host、Client 与 Server 一对一隔离架构图">
       <defs>
-        <marker id="arr-ink-3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <!-- Host box -->
-      <rect x="20" y="20" width="290" height="230" rx="6" fill="#f6f1e7" stroke="#26211d" stroke-width="1.8" />
-      <text x="38" y="46" font-size="14" font-weight="700" fill="#26211d">Host（总控台：如 Cursor / Python 主程序）</text>
-      <text x="38" y="66" font-size="11" fill="#6b6156">统一管聊天历史、大模型调度、人工权限确认</text>
+      <rect width="800" height="286" rx="10" fill="#faf6ee" />
+      <rect width="800" height="286" rx="10" fill={`url(#${uid}-grid)`} />
 
-      <rect x="40" y="88" width="250" height="62" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
-      <text x="165" y="114" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Client A（专属接线员）</text>
-      <text x="165" y="134" font-size="11" text-anchor="middle" fill="#6b6156">只转交第 1 个工具箱的请求</text>
+      <!-- Host Container -->
+      <rect x="20" y="20" width="308" height="246" rx="10" fill="#fdfbf7" stroke="#26211d" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="34" width="52" height="20" rx="10" fill="#26211d" />
+      <text x="62" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">HOST</text>
+      <text x="98" y="49" font-size="13.5" font-weight="700" fill="#26211d">总控台（Cursor / Python）</text>
+      <text x="36" y="70" font-size="11" fill="#75695c">集中管理聊天历史、大模型与权限确认</text>
 
-      <rect x="40" y="168" width="250" height="62" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="165" y="194" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Client B（专属接线员）</text>
-      <text x="165" y="214" font-size="11" text-anchor="middle" fill="#6b6156">只转交第 2 个工具箱的请求</text>
+      <!-- Client A -->
+      <rect x="38" y="88" width="272" height="72" rx="8" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="88" width="4" height="72" rx="2" fill="#b23b22" />
+      <text x="56" y="114" font-size="13" font-weight="700" fill="#b23b22">Client A · 专属接线员</text>
+      <text x="56" y="136" font-size="11" fill="#75695c">1 对 1 连着天气工具箱，只转单次参数</text>
 
-      <!-- Pipes -->
-      <line x1="290" y1="119" x2="452" y2="119" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-3)" />
-      <text x="371" y="106" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
-      <text x="371" y="135" font-size="11" text-anchor="middle" fill="#6b6156">JSON-RPC 2.0</text>
+      <!-- Client B -->
+      <rect x="38" y="176" width="272" height="72" rx="8" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="176" width="4" height="72" rx="2" fill="#1b6b4c" />
+      <text x="56" y="202" font-size="13" font-weight="700" fill="#1b6b4c">Client B · 专属接线员</text>
+      <text x="56" y="224" font-size="11" fill="#75695c">1 对 1 连着数据库工具箱</text>
 
-      <line x1="290" y1="199" x2="452" y2="199" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-3)" />
-      <text x="371" y="186" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
-      <text x="371" y="215" font-size="11" text-anchor="middle" fill="#6b6156">JSON-RPC 2.0</text>
+      <!-- Pipe A -->
+      <path d="M 310 124 L 468 124" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="342" y="100" width="94" height="20" rx="10" fill="#ffffff" stroke="#d8ccb8" />
+      <text x="389" y="114" font-size="10.5" font-weight="700" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
+      <text x="389" y="140" font-size="10.5" text-anchor="middle" fill="#75695c">JSON-RPC 2.0</text>
 
-      <!-- Servers -->
-      <rect x="458" y="82" width="280" height="72" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
-      <text x="598" y="108" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Server A：天气 / 搜索工具箱</text>
-      <text x="598" y="128" font-size="11" text-anchor="middle" fill="#6b6156">只看得到参数 city="杭州"，看不到聊天记录</text>
+      <!-- Pipe B -->
+      <path d="M 310 212 L 468 212" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="342" y="188" width="94" height="20" rx="10" fill="#ffffff" stroke="#d8ccb8" />
+      <text x="389" y="202" font-size="10.5" font-weight="700" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
+      <text x="389" y="228" font-size="10.5" text-anchor="middle" fill="#75695c">JSON-RPC 2.0</text>
 
-      <!-- Isolation wall -->
-      <line x1="458" y1="162" x2="738" y2="162" stroke="#a8321a" stroke-width="1.2" stroke-dasharray="5 4" />
-      <text x="598" y="159" font-size="10" font-weight="700" text-anchor="middle" fill="#a8321a">进程与权限完全隔离（彼此不可见）</text>
+      <!-- Server A -->
+      <rect x="476" y="76" width="304" height="76" rx="8" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <rect x="492" y="90" width="68" height="20" rx="10" fill="#f9e5df" />
+      <text x="526" y="104" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">SERVER A</text>
+      <text x="570" y="105" font-size="13" font-weight="700" fill="#26211d">天气 / 搜索工具箱</text>
+      <text x="492" y="132" font-size="11" fill="#75695c">只看得见参数 city="杭州"，看不到聊天记录</text>
 
-      <rect x="458" y="168" width="280" height="72" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="598" y="194" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Server B：本地文件 / 数据库</text>
-      <text x="598" y="214" font-size="11" text-anchor="middle" fill="#6b6156">暴露 Tools / Resources / Prompts</text>
+      <!-- Isolation Wall -->
+      <line x1="476" y1="168" x2="780" y2="168" stroke="#b23b22" stroke-width="1.2" stroke-dasharray="5 4" />
+      <rect x="536" y="157" width="184" height="22" rx="11" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="628" y="172" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">进程与权限隔离 · 彼此不可见</text>
+
+      <!-- Server B -->
+      <rect x="476" y="184" width="304" height="76" rx="8" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <rect x="492" y="198" width="68" height="20" rx="10" fill="#ddf1e7" />
+      <text x="526" y="212" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">SERVER B</text>
+      <text x="570" y="213" font-size="13" font-weight="700" fill="#26211d">本地文件 / 数据库</text>
+      <text x="492" y="240" font-size="11" fill="#75695c">对外暴露 Tools / Resources / Prompts</text>
     </svg>
   )}
 
   {kind === "skill-disclosure" && (
-    <svg viewBox="0 0 760 245" class="agsvg-svg" role="img" aria-label="Skill 三层渐进式披露加载图">
+    <svg viewBox="0 0 800 265" class="agsvg-svg" role="img" aria-label="Skill 三层渐进式披露加载图">
       <defs>
-        <marker id="arr-ink-4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect x="20" y="24" width="215" height="196" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
-      <text x="36" y="52" font-size="13" font-weight="700" fill="#1b5e43">第 1 层：目录常驻</text>
-      <text x="36" y="72" font-size="11" font-weight="600" fill="#26211d">启动时进 System Prompt</text>
-      <rect x="36" y="88" width="183" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="46" y="108" font-size="11" fill="#26211d">• code-review: 审查代码</text>
-      <text x="46" y="128" font-size="11" fill="#26211d">• expense-audit: 审报销</text>
-      <text x="46" y="148" font-size="11" fill="#6b6156">• weekly-report: 写周报</text>
-      <text x="36" y="196" font-size="11" font-weight="700" fill="#1b5e43">极轻：每个仅约 30 tokens</text>
+      <rect width="800" height="265" rx="10" fill="#faf6ee" />
+      <rect width="800" height="265" rx="10" fill={`url(#${uid}-grid)`} />
 
-      <line x1="235" y1="122" x2="275" y2="122" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-4)" />
-      <text x="255" y="110" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">命中</text>
+      <!-- Layer 1 -->
+      <rect x="20" y="22" width="228" height="221" rx="10" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="38" width="68" height="20" rx="10" fill="#ddf1e7" />
+      <text x="70" y="52" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">LAYER 1</text>
+      <text x="114" y="53" font-size="13.5" font-weight="700" fill="#26211d">目录常驻</text>
+      <text x="36" y="76" font-size="11" fill="#75695c">启动时拼进 System Prompt</text>
 
-      <rect x="280" y="24" width="215" height="196" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.8" />
-      <text x="296" y="52" font-size="13" font-weight="700" fill="#a8321a">第 2 层：按需翻开手册</text>
-      <text x="296" y="72" font-size="11" font-weight="600" fill="#26211d">调 use_skill("expense-audit")</text>
-      <rect x="296" y="88" width="183" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="306" y="108" font-size="11" fill="#26211d">1. 先查城市住宿上限</text>
-      <text x="306" y="128" font-size="11" fill="#26211d">2. 逐条核对发票金额</text>
-      <text x="306" y="148" font-size="11" fill="#a8321a">3. 超标禁止自动批准</text>
-      <text x="296" y="196" font-size="11" font-weight="700" fill="#a8321a">按需：只加载命中的 1 份</text>
+      <rect x="36" y="90" width="196" height="90" rx="6" fill="#f7f2e8" stroke="#dfd4c2" />
+      <text x="48" y="112" font-size="11.5" fill="#26211d">• code-review: 审查代码</text>
+      <text x="48" y="134" font-size="11.5" font-weight="700" fill="#b23b22">• expense-audit: 审报销</text>
+      <text x="48" y="156" font-size="11.5" fill="#75695c">• weekly-report: 写周报</text>
 
-      <line x1="495" y1="122" x2="535" y2="122" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-4)" />
-      <text x="515" y="110" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">查细节</text>
+      <!-- Token bar 1 -->
+      <rect x="36" y="196" width="196" height="8" rx="4" fill="#ebe3d5" />
+      <rect x="36" y="196" width="16" height="8" rx="4" fill="#1b6b4c" />
+      <text x="36" y="224" font-size="11" font-weight="700" fill="#1b6b4c">极轻：每个约 30 tokens</text>
 
-      <rect x="540" y="24" width="200" height="196" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="556" y="52" font-size="13" font-weight="700" fill="#26211d">第 3 层：按需读附件</text>
-      <text x="556" y="72" font-size="11" font-weight="600" fill="#6b6156">调 read_skill_file(...)</text>
-      <rect x="556" y="88" width="168" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="566" y="112" font-size="11" fill="#26211d">references/policy.md</text>
-      <text x="566" y="134" font-size="11" fill="#6b6156">scripts/lint.py</text>
-      <text x="556" y="196" font-size="11" font-weight="700" fill="#6b6156">用不到时 0 token 开销</text>
+      <!-- Arrow 1 -> 2 -->
+      <path d="M 248 132 L 284 132" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="249" y="106" width="36" height="18" rx="9" fill="#f9e5df" />
+      <text x="267" y="119" font-size="10" font-weight="700" text-anchor="middle" fill="#b23b22">命中</text>
+
+      <!-- Layer 2 -->
+      <rect x="290" y="22" width="228" height="221" rx="10" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <rect x="306" y="38" width="68" height="20" rx="10" fill="#f9e5df" />
+      <text x="340" y="52" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">LAYER 2</text>
+      <text x="384" y="53" font-size="13.5" font-weight="700" fill="#26211d">翻开手册</text>
+      <text x="306" y="76" font-size="11" fill="#75695c">调 use_skill("expense-audit")</text>
+
+      <rect x="306" y="90" width="196" height="90" rx="6" fill="#fff7f4" stroke="#e4b5a9" />
+      <text x="318" y="112" font-size="11.5" fill="#26211d">1. 先查城市住宿上限</text>
+      <text x="318" y="134" font-size="11.5" fill="#26211d">2. 逐条核对发票金额</text>
+      <text x="318" y="156" font-size="11.5" fill="#b23b22">3. 超标禁止自动批准</text>
+
+      <!-- Token bar 2 -->
+      <rect x="306" y="196" width="196" height="8" rx="4" fill="#ebe3d5" />
+      <rect x="306" y="196" width="76" height="8" rx="4" fill="#b23b22" />
+      <text x="306" y="224" font-size="11" font-weight="700" fill="#b23b22">按需：只加载命中的 1 份</text>
+
+      <!-- Arrow 2 -> 3 -->
+      <path d="M 518 132 L 554 132" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="515" y="106" width="44" height="18" rx="9" fill="#fdfbf7" stroke="#d8ccb8" />
+      <text x="537" y="119" font-size="10" font-weight="700" text-anchor="middle" fill="#26211d">查细节</text>
+
+      <!-- Layer 3 -->
+      <rect x="560" y="22" width="220" height="221" rx="10" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <rect x="576" y="38" width="68" height="20" rx="10" fill="#ebe3d5" />
+      <text x="610" y="52" font-size="10.5" font-weight="700" text-anchor="middle" fill="#26211d">LAYER 3</text>
+      <text x="654" y="53" font-size="13.5" font-weight="700" fill="#26211d">按需读附件</text>
+      <text x="576" y="76" font-size="11" fill="#75695c">调 read_skill_file(...)</text>
+
+      <rect x="576" y="90" width="188" height="90" rx="6" fill="#f7f2e8" stroke="#dfd4c2" />
+      <text x="588" y="118" font-size="11.5" font-weight="600" fill="#26211d">references/policy.md</text>
+      <text x="588" y="144" font-size="11.5" fill="#75695c">scripts/lint.py</text>
+
+      <!-- Token bar 3 -->
+      <rect x="576" y="196" width="188" height="8" rx="4" fill="#ebe3d5" />
+      <rect x="576" y="196" width="188" height="8" rx="4" fill="#4a4037" />
+      <text x="576" y="224" font-size="11" font-weight="700" fill="#75695c">用不到时 0 token 开销</text>
     </svg>
   )}
 
   {kind === "memory-layers" && (
-    <svg viewBox="0 0 760 265" class="agsvg-svg" role="img" aria-label="Memory 硬盘抽屉与 Context 当前桌面协作图">
+    <svg viewBox="0 0 800 286" class="agsvg-svg" role="img" aria-label="Memory 硬盘抽屉与 Context 当前桌面协作图">
       <defs>
-        <marker id="arr-ink-5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
-        <marker id="arr-acc-5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
+      <rect width="800" height="286" rx="10" fill="#faf6ee" />
+      <rect width="800" height="286" rx="10" fill={`url(#${uid}-grid)`} />
+
       <!-- Left: Memory Drawer -->
-      <rect x="20" y="20" width="270" height="225" rx="5" fill="#f6f1e7" stroke="#26211d" stroke-width="1.8" />
-      <text x="38" y="48" font-size="14" font-weight="700" fill="#26211d">Memory（硬盘抽屉：跨天保留）</text>
-      <rect x="38" y="68" width="234" height="72" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
-      <text x="50" y="90" font-size="12" font-weight="700" fill="#1b5e43">memory.json 长期语义记忆</text>
-      <text x="50" y="110" font-size="11" fill="#26211d">key="diet": 不吃香菜（同 key 覆盖）</text>
-      <text x="50" y="128" font-size="11" fill="#6b6156">key="seat": 飞北京喜欢靠窗座位</text>
+      <rect x="20" y="20" width="290" height="246" rx="10" fill="#fdfbf7" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="36" width="68" height="20" rx="10" fill="#26211d" />
+      <text x="70" y="50" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">MEMORY</text>
+      <text x="114" y="51" font-size="13.5" font-weight="700" fill="#26211d">硬盘抽屉（跨天保留）</text>
 
-      <rect x="38" y="156" width="234" height="70" rx="4" fill="#fdfbf6" stroke="#8a7b66" stroke-width="1.2" />
-      <text x="50" y="178" font-size="12" font-weight="700" fill="#26211d">写入守门规则</text>
-      <text x="50" y="198" font-size="11" fill="#a8321a">× 拦截密码 / API Key / 验证码</text>
-      <text x="50" y="214" font-size="11" fill="#6b6156">× 不存临时闲聊与一次性问题</text>
+      <rect x="36" y="72" width="258" height="82" rx="8" fill="#ffffff" stroke="#b7dccb" />
+      <text x="50" y="96" font-size="12.5" font-weight="700" fill="#1b6b4c">memory.json 长期语义记忆</text>
+      <text x="50" y="118" font-size="11" fill="#26211d">key="diet": 不吃香菜（同 key 覆盖）</text>
+      <text x="50" y="138" font-size="11" fill="#75695c">key="seat": 飞北京喜欢靠窗座位</text>
 
-      <!-- Middle Arrows -->
-      <line x1="290" y1="95" x2="432" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-5)" />
-      <text x="361" y="82" font-size="11" font-weight="700" text-anchor="middle" fill="#26211d">按问题检索 Top-K</text>
-      <text x="361" y="112" font-size="11" text-anchor="middle" fill="#6b6156">store.search(goal)</text>
+      <rect x="36" y="168" width="258" height="80" rx="8" fill="#fff7f4" stroke="#e4b5a9" />
+      <text x="50" y="192" font-size="12.5" font-weight="700" fill="#b23b22">写入守门规则</text>
+      <text x="50" y="214" font-size="11" fill="#b23b22">× 拦截密码 / API Key / 验证码</text>
+      <text x="50" y="234" font-size="11" fill="#75695c">× 不存临时闲聊与一次性问题</text>
 
-      <line x1="436" y1="185" x2="294" y2="185" stroke="#a8321a" stroke-width="1.8" marker-end="url(#arr-acc-5)" />
-      <text x="365" y="172" font-size="11" font-weight="700" text-anchor="middle" fill="#a8321a">发现新偏好 → 落盘</text>
-      <text x="365" y="202" font-size="11" text-anchor="middle" fill="#6b6156">save_memory(text, key)</text>
+      <!-- Curved Arrows between Memory & Context -->
+      <path d="M 310 104 C 365 86, 395 86, 450 104" fill="none" stroke="#1b6b4c" stroke-width="1.8" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="326" y="70" width="110" height="22" rx="11" fill="#ddf1e7" stroke="#b7dccb" />
+      <text x="381" y="85" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">检索 Top-K 召回</text>
+
+      <path d="M 454 198 C 395 216, 365 216, 314 198" fill="none" stroke="#b23b22" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="324" y="210" width="114" height="22" rx="11" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="381" y="225" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">新偏好写入落盘</text>
 
       <!-- Right: Context Desk -->
-      <rect x="438" y="20" width="302" height="225" rx="5" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
-      <text x="456" y="48" font-size="14" font-weight="700" fill="#1b5e43">Context（当前桌面：拼给 LLM）</text>
+      <rect x="456" y="20" width="324" height="246" rx="10" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <rect x="472" y="36" width="74" height="20" rx="10" fill="#ddf1e7" />
+      <text x="509" y="50" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">CONTEXT</text>
+      <text x="556" y="51" font-size="13.5" font-weight="700" fill="#26211d">当前桌面（拼给 LLM）</text>
 
-      <rect x="456" y="64" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="589" y="86" font-size="12" text-anchor="middle" fill="#26211d">1. 相关长期记忆（抽屉挑出来的几条）</text>
+      <rect x="472" y="70" width="292" height="36" rx="6" fill="#f3faf6" stroke="#b7dccb" />
+      <text x="618" y="92" font-size="12" font-weight="600" text-anchor="middle" fill="#1b6b4c">1. 相关长期记忆（抽屉挑出来的几条）</text>
 
-      <rect x="456" y="108" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="589" y="130" font-size="12" text-anchor="middle" fill="#26211d">2. 情景摘要（早先对话压缩成短句）</text>
+      <rect x="472" y="114" width="292" height="36" rx="6" fill="#f7f2e8" stroke="#dfd4c2" />
+      <text x="618" y="136" font-size="12" text-anchor="middle" fill="#26211d">2. 情景摘要（早先对话压缩成短句）</text>
 
-      <rect x="456" y="152" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="589" y="174" font-size="12" text-anchor="middle" fill="#26211d">3. 短期工作记忆（最近 4 轮原样保留）</text>
+      <rect x="472" y="158" width="292" height="36" rx="6" fill="#f7f2e8" stroke="#dfd4c2" />
+      <text x="618" y="180" font-size="12" text-anchor="middle" fill="#26211d">3. 短期工作记忆（最近 4 轮原样保留）</text>
 
-      <rect x="456" y="198" width="266" height="34" rx="3" fill="#26211d" />
-      <text x="589" y="219" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf6">4. 当前新问题 → call_llm(messages)</text>
+      <rect x="472" y="206" width="292" height="40" rx="20" fill="#26211d" />
+      <text x="618" y="231" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf7">4. 当前新问题 → call_llm(messages)</text>
     </svg>
   )}
 
   {kind === "multi-agent-patterns" && (
-    <svg viewBox="0 0 760 275" class="agsvg-svg" role="img" aria-label="多 Agent 编排器-工人与生成-评审架构图">
+    <svg viewBox="0 0 800 295" class="agsvg-svg" role="img" aria-label="多 Agent 编排器-工人与生成-评审架构图">
       <defs>
-        <marker id="arr-ink-6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
-        <marker id="arr-acc-6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
+      <rect width="800" height="295" rx="10" fill="#faf6ee" />
+      <rect width="800" height="295" rx="10" fill={`url(#${uid}-grid)`} />
+
       <!-- Left: Orchestrator-Worker -->
-      <rect x="12" y="12" width="410" height="251" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="28" y="38" font-size="14" font-weight="700" fill="#1b5e43">1. 编排器 - 工人（上下文隔离 + 并发）</text>
+      <rect x="18" y="18" width="430" height="259" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
+      <text x="36" y="45" font-size="14" font-weight="700" fill="#1b6b4c">1. 编排器 - 工人（上下文隔离 + 并发）</text>
 
-      <rect x="96" y="54" width="242" height="44" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
-      <text x="217" y="74" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">主 Agent（编排器）</text>
-      <text x="217" y="90" font-size="11" text-anchor="middle" fill="#6b6156">只派自包含子任务，只收简短结论</text>
+      <rect x="108" y="62" width="250" height="50" rx="8" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <text x="233" y="84" font-size="13" font-weight="700" text-anchor="middle" fill="#1b6b4c">主 Agent（编排器）</text>
+      <text x="233" y="102" font-size="11" text-anchor="middle" fill="#75695c">派自包含子任务 · 只收简短结论</text>
 
-      <line x1="150" y1="98" x2="88" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
-      <line x1="217" y1="98" x2="217" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
-      <line x1="284" y1="98" x2="346" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+      <!-- Smooth fan-out curves -->
+      <path d="M 180 112 C 150 134, 96 132, 96 156" fill="none" stroke="#4a4037" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 233 112 L 233 156" fill="none" stroke="#4a4037" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 286 112 C 316 134, 370 132, 370 156" fill="none" stroke="#4a4037" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <rect x="28" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
-      <text x="85" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker A</text>
-      <text x="85" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+      <rect x="36" y="162" width="120" height="54" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <text x="96" y="185" font-size="12.5" font-weight="700" text-anchor="middle" fill="#26211d">Worker A</text>
+      <text x="96" y="203" font-size="10.5" text-anchor="middle" fill="#75695c">messages = []</text>
 
-      <rect x="160" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
-      <text x="217" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker B</text>
-      <text x="217" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+      <rect x="173" y="162" width="120" height="54" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <text x="233" y="185" font-size="12.5" font-weight="700" text-anchor="middle" fill="#26211d">Worker B</text>
+      <text x="233" y="203" font-size="10.5" text-anchor="middle" fill="#75695c">messages = []</text>
 
-      <rect x="292" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
-      <text x="349" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker C</text>
-      <text x="349" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+      <rect x="310" y="162" width="120" height="54" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <text x="370" y="185" font-size="12.5" font-weight="700" text-anchor="middle" fill="#26211d">Worker C</text>
+      <text x="370" y="203" font-size="10.5" text-anchor="middle" fill="#75695c">messages = []</text>
 
-      <rect x="48" y="218" width="338" height="32" rx="3" fill="#26211d" />
-      <text x="217" y="238" font-size="11" font-weight="700" text-anchor="middle" fill="#fdfbf6">BudgetTracker 全局预算熔断（防止递归套娃）</text>
+      <rect x="52" y="230" width="362" height="32" rx="16" fill="#26211d" />
+      <text x="233" y="250" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">BudgetTracker 全局预算熔断（防止套娃）</text>
 
       <!-- Right: Evaluator-Optimizer -->
-      <rect x="436" y="12" width="312" height="251" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
-      <text x="452" y="38" font-size="14" font-weight="700" fill="#a8321a">2. 生成 - 评审循环（对抗把关）</text>
+      <rect x="462" y="18" width="320" height="259" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
+      <text x="480" y="45" font-size="14" font-weight="700" fill="#b23b22">2. 生成 - 评审循环（对抗把关）</text>
 
-      <rect x="480" y="60" width="224" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
-      <text x="592" y="80" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Generator 生成器</text>
-      <text x="592" y="96" font-size="11" text-anchor="middle" fill="#6b6156">产出方案 / 代码初稿</text>
+      <rect x="514" y="64" width="234" height="50" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <text x="631" y="86" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Generator 生成器</text>
+      <text x="631" y="104" font-size="11" text-anchor="middle" fill="#75695c">产出方案 / 代码初稿</text>
 
-      <line x1="592" y1="104" x2="592" y2="140" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+      <path d="M 631 114 L 631 146" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <rect x="480" y="144" width="224" height="48" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
-      <text x="592" y="165" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Evaluator 独立评审</text>
-      <text x="592" y="182" font-size="11" text-anchor="middle" fill="#6b6156">对照规范检查：pass / feedback</text>
+      <rect x="514" y="152" width="234" height="54" rx="8" fill="#fff7f4" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <text x="631" y="175" font-size="13" font-weight="700" text-anchor="middle" fill="#b23b22">Evaluator 独立评审</text>
+      <text x="631" y="194" font-size="11" text-anchor="middle" fill="#75695c">按标准检查：pass / feedback</text>
 
-      <path d="M 480 168 L 452 168 L 452 82 L 476 82" fill="none" stroke="#a8321a" stroke-width="1.5" marker-end="url(#arr-acc-6)" />
-      <text x="454" y="128" font-size="11" font-weight="700" fill="#a8321a">退回重写</text>
+      <!-- Return arc -->
+      <path d="M 514 179 C 474 179, 474 89, 508 89" fill="none" stroke="#b23b22" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="466" y="122" width="58" height="20" rx="10" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="495" y="136" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">打回重写</text>
 
-      <line x1="592" y1="192" x2="592" y2="218" stroke="#1b5e43" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
-      <rect x="492" y="222" width="200" height="30" rx="3" fill="#1b5e43" />
-      <text x="592" y="241" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf6">pass = true → 交付成品</text>
+      <path d="M 631 206 L 631 226" fill="none" stroke="#1b6b4c" stroke-width="1.6" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="524" y="230" width="214" height="32" rx="16" fill="#1b6b4c" />
+      <text x="631" y="250" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf7">pass = true → 交付成品</text>
     </svg>
   )}
 
   {kind === "claude-code-loop" && (
-    <svg viewBox="0 0 760 250" class="agsvg-svg" role="img" aria-label="Claude Code 扁平主循环与分级权限架构图">
+    <svg viewBox="0 0 800 260" class="agsvg-svg" role="img" aria-label="Claude Code 扁平主循环与分级权限架构图">
       <defs>
-        <marker id="arr-ink-7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
-        <marker id="arr-acc-7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <!-- Left: Context + CLAUDE.md -->
-      <rect x="18" y="34" width="160" height="122" rx="4" fill="#f6f1e7" stroke="#1b5e43" stroke-width="1.6" />
-      <text x="98" y="60" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">启动与上下文</text>
-      <text x="98" y="84" font-size="11" text-anchor="middle" fill="#26211d">• CLAUDE.md 规范</text>
-      <text x="98" y="104" font-size="11" text-anchor="middle" fill="#26211d">• messages 对话</text>
-      <text x="98" y="124" font-size="11" text-anchor="middle" fill="#a8321a">• 达 80% 自动压缩</text>
+      <rect width="800" height="260" rx="10" fill="#faf6ee" />
+      <rect width="800" height="260" rx="10" fill={`url(#${uid}-grid)`} />
 
-      <line x1="178" y1="95" x2="216" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+      <!-- Node 1: Context -->
+      <rect x="20" y="28" width="166" height="132" rx="10" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="42" width="68" height="18" rx="9" fill="#ddf1e7" />
+      <text x="68" y="55" font-size="10" font-weight="700" text-anchor="middle" fill="#1b6b4c">CONTEXT</text>
+      <text x="34" y="80" font-size="12" font-weight="600" fill="#26211d">• CLAUDE.md 规范</text>
+      <text x="34" y="103" font-size="12" fill="#26211d">• messages 对话</text>
+      <text x="34" y="126" font-size="11.5" font-weight="600" fill="#b23b22">• 80% 自动压缩</text>
 
-      <!-- LLM -->
-      <rect x="220" y="54" width="128" height="82" rx="4" fill="#26211d" />
-      <text x="284" y="88" font-size="14" font-weight="700" text-anchor="middle" fill="#fdfbf6">大模型决策</text>
-      <text x="284" y="110" font-size="11" text-anchor="middle" fill="#e5d9c5">选工具 / 精确编辑</text>
+      <path d="M 186 94 L 216 94" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <line x1="348" y1="95" x2="386" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+      <!-- Node 2: LLM -->
+      <rect x="222" y="48" width="134" height="92" rx="10" fill="#26211d" filter={`url(#${uid}-sh)`} />
+      <text x="289" y="88" font-size="14" font-weight="700" text-anchor="middle" fill="#fdfbf7">大模型决策</text>
+      <text x="289" y="112" font-size="11" text-anchor="middle" fill="#dfd4c2">选工具 / 局部编辑</text>
 
-      <!-- Permission Gate -->
-      <rect x="390" y="34" width="162" height="122" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.6" />
-      <text x="471" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">分级权限守门</text>
-      <text x="471" y="82" font-size="11" text-anchor="middle" fill="#1b5e43">✓ 读/搜/pytest 放行</text>
-      <text x="471" y="104" font-size="11" text-anchor="middle" fill="#26211d">? Edit/写操作弹确认</text>
-      <text x="471" y="126" font-size="11" text-anchor="middle" fill="#a8321a">× rm -rf 直接拒绝</text>
+      <path d="M 356 94 L 386 94" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <line x1="552" y1="95" x2="588" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+      <!-- Node 3: Permission Gate -->
+      <rect x="392" y="28" width="176" height="132" rx="10" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
+      <rect x="406" y="42" width="84" height="18" rx="9" fill="#f9e5df" />
+      <text x="448" y="55" font-size="10" font-weight="700" text-anchor="middle" fill="#b23b22">PERMISSION</text>
+      <text x="406" y="80" font-size="11.5" font-weight="600" fill="#1b6b4c">✓ 读/搜/pytest 放行</text>
+      <text x="406" y="104" font-size="11.5" fill="#26211d">? Edit / 写文件确认</text>
+      <text x="406" y="128" font-size="11.5" font-weight="600" fill="#b23b22">× rm -rf 直接拒绝</text>
 
-      <!-- Unix Tools -->
-      <rect x="592" y="34" width="150" height="122" rx="4" fill="#f6f1e7" stroke="#26211d" stroke-width="1.6" />
-      <text x="667" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">6 个 Unix 原语</text>
-      <text x="667" y="82" font-size="11" text-anchor="middle" fill="#26211d">Glob / Grep / Read</text>
-      <text x="667" y="104" font-size="11" text-anchor="middle" fill="#26211d">Edit（唯一匹配替换）</text>
-      <text x="667" y="126" font-size="11" text-anchor="middle" fill="#26211d">Write / Bash(30s)</text>
+      <path d="M 568 94 L 598 94" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
 
-      <!-- Feedback loop back -->
-      <path d="M 667 156 L 667 208 L 98 208 L 98 160" fill="none" stroke="#a8321a" stroke-width="1.8" marker-end="url(#arr-acc-7)" />
-      <text x="382" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#a8321a">测试报错 / 文件内容截断后写回 messages，进入下一轮自纠错</text>
+      <!-- Node 4: 6 Unix Primitives -->
+      <rect x="604" y="28" width="176" height="132" rx="10" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
+      <rect x="618" y="42" width="86" height="18" rx="9" fill="#ebe3d5" />
+      <text x="661" y="55" font-size="10" font-weight="700" text-anchor="middle" fill="#26211d">UNIX TOOLS</text>
+      <text x="618" y="80" font-size="11.5" font-weight="600" fill="#26211d">Glob / Grep / Read</text>
+      <text x="618" y="104" font-size="11.5" fill="#26211d">Edit（唯一匹配替换）</text>
+      <text x="618" y="128" font-size="11.5" fill="#75695c">Write / Bash(30s)</text>
+
+      <!-- Smooth return arc -->
+      <path d="M 692 160 C 692 222, 103 222, 103 166" fill="none" stroke="#b23b22" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="218" y="196" width="364" height="26" rx="13" fill="#f9e5df" stroke="#e4b5a9" />
+      <text x="400" y="213" font-size="11.5" font-weight="700" text-anchor="middle" fill="#b23b22">单测报错 / 文件片段截断后写回 messages，进入下一轮自纠错</text>
     </svg>
   )}
 
@@ -384,8 +541,9 @@ const { kind, caption } = Astro.props;
 <style>
   .agsvg-fig {
     margin: 26px 0;
-    padding: 16px 16px 12px;
+    padding: 12px 12px 10px;
     border: 1px solid var(--line-strong);
+    border-radius: 10px;
     background: var(--paper-bright);
     box-shadow: var(--shadow);
   }
