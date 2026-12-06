@@ -1,6 +1,6 @@
 ---
 title: "多 Agent"
-description: "什么时候单 Agent 不够用？编排器-工人、交接、评审修改三种常见架构与踩坑点。"
+description: "单 Agent 扛不住时怎么拆？拆解编排器-工人、交接、评审修改三种架构，以及子 Agent 上下文隔离怎么写。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Multi-Agent", "架构"]
 category: "agent"
@@ -12,43 +12,56 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-初学者很容易迷信多 Agent（Multi-Agent），觉得做个产品就得搞一个“产品经理 Agent + 程序员 Agent + 测试 Agent”互相聊天。
+很多新手一上来就想搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”互相开会。
 
-实际上多数情况下，**一个主 Agent 配好几个工具和 Skill，比三个 Agent 互相扯皮更稳、更省钱。**
+真跑起来往往会发现：四个 Agent 互相客套半天，烧掉十倍 Token，干的活还不如一个配置得当的单 Agent。**工程上的第一原则是：能用单 Agent + 多个工具解决的，绝不拆成多 Agent。**
 
-## 什么时候才真的需要多 Agent
+## 真正需要多 Agent 的三个信号
 
-只在下面三种情况出现时，再把活拆给子 Agent：
+只有遇到下面这三种情况，拆分才划算：
 
-1. **上下文会互相污染**：比如要同时调研 5 个完全无关的网页，每个网页抓回来 1 万字。全塞进主 Agent 的 `messages`，主循环立刻被淹没；拆成 5 个子 Agent 各自读完，只把 200 字结论交回来，主 Agent 桌面就干净得多。
-2. **子任务事先说不清，且需要并行**：比如改一个大代码仓库，要看十几个文件，每个子 Agent 各自负责一个模块。
-3. **角色需要强隔离**：写代码的人和做代码安全审查的人分开，用不同的系统提示词互相对抗。
+1. **上下文隔离**：主 Agent 需要同时调研 5 个网页或翻 30 个代码文件。如果全在主对话里读，几万字中间过程会把主上下文彻底淹没；派 5 个子 Agent 各自拿着空白的 `messages=[]` 去读，最后每人只交回 200 字结论，主 Agent 的桌面就干净得多。
+2. **高度并行**：几个子任务互不依赖（比如同时分析 4 家公司的财报），并发跑完能把总耗时从 2 分钟压到 30 秒。
+3. **对抗评审**：写方案的 Agent 和挑刺的 Agent 分开。让同一个模型在同一个对话里“自己夸自己再自己改”，往往下不去手；新开一个只带评审标准的 Critic Agent 效果好得多。
 
-## 三种常见结构
+## 三种常见协作模式
 
 <StepFlow
   eyebrow="三种架构"
   title="多 Agent 怎么配合"
   steps={[
-    { title: "编排器 - 工人", body: "主 Agent（Orchestrator）负责拆任务、派发给几个 Worker、最后汇总。最常见。" },
-    { title: "接力交接（Handoff）", body: "客服场景常见：先由分诊 Agent 聊两句，确认是退款问题后，把对话接力转给退款专用 Agent。" },
-    { title: "生成 - 评审循环", body: "一个 Agent 负责写方案或写代码，另一个专门挑刺打分，没过就打回去重改。" },
+    { title: "1. 编排器 - 工人（Orchestrator-Worker）", body: "主 Agent 负责拆出子任务并派发，每个 Worker 拿独立上下文干完后只返回简短结果，主 Agent 汇总。" },
+    { title: "2. 交接路由（Handoff）", body: "客服场景常用：前台分诊 Agent 判断问题类型后，直接把对话控制权移交给退款专家或技术支持 Agent。" },
+    { title: "3. 生成 - 评审循环（Evaluator-Optimizer）", body: "Generator 产出初稿，Evaluator 按打分标准检查，不通过就附带修改意见打回重做，设好最大轮次。" },
   ]}
 />
 
-## 最容易踩的坑
+## 用 Python 写一个子 Agent 工具
 
-- **把整段聊天记录传回去**：Worker 干活过程里搜了 20 次网页、报了 3 次错，这些中间垃圾别原封不动传回给主 Agent，只交回**结论 + 引用来源**。
-- **无限互相踢皮球**：Agent A 让 Agent B 改，Agent B 又让 Agent A 审，没有全局步数上限就会死循环烧钱。
-- **能用代码串死的别用多 Agent**：如果步骤永远是“第一步写大纲 → 第二步写正文 → 第三步检查错别字”，用普通 Python 函数按顺序调三次 LLM 就行，不用搞多 Agent 互相发消息。
+在代码里，“派发子 Agent”其实特别简单——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行**：
+
+```python
+def plugin_delegate(sub_goal):
+    # 关键：子 Agent 必须拥有全新的空白 messages，不继承主对话的冗余历史
+    result = run_subagent(goal=sub_goal, max_steps=5)
+    # 只返回最终结论字符串，绝不把子 Agent 中间调工具的记录传回主 Agent
+    return f"子任务结论：{result}"
+```
+
+只要主 Agent 觉得某个子活太脏、太长（比如“去把 `src/` 目录下所有包含支付逻辑的文件找出来并总结接口”），它就会调一次 `delegate(sub_goal=...)`。子 Agent 在自己的沙箱和空白上下文里翻几十次文件，最后只吐回一段 200 字的接口清单。
+
+## 最常见的两个坑
+
+- **传话失真（Telephone Game）**：主 Agent 派活时没把关键约束（比如“今天日期”“文件编码要求”）写进 `sub_goal`，子 Agent 根本看不见主对话，干完才发现方向错了。
+- **没有全局熔断**：A 调 B、B 又调 A，或者外层 5 步乘以里层 8 步，一不小心跑出 40 次模型调用。子 Agent 必须禁止再递归创建孙 Agent，且整个任务树要共享一个总步数/预算上限。
 
 <ChoiceLab
   eyebrow="判断一下"
-  title="下面哪种情况最适合拆成多 Agent？"
-  prompt="考虑上下文隔离和并行效率。"
+  title="下面哪种需求最值得拆成“编排器 + 子 Agent”？"
+  prompt="从上下文隔离和并行收益两个角度看。"
   options={[
-    { label: "A. 同时调研 6 家竞品官网并汇总对比表", result: "合适。6 个子 Agent 并行各看各的网页，最后只把结构化数据交回主 Agent 汇总，不会撑爆主上下文。" },
-    { label: "B. 查一下明天杭州天气再算个温差", result: "完全不用。一个 Agent 调两次工具就搞定了。" },
-    { label: "C. 把一段英文翻译成中文再润色", result: "不用。写个两步流水线顺序调两次模型就行。" },
+    { label: "A. 同时调研 6 个开源项目文档，各自提取安装命令和协议，最后汇总成对比表", result: "非常合适。6 个子 Agent 各自独立读文档，互不污染上下文，还能并发执行。" },
+    { label: "B. 查一下明天杭州天气并算一下温差", result: "完全没必要。一个 Agent 调两次工具就结束了。" },
+    { label: "C. 把一篇英文文章先翻译、再润色、再起三个标题", result: "不用多 Agent。用普通 Python 代码顺序调三次 LLM 写成流水线最稳。" },
   ]}
 />

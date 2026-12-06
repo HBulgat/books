@@ -1,6 +1,6 @@
 ---
 title: "上下文"
-description: "大模型本身无状态，所有信息都靠 messages 传过去。搞懂上下文窗口、Token 预算和上下文工程。"
+description: "大模型本身无状态，每一轮全靠 messages 传信息。看懂上下文里装了什么、为什么会变笨，以及怎么用 Python 管住上下文。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Context", "Python"]
 category: "agent"
@@ -17,56 +17,84 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 
-前面说过，大模型没有记忆。每一轮调接口，Python 都要把 `messages` 列表重新打包发过去。
+第 0 章说过，大模型 API 是无状态的。每次你调用 `call_llm(messages)`，模型都要从头到尾重读一遍你传过去的全部内容。
 
-这个发过去的列表，就是**上下文（Context）**。
+这个每次发过去的完整信息包，就是**上下文（Context）**。
 
-## 上下文里到底装了什么
+## 一次请求的上下文里到底有什么
 
-一次真实的 Agent 请求，桌面摊开的东西通常有四类：
+别把上下文只理解成“用户的聊天记录”。一次真实的 Agent 请求里，摊在桌面上的通常有四块东西：
 
-1. **System Prompt**：角色设定、规则、输出格式。
-2. **工具说明书（Tool Schema）**：告诉模型有哪些函数、参数长什么样。工具越多，这块越占地方。
-3. **历史对话与工具返回**：你问的话、模型之前的决策、工具吐出来的一大段网页或日志。
-4. **当前问题**：这一轮刚塞进去的输入。
+1. **System Prompt**：角色、规矩、禁止事项，往往几百到几千字。
+2. **Tool Schema（工具说明书）**：每个工具的名字、用途、参数类型。如果挂了 30 个工具，光这部分就会吃掉好几千个 token。
+3. **历史对话和工具返回**：用户说过的话、模型调工具的记录、工具返回的一大段网页正文或报错日志。
+4. **当前用户输入**：这一轮刚刚塞进来的新消息。
 
-## 为什么不能无脑全塞进去
+## 上下文不是越大越好
 
-模型一次能看的字数有上限，叫**上下文窗口（Context Window）**，比如 32k、128k tokens。
+现在很多模型号称支持 128k 甚至 1M token 的窗口，新手很容易觉得“那我全塞进去不就行了”。
 
-就算窗口很大，全塞进去也会出两个问题：
+真跑起来会遇到两个很现实的问题：
 
-- **越往后越贵、越慢**：因为每轮全量重传，跑 10 轮相当于把第 1 轮的话传了 10 遍。
-- **注意力被稀释（Context Rot）**：工具返回了一万行无用日志，模型真正要看的那两行关键信息反而容易看漏。
+- **账单和延迟翻倍**：Agent 跑 10 步，第 1 步工具返回的那 5000 字日志，会在第 2、3、4……10 步里被重复发送 9 次。
+- **注意力被稀释（Context Rot）**：窗口塞得越满，模型越容易漏掉中间的关键约束。比如系统提示词里写了“不要删除原文件”，但中间夹了两万行测试日志，模型跑到后面就把这条规矩忘了。
 
-## 上下文工程：只留当下有用的
+## 上下文工程：只把当下需要的留下来
 
-写 Agent 时，很多人花大量时间改提示词，却忘了管 `messages` 里塞了多少垃圾。**上下文工程（Context Engineering）**干的事，就是在每一轮发请求前，精挑细选把最干净的信息摆上桌面：
+管好上下文，不需要什么高深算法，核心就三招，用几十行 Python 就能写出来。
 
-- **工具结果截断**：读文件或查日志时，别把 5000 行全塞进 `messages`，只截取报错前后几十行，或者让工具先返回摘要。
-- **及时清掉过时信息**：几轮前试错失败的冗长日志，确认没用后可以只留一句结论。
-- **按需加载工具**：有 50 个工具时，别一口气全放进上下文，先放最常用的几个（后面 Skill 一章会细讲）。
+### 1. 工具返回先做“留头留尾”截断
 
-在 Python 里，最简单的做法是在把工具结果塞进 `messages` 之前加一道截断：
+查日志或跑命令时，直接 `text[:2000]` 很容易把最关键的报错末尾（通常在最后几行）截掉。更实用的做法是留开头和结尾，把中间冗长部分折叠：
 
 ```python
-def clip_observation(obs, max_chars=2000):
+def clip_observation(obs, head=800, tail=1200):
     text = str(obs)
-    if len(text) <= max_chars:
+    if len(text) <= head + tail:
         return text
-    return text[:max_chars] + f"\n...（已截断，原文共 {len(text)} 字）"
+    omitted = len(text) - head - tail
+    return f"{text[:head]}\n\n...（中间省略 {omitted} 字）...\n\n{text[-tail:]}"
 ```
 
-下面可以点几下「+ 追加一轮闲聊」，看上下文预算条怎么满、以及截断后发生什么：
+### 2. 清理过时的长工具输出
+
+第 2 轮读了一个 4000 字的配置文件，到第 6 轮时模型早就记下了里面的关键参数，那 4000 字原文没必要每一轮都继续占着位置。可以在拼装请求前，把距今超过 3 轮的旧 `plugin` 消息替换成一句占位提示：
+
+```python
+def compact_old_observations(messages, keep_recent_turns=4):
+    cutoff = max(0, len(messages) - keep_recent_turns * 2)
+    cleaned = []
+    for idx, msg in enumerate(messages):
+        if idx < cutoff and msg["role"] == "plugin" and len(msg["content"]) > 300:
+            cleaned.append({
+                "role": "plugin",
+                "content": f"[早期工具结果已折叠，原长 {len(msg['content'])} 字]",
+            })
+        else:
+            cleaned.append(msg)
+    return cleaned
+```
+
+### 3. 估算 Token 预算，超限前提前压缩
+
+在发请求前做个粗略字数估算（中文大约 1 字 ≈ 1.5 token，英文大约 4 字符 ≈ 1 token），快接近预算上限时就触发折叠或摘要，避免请求直接报错：
+
+```python
+def estimate_tokens(messages):
+    total_chars = sum(len(m["content"]) for m in messages)
+    return int(total_chars * 1.2)
+```
+
+下面可以点几下「+ 追加一轮闲聊」，对比“全量硬塞”和“分层筛选”在 Token 预算条上的差别：
 
 <MemoryWindowLab />
 
 <ChoiceLab
   eyebrow="判断一下"
-  title="工具一次返回了 3 万字的网页源码，怎么处理？"
-  prompt="Agent 调了网页抓取工具，拿回一整页 HTML。"
+  title="工具抓取回 3 万字的网页 HTML 源码，怎么放进上下文？"
+  prompt="Agent 只需要找页面里的商品价格。"
   options={[
-    { label: "A. 原封不动塞进 messages", result: "很伤。不仅白白烧掉几万 token，大量 HTML 标签还会把模型看晕。" },
-    { label: "B. 工具内部先提取正文并做长度截断，再塞进 messages", result: "对。脏活累活尽量在工具函数里消化掉，只把干净正文留给模型。" },
+    { label: "A. 原封不动塞进 messages", result: "很伤。大量 CSS、JS 和标签会白白烧掉几万 token，还容易把模型看晕。" },
+    { label: "B. 在工具函数里先剥掉 HTML 标签提取正文，再做长度截断后返回", result: "对。脏活累活尽量在工具层消化掉，只把干净内容留给模型。" },
   ]}
 />

@@ -1,6 +1,6 @@
 ---
 title: "ReAct 模式与 Plan 模式"
-description: "边想边干还是先列清单再做？看懂 Agent 最常用的两种运行模式与 Python 实现。"
+description: "边想边干还是先列清单再做？拆解 ReAct、Plan-and-Execute 和混合模式的原理，并给出可直接运行的 Python 实现。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "ReAct", "Plan", "Python"]
 category: "agent"
@@ -18,67 +18,113 @@ import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 
-上一章写出来的 `for` 循环，其实就是最基础的 **ReAct** 雏形。
+第 0 章的 `for` 循环跑通之后，你会发现一个新问题：任务只有两三步时，走一步看一步很稳；一旦任务变成“调研三家竞品价格、算完平均值、再写一份对比报告”，模型很容易做着做着就忘了后面还有两件事。
 
-任务短的时候，走一步看一步没问题。任务一长，比如“调研三家竞品并写一份对比文档”，模型只顾着眼前这一步，很容易走到一半忘了主线。这时候就需要知道 **ReAct 模式** 和 **Plan 模式** 的区别。
+这背后其实是 Agent 的两种决策节奏：**ReAct（边想边干）** 和 **Plan（先列计划再干）**。
 
-## ReAct 模式：边想边干
+## ReAct 模式：先想清楚再动手
 
-ReAct 是 *Reasoning + Acting* 的缩写，把“想”和“做”绑在同一个循环里。每一步留下三段记录：
+ReAct 来自 *Reasoning + Acting*，核心做法是**强迫模型在每次调工具之前，先把“为什么这么做”写出来**。每一步在上下文里留下三段记录：
 
 ```text
-Thought:     先查天气，别凭感觉猜。
-Action:      weather(city="杭州")
+Thought:     用户问杭州明天适合穿什么，我不知道明天温度，先查天气。
+Action:      {"plugin": "weather", "args": {"city": "杭州"}}
 Observation: 11°C~19°C，多云转小雨
 ```
 
-下一轮模型同时看着之前的 `Thought`、`Action` 和 `Observation`，决定是继续调下一个工具，还是直接给答案。
+你可能觉得 `Thought` 只是写给人看的日志，其实不是。大模型是靠前面的字来推后面的字的，把思考过程写进 `Thought`，等于在草稿纸上把条件理了一遍，后面 `Action` 选错工具、传错参数的概率会明显下降。
 
-它最大的优点是**能随时改主意**：工具报错了、搜出来的内容和预期不一样，模型下一轮立刻就能换条路走。
+用 Python 写一个显式的 ReAct 循环，只需要在返回格式里多加一个 `thought` 字段，并在循环里把三段记录拼进 `messages`：
 
-## Plan 模式：先列计划，再逐步做
+```python
+def run_react(goal, max_steps=6):
+    messages = [{"role": "user", "content": goal}]
 
-Plan 模式（也叫 Plan-and-Execute）把“想清楚”和“动手做”拆成两步：
+    for step in range(1, max_steps + 1):
+        # 模型返回格式约定：
+        # {"thought": "...", "type": "call", "plugin": "...", "args": {...}}
+        # 或 {"thought": "...", "type": "final", "content": "..."}
+        decision = call_llm(messages)
+        print(f"[Step {step}] Thought: {decision.get('thought', '')}")
 
-1. **Planner（规划）**：先让模型看一眼目标，列出 `[Step 1, Step 2, Step 3]` 一整张清单。
-2. **Executor（执行）**：按清单一项一项跑，每跑完一项打个勾，把结果攒起来。
-3. **Re-plan（可选重规划）**：遇到某一步卡住或结果不对，再让模型改一下剩下的清单。
+        if decision["type"] == "final":
+            return decision["content"]
 
-用 Python 写一个最简 Plan 循环，结构长这样：
+        name, args = decision["plugin"], decision["args"]
+        obs = PLUGINS[name](**args) if name in PLUGINS else f"Error: 未知工具 {name}"
+        print(f"[Step {step}] Action: {name}({args}) -> Observation: {obs}")
+
+        messages.append({
+            "role": "assistant",
+            "content": f"Thought: {decision.get('thought', '')}\nAction: {name}({args})",
+        })
+        messages.append({"role": "user", "content": f"Observation: {obs}"})
+
+    return "达到最大步数，提前结束。"
+```
+
+ReAct 最大的好处是**灵活**。工具报错了、搜出来的页面和预期不一样，模型在下一轮的 `Thought` 里立刻就能拐弯换路。缺点是**短视**：步数一多（比如超过 10 步），上下文里堆满每一步的试错细节，模型容易丢掉大方向。
+
+## Plan 模式：先列清单，再按项推进
+
+Plan 模式（也叫 Plan-and-Execute）把“想全局”和“干具体活”拆成两个阶段：
+
+1. **Planner（规划器）**：只看用户目标和可用工具，先吐出一张步骤清单 `["步骤1", "步骤2", "步骤3"]`，此时**不调任何工具**。
+2. **Executor（执行器）**：拿一张空白草稿纸，每次只看当前这一步的目标和前面几步的结论，去调工具把这一步做完。
+3. **Re-plan（重规划）**：如果某一步实在走不通（比如目标文件不存在），再把目前拿到的结果和卡点交给 Planner，让它修改剩下的清单。
+
+用 Python 写一个带基础重规划的 Plan 循环，结构长这样：
 
 ```python
 def run_plan_agent(goal):
-    # 1. 先让模型吐出步骤列表，例如 ["查杭州天气", "计算温差", "写穿衣建议"]
-    plan = make_plan(goal)
-    results = []
+    # 1. 先让模型拆出步骤列表
+    plan = make_plan(goal)  # 例如: ["查杭州天气", "算昼夜温差", "给出穿衣建议"]
+    done_results = []
 
-    # 2. 按步骤挨个执行
-    for step_goal in plan:
-        obs = execute_step(step_goal, history=results)
-        results.append({"step": step_goal, "result": obs})
+    while plan:
+        current_step = plan.pop(0)
+        # 2. 用一个小的单步或短 ReAct 循环完成当前子目标
+        result = execute_step(current_step, context=done_results)
 
-    # 3. 全部跑完后汇总
-    return summarize(goal, results)
+        if result.startswith("Error:"):
+            # 3. 遇到卡点，让 Planner 根据已拿到的结果调整剩余计划
+            plan = replan(goal, done_results, failed_step=current_step, error=result)
+            continue
+
+        done_results.append({"step": current_step, "output": result})
+
+    # 4. 清单清空后统一汇总
+    return summarize_final(goal, done_results)
 ```
 
+这样拆分有两个直接好处：一是主线不会丢，清单始终摆在最前面；二是每一步执行时不需要背着前面几十轮的试错过程，上下文干净得多。
+
+代价是**多了一次规划开销**，而且遇到高度探索性的任务（比如“帮我看看为什么线上报 500”），事先根本不知道第二步要查什么，硬列清单反而会频繁推翻重写。
+
+## 真实项目怎么选：先粗后细
+
+实际做产品时，很少死守纯 ReAct 或纯 Plan，最顺手的是**混合模式**：
+
 <StepFlow
-  eyebrow="模式对比"
-  title="什么时候用 ReAct，什么时候用 Plan"
+  eyebrow="三种节奏"
+  title="按任务特点选模式"
   steps={[
-    { title: "ReAct（边走边看）", body: "适合路径不确定的任务，比如排查线上报错、修代码 Bug，必须看上一步结果才能定下一步。" },
-    { title: "Plan（先列清单）", body: "适合步骤清楚的长任务，比如调研报告、批量处理文件，不容易中途跑偏。" },
-    { title: "混合模式（先粗后细）", body: "先列 3~5 个大阶段，每个阶段内部用小 ReAct 循环去啃。实际项目里用得最多。" },
+    { title: "纯 ReAct", body: "适合 2~5 步的短任务，或者排查 Bug 这种“看一步结果才能定下一步”的探索任务。" },
+    { title: "纯 Plan", body: "适合步骤完全固定的流水线，比如“读表 → 算指标 → 生成日报”，清单列出来基本不用改。" },
+    { title: "先粗后细（混合）", body: "Planner 只列 3~4 个大阶段；每个阶段内部交给一个局部 ReAct 循环自己去摸索完成。" },
   ]}
 />
+
+下面可以输入或选一个任务，看路由怎么挑出做法，再一步步展开 ReAct 轨迹：
 
 <ReActSkillRouterLab />
 
 <ChoiceLab
   eyebrow="选模式"
-  title="修一个不知道原因的线上 500 报错，选哪种？"
-  prompt="报错原因未知，需要先查日志，可能还要顺藤摸瓜查数据库或最近代码提交。"
+  title="修一个不知道原因的线上 500 报错，用哪种？"
+  prompt="报错原因未知，需要先查日志，可能要顺藤摸瓜查 Redis、数据库或最近的代码提交。"
   options={[
-    { label: "A. ReAct 模式", result: "合适。查完日志才知道下一步该查哪个表或哪行代码，没法事先列死计划。" },
-    { label: "B. 纯固定 Plan 模式", result: "容易卡住。第一步查完如果发现是 Redis 问题，事先写好的查 MySQL 步骤就全作废了。" },
+    { label: "A. ReAct 模式", result: "合适。查完日志才知道下一步该查哪个服务或哪张表，没法事先列死计划。" },
+    { label: "B. 固定 Plan 模式", result: "容易卡住。如果第一步查完发现是 Redis 连接池满了，事先写好的查 MySQL 步骤就全作废了。" },
   ]}
 />

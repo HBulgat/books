@@ -1,8 +1,8 @@
 ---
 title: "MCP"
-description: "工具多了以后每家接口都不一样。MCP 用一套统一的 JSON-RPC 协议把工具接进 Agent。"
+description: "M 个 Agent 对接 N 个工具的适配噩梦怎么解决？拆解 MCP 的三层架构、三种能力原语和 JSON-RPC 通信。"
 pubDate: 2026-12-06
-tags: ["AI Agent", "MCP", "Python"]
+tags: ["AI Agent", "MCP", "JSON-RPC", "Python"]
 category: "agent"
 series: "从零手搓 AI Agent"
 order: 4
@@ -22,62 +22,59 @@ import McpProtocolLab from "../../components/McpProtocolLab.astro";
 import RichDemo from "../../components/RichDemo.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-前面几章里，工具都是我们自己在 Python 字典里手写的。
+假如你有 3 个 AI 应用（终端助手、网页客服、IDE 插件），要接 5 个数据源（GitHub、Postgres、本地文件、Slack、日历）。没有统一标准时，你得写 `3 × 5 = 15` 套胶水代码。
 
-真做项目时，你可能要接 GitHub、Postgres 数据库、本地文件系统、Slack、浏览器。如果每换一个 Agent 框架（或者每接一个新工具），都要重写一遍胶水代码，很快就会维护不动。
-
-**MCP（Model Context Protocol）**干的事就像电脑上的 **USB-C 接口**：工具提供方按同一套格式把能力暴露出来，任何支持 MCP 的 Agent 插上就能直接用。
+**MCP（Model Context Protocol）**做的事，就是把 `M × N` 变成 `M + N`：工具提供方写一次 MCP Server，AI 应用写一次 MCP Client，两边按同一套 JSON-RPC 协议对话。
 
 <RichDemo variant="mcp" />
 
-## 三个角色：Host、Client、Server
+## 三层结构：Host、Client、Server
 
-MCP 把系统拆成三层，职责分得很清：
+- **Host**：AI 应用本体（比如 Claude Desktop、Cursor，或你自己写的 Python 主程序）。它掌控全局权限，决定哪些工具能连、哪些操作要弹框确认。
+- **Client**：由 Host 创建，**一对一**连着某一个 Server。Client 负责握手协商、收发 JSON-RPC 消息。
+- **Server**：真正干活的外部进程或服务。一个 Server 只能看到 Host 明确传给它的那次请求参数，**看不到完整的用户聊天记录，也看不到其他 Server**——这是很关键的安全隔离。
 
-- **Host**：AI 应用本体（比如 Claude Desktop、Cursor、或者你自己写的 Agent 主程序）。它管权限、管理所有连接。
-- **Client**：Host 内部创建出来的协议客户端，**一对一**连着某一个 Server。
-- **Server**：真正提供工具的外部进程或服务。一个 Server 只管好自己那一摊事（比如只管读写本地文件），它看不到用户的完整聊天记录，也看不到别的 Server。
+## Server 能暴露三种东西
 
-通信方式常见有两种：本地程序之间走 **stdio**（命令行标准输入输出），远程服务走 **Streamable HTTP**。
+很多人以为 MCP 只有工具，其实规范里定义了三种原语：
 
-## 两个核心动作：tools/list 和 tools/call
+1. **Tools（模型控制）**：类似函数，比如 `search`、`run_sql`、`write_file`，由大模型决定什么时候调。
+2. **Resources（应用控制）**：类似只读文件或数据 URI（比如 `file:///logs/app.log`），由宿主应用决定什么时候拉取并塞进上下文。
+3. **Prompts（用户控制）**：Server 预置好的提示词模板，用户在 UI 里直接点选触发（比如斜杠命令 `/review-pr`）。
 
-MCP 基于 **JSON-RPC 2.0**：每个请求带一个 `id`，Server 处理完后带着同一个 `id` 把结果吐回来。
+## 通信方式：stdio 与 Streamable HTTP
 
-Agent 连上 Server 后，先发一次 `tools/list`，问清楚“你有哪些工具、各要什么参数（`inputSchema`）”：
+- **stdio（本地进程）**：Host 用 `subprocess.Popen` 启动一个本地命令（比如 `python3 weather_server.py`），通过标准输入 `stdin` 写一行 JSON 发请求，从标准输出 `stdout` 读一行 JSON 收响应。
+- **Streamable HTTP（远程服务）**：Server 跑在远程服务器上，Client 通过 HTTP POST 发请求，支持用 SSE（Server-Sent Events）流式推回进度和结果。
+
+## 一次工具调用的真实数据包
+
+连上 Server 后，通常先发 `initialize` 握手，再发 `tools/list` 拿到工具列表和 `inputSchema`：
 
 ```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "tools/list",
-  "params": {}
-}
+{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
 ```
 
-真要干活时，再发 `tools/call`：
+真要执行时发 `tools/call`：
 
 ```json
 {
   "jsonrpc": "2.0",
   "id": 2,
   "method": "tools/call",
-  "params": {
-    "name": "search",
-    "arguments": {"query": "MCP 教程"}
-  }
+  "params": {"name": "search", "arguments": {"query": "MCP 教程"}}
 }
 ```
 
-返回结果放在 `content` 数组里，同时用 `isError` 标明是不是失败了。这和我们前面说的“返回 `Error:` 字符串”是一回事，只是换成了标准字段。
+Server 处理完后，带着同一个 `id: 2` 返回 `content` 数组和 `isError` 标志。
 
-下面可以点几个按钮，看 JSON-RPC 数据包怎么穿过三层，以及沙箱怎么拦下危险代码：
+在下面点几个按钮，看 JSON-RPC 数据包怎么穿过三层，以及沙箱怎么拦下危险代码：
 
 <McpProtocolLab />
 
-## 完整演示代码
+## 用 Python 写一个迷你 MCP Server
 
-下面这份脚本用纯 Python 写了一个迷你的 MCP 风格 Server，包含 `tools/list`、`tools/call`、白名单代码执行和 `subprocess` 超时隔离：
+下面这份脚本用纯 Python 实现了一个迷你的 MCP 风格 Server，包含 `tools/list`、`tools/call`、白名单代码执行和 `subprocess` 超时隔离：
 
 <CollapsibleCode
   src="examples/mcp_mini.py"

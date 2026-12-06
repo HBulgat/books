@@ -1,6 +1,6 @@
 ---
 title: "Claude Code 剖析"
-description: "把前面学的所有零件拼在一起，看看 Claude Code 这样的真实 Coding Agent 是怎么设计的。"
+description: "拆解 Claude Code 这种终端 Coding Agent 的真实设计：单主循环、Unix 工具集、CLAUDE.md 记忆与局部精准编辑。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Claude Code", "Coding Agent"]
 category: "agent"
@@ -12,43 +12,57 @@ draft: false
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-前面拆解了循环、上下文、Tool Calling、Skill、Memory 和 Harness。把这些零件全装到一起，最典型的一个真实产品就是 **Claude Code**（或者类似的终端 Coding Agent）。
+前面学完循环、上下文、Tool Calling、Skill、Memory 和 Harness，来看一个把这些零件拼得特别克制、却非常好用的真实产品：**Claude Code**。
 
-很多开发者用过之后会好奇：它既没有花哨的流程图，也没有一堆复杂的多 Agent 面板，为什么在终端里干活这么顺？
+很多人打开它之后会惊讶：没有炫酷的节点连线图，也没有“产品/研发/测试”多角色聊天面板，就是一个黑框终端，为什么改起真实大仓库这么稳？
 
-## 极简主循环 + 精简工具集
+## 1. 一条扁平的主循环 + Unix 工具集
 
-Claude Code 的核心架构其实非常朴素，就是一个标准的单主循环（`while` loop）配上大约十来个贴近系统底层的工具：
+Claude Code 的骨架就是一个扁平的单主循环，配上几个贴近操作系统的基础工具：
 
-- **文件读取与搜索**：`Read`（读文件片段）、`Glob`（按通配符找文件名）、`Grep`（按正则搜代码内容）。
-- **文件修改**：`Edit`（精准替换某几行）、`Write`（新建或覆盖文件）。
-- **命令执行**：`Bash`（跑测试、跑构建、查 git 状态）。
+- **找和读**：`Glob`（按通配符找文件）、`Grep`（按正则全文搜代码）、`Read`（只读指定起止行，不把 3000 行全吐出来）。
+- **改和写**：`Edit`（精确替换一小段旧文本）、`Write`（新建文件）。
+- **跑和查**：`Bash`（直接跑 `pytest`、`npm run build`、`git diff`）。
 
-这里有个很聪明的设计：**不要一次性塞给模型几十个零碎工具，直接给它 `Bash`。** 程序员平时怎么在命令行查文件、跑脚本、看报错，模型就怎么用 `Bash` 自己探索仓库。
+它没有给每种语言、每种框架单独包几十个专用工具，而是把 `Bash` 和 `Grep` 直接交给模型——模型平时受过海量命令行和代码训练，自己就会像工程师一样先 `grep` 定位，再 `read` 几行，改完立刻跑测试看报错。
 
 <StepFlow
-  eyebrow="核心设计"
-  title="Claude Code 身上能直接学走的 4 个套路"
+  eyebrow="工程细节"
+  title="Claude Code 身上最值得抄的 4 个设计"
   steps={[
-    { title: "CLAUDE.md 项目记忆", body: "在仓库根目录放一个 Markdown 文件，写明构建命令、代码规范和忌讳。每次启动自动塞进上下文，省得每轮重复交代。" },
-    { title: "Subagent 隔离上下文", body: "需要满仓库搜一堆文件时，派一个子 Agent 去翻，翻完只把“哪个文件第几行怎么改”的简短结果带回来，不污染主对话。" },
-    { title: "TodoList 自我追踪", body: "改大需求时在内部维护一张待办清单，每完成一项就更新状态，防止跑了十几轮后忘了原本要改什么。" },
-    { title: "分级权限确认", body: "只读操作（读文件、ls）直接放行；改文件、跑高危 shell 命令弹出来让用户点一次确认。" },
+    { title: "CLAUDE.md 项目记忆", body: "仓库根目录放一份纯文本规范，写清怎么跑测试、用什么包管理器、哪些目录别碰。每次会话自动读进 System Context。" },
+    { title: "自动压缩（Auto-Compaction）", body: "上下文快满时，自动把早先试错的对话压成摘要，但保留“最近改过哪些文件”和“当前做到哪一步”，不会越聊越失忆。" },
+    { title: "Subagent 只读探索", body: "需要满仓库翻几十个文件找线索时，拉起一个只读子 Agent 去翻，主对话只收回来一条简洁的定位结论。" },
+    { title: "分级权限拦截", body: "读文件、列目录直接放行；改文件、跑写操作或网络命令弹出来让人点一次确认，也可按前缀配置白名单。" },
   ]}
 />
 
-## 为什么它在终端里比纯聊天框强
+## 2. 为什么 Edit 要用“旧文本精确替换”
 
-在网页聊天框里写代码，你得自己复制代码、粘进编辑器、运行报错后再把报错粘回网页——**人在充当那个“循环”**。
+新手写改代码工具时，常让模型输出整份新文件去覆盖。文件一旦超过 300 行，不仅慢、烧 Token，模型还经常偷懒在中间写一行 `// ... 其余代码省略 ...`，直接把你的源码删光。
 
-Claude Code 只是把人从复制粘贴的循环里解放了出来：模型自己改完文件，顺手调 `Bash` 跑一遍 `pytest` 或 `npm run build`，看到报错自己再改一轮，直到测试全绿再停下来交给你看。
+更好的写法是要求模型只传 `old_string` 和 `new_string`，Python 校验 `old_string` 在原文件里**只出现过恰好 1 次**才执行替换；出现 0 次或多次就返回 `Error`，逼着模型先去 `Read` 准确行号再改：
+
+```python
+def plugin_edit(path, old_string, new_string):
+    with open(path, "r", encoding="utf-8") as f:
+        content = f.read()
+    count = content.count(old_string)
+    if count == 0:
+        return "Error: 未在文件中找到匹配的 old_string，请先 Read 确认内容"
+    if count > 1:
+        return f"Error: 找到 {count} 处匹配，请扩大上下文范围使其唯一"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content.replace(old_string, new_string, 1))
+    return f"已更新 {path}"
+```
 
 <ChoiceLab
-  eyebrow="设计取舍"
-  title="为什么文件修改工具（Edit）通常要求“精确匹配旧文本替换”，而不是每次重写整个文件？"
-  prompt="一个 800 行的代码文件，只需要改第 420 行的一句判断。"
+  eyebrow="原理思考"
+  title="为什么终端 Coding Agent 比网页框复制粘贴强那么多？"
+  prompt="模型用的是同一个模型，差异出在哪里？"
   options={[
-    { label: "A. 省 Token、速度快，且不容易把别处代码不小心改丢", result: "对。只输出修改前后的几行片段，既省钱又降低了模型漏写或篡改其他代码的概率。" },
-    { label: "B. 因为大模型写不出超过 500 行的文件", result: "不是主要原因。主要是整文件重写太慢、太贵，还容易漏行。" },
+    { label: "A. 终端能把“改代码 → 跑测试 → 看报错 → 再改”的反馈循环闭环起来", result: "对。网页框里是人在充当循环；终端 Agent 自己拿到了编译和测试的真实 Observation。" },
+    { label: "B. 因为终端字体是黑色的，模型推理更快", result: "当然不是，核心在可自动验证的闭环反馈。" },
   ]}
 />

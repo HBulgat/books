@@ -1,6 +1,6 @@
 ---
 title: "Tool Calling"
-description: "模型怎么把自然语言变成函数调用，以及怎么用格式校验和参数检查把工具调用做稳。"
+description: "拆解 Tool Calling 的两种底层写法（提示词 JSON 与原生 tools 参数），以及参数校验、错误重写和安全计算器。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Tool Calling", "JSON", "Python"]
 category: "agent"
@@ -19,29 +19,56 @@ import StructuredOutputLab from "../../components/StructuredOutputLab.astro";
 import RichDemo from "../../components/RichDemo.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-Agent 能碰外部世界，全靠 **Tool Calling（工具调用）**。
+第 0 章里，我们在 `SYSTEM_PROMPT` 里手写了“请返回 JSON”，然后用 `json.loads()` 去解析。这种做法叫**提示词约定**，任何文本模型都能用。
 
-第 0 章里，我们靠在 System Prompt 里写“请返回 JSON”来让模型调工具。这叫**提示词约定**。现在主流大模型（OpenAI、Claude、DeepSeek 等）都在 API 里原生支持 `tools` 参数——模型训练时就专门练过“什么时候输出普通话，什么时候输出工具调用结构体”。
+现在主流大模型接口（OpenAI、Claude、DeepSeek 等）还提供了第二种方式：**原生 Tool Calling**。
 
-但不管用原生 `tools` 还是自己约定 JSON，底层逻辑一模一样：**模型吐出“工具名 + 参数”，你的 Python 代码去执行函数。**
+## 两种 Tool Calling 的底层区别
 
 先试着把下面几个工具拔掉或装上，看工具清单怎么决定 Agent 的能力边界：
 
 <AgentPluginSandbox />
 
-## 为什么模型还是会调错
+两种写法的区别不在“模型会不会自己运行代码”（两种都不会，都是你的 Python 代码在跑），而在**接口协议**：
 
-真接上模型，你很快会遇到这几种翻车：
+1. **提示词约定 JSON**：把工具说明全塞进 `system` 消息，模型在普通 `content` 字段里吐一段 JSON 字符串，你自己 `json.loads`。
+2. **原生 `tools` 参数**：请求体里多传一个 `tools` 数组（用 JSON Schema 描述每个函数和参数）。模型想调工具时，不回 `content`，而是回一个专门的 `tool_calls` 字段，里面自带 `id`、`name` 和 `arguments`。
 
-1. **多嘴**：在 JSON 前面加一句“好的，我帮您查一下：”，`json.loads` 直接报错。
-2. **编工具名**：你只注册了 `weather`，它给你编出一个 `weather_v2`。
-3. **参数类型不对**：`args` 本该是字典 `{"city": "杭州"}`，它直接吐了个字符串 `"杭州"`。
+用原生 `tools` 调接口时，请求体和回写格式长这样（同样用标准库 `urllib.request` 就能发）：
+
+```python
+tools_schema = [
+    {
+        "type": "function",
+        "function": {
+            "name": "weather",
+            "description": "查询指定城市明天天气",
+            "parameters": {
+                "type": "object",
+                "properties": {"city": {"type": "string", "description": "城市名"}},
+                "required": ["city"],
+            },
+        },
+    }
+]
+
+# 收到回复后检查 msg.get("tool_calls")：
+# 如果有，执行本地函数得到 obs，然后按 tool_call_id 回写：
+messages.append(assistant_msg)  # 原样保留带 tool_calls 的消息
+messages.append({
+    "role": "tool",
+    "tool_call_id": tool_call["id"],
+    "content": str(obs),
+})
+```
+
+原生 `tools` 经过专门微调，格式稳得多，但不管用哪种，模型依然可能抽风：漏传必填参数、把数字传成字符串、或者编出一个根本不存在的工具名。
 
 <RichDemo variant="validate" />
 
-## 校验门与修复循环
+## 四道校验门 + 原路重写
 
-不能指望模型每次都写对，得在代码里加一道校验门：
+在执行任何工具前，代码里必须卡一道校验器，检查四件事：能不能 `json.loads`、顶层字段对不对、工具名在不在白名单、参数名和类型全不全。
 
 ```python
 PLUGIN_ARGS = {"weather": ["city"], "calc": ["expression"]}
@@ -57,8 +84,8 @@ def validate_decision(raw):
 
     kind = decision.get("type")
     if kind == "final":
-        if "content" not in decision or type(decision["content"]) is not str:
-            return None, "final 必须包含字符串 content"
+        if len(decision) != 2 or type(decision.get("content")) is not str:
+            return None, "final 只能有 type 和字符串 content"
         return decision, ""
 
     if kind == "call":
@@ -76,7 +103,7 @@ def validate_decision(raw):
     return None, "type 只能是 call 或 final"
 ```
 
-校验不通过时，别直接抛异常结束，把报错原因拼成一条消息还给模型，让它下一轮自己改写：
+校验没过时，别让整个任务崩掉。把出错原因塞回 `messages` 让模型重写一次（同时用 `max_steps` 和重复动作集合 `seen` 防止它死循环）：
 
 ```python
 def repair_message(raw, error):
@@ -86,17 +113,31 @@ def repair_message(raw, error):
     }
 ```
 
-可以在下面亲手把各种“脏输出”送进四道校验门，看它怎么拦截和修复：
+可以在下面把各种“脏输出”送进校验门，看它在哪一关被拦下、怎么生成修复消息：
 
 <StructuredOutputLab />
 
-## 安全计算器别用 eval
+## 别用 eval 写计算器
 
-如果工具里要算数学表达式，千万别直接 `eval(expression)`——模型传一段 `eval("__import__('os').system('ls')")` 进来就出大事。
+如果工具要算数学表达式，千万别图省事写 `eval(expression)`——模型传一段 `__import__('os').system('rm -rf ...')` 进来就全完了。
 
-用 Python 标准库 `ast.parse(expr, mode="eval")` 先把算式拆成语法树，只放行数字和 `+ - * /`，其他节点一律拒绝。
+用 Python 标准库 `ast.parse(expr, mode="eval")` 先把算式拆成语法树，递归只放行数字和 `+ - * /`：
 
-下面是把格式校验、错误重写、重复动作拦截和安全计算器串起来的完整脚本，不配 Key 也能直接跑：
+```python
+import ast
+import operator
+
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+def safe_eval_node(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+        return OPS[type(node.op)](safe_eval_node(node.left), safe_eval_node(node.right))
+    raise ValueError("只支持数字和加减乘除")
+```
+
+下面是把校验门、错误重写、重复动作拦截和安全计算器串起来的完整脚本，不配 Key 也能直接跑：
 
 <CollapsibleCode
   src="examples/structured_agent.py"

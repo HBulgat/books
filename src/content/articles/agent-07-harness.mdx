@@ -1,6 +1,6 @@
 ---
 title: "Harness 工程"
-description: "决定 Agent 上线后稳不稳的，往往不是模型本身，而是外面那层工程外壳：重试、幂等、人工确认、沙箱与评测。"
+description: "跑通 demo 只要 50 行代码，但上线后扛得住超时、重复调用、高危操作和线上排障，靠的是外层 Harness 工程。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Harness", "工程实践", "Python"]
 category: "agent"
@@ -11,7 +11,7 @@ references:
   - title: "Building effective agents"
     author: "Anthropic"
     url: "https://www.anthropic.com/research/building-effective-agents"
-    note: "工具护栏、人工介入与可组合工作流的工程思路。"
+    note: "工具护栏、人工介入与评测思路。"
 ---
 
 import RichDemo from "../../components/RichDemo.astro";
@@ -19,51 +19,78 @@ import ToolGuardLab from "../../components/ToolGuardLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-把大模型比作一匹马，**Harness 就是套在马身上的缰绳、马鞍和刹车。**
+把大模型比作引擎，**Harness 就是车架、安全带、仪表盘和刹车。**
 
-很多人写完第 0 章的 `run_agent` 会觉得 Agent 好简单。真丢到真实场景跑一周，各种怪事全出来了：接口超时卡死、模型连着调两遍删除文件、跑进死循环把余额烧光、出事了根本不知道刚才那一步干了啥。
+写完第 0 章的循环，很多人会觉得 Agent 不过如此。真把它接到真实业务里跑上一周，问题全冒出来了：搜索接口偶尔超时、网络抖动导致同一个删除指令被执行两次、模型跑偏连续刷 50 轮把 API 额度烧光、出了 Bug 回头看聊天记录根本不知道当时工具传了什么参数。
 
-**Harness 工程**，指的就是大模型之外那整套让 Agent 稳定、安全、可观测、可评测的外壳代码。
+解决这些问题的外围工程，统称 **Harness Engineering**。
 
 <RichDemo variant="tools" />
 
-## Harness 要管哪几件事
+## Harness 要解决的五件事
 
 <StepFlow
   eyebrow="五道护栏"
   title="生产环境里离不开的外壳"
   steps={[
-    { title: "超时与重试", body: "只对 TimeoutError 这类临时网络故障重试（设好 max_retries）；参数错了别重试，直接把原因还给模型。" },
-    { title: "幂等防重", body: "模型可能连发两次删除或下单请求。用 request_id 或已执行集合拦住重复操作。" },
-    { title: "人工确认门", body: "删文件、付款、发外部邮件这类改外部世界的操作，必须先挂起等人点确认。" },
-    { title: "沙箱与步数上限", body: "代码执行放进受限子进程或容器，循环加上 max_steps 和费用熔断。" },
-    { title: "链路追踪", body: "整条请求配 trace_id，每次工具调用配 call_id，记下参数、耗时和报错。" },
+    { title: "1. 分类重试（退避）", body: "只对 TimeoutError、429 限流、5xx 服务端错误重试，每次等的时间翻倍；参数错、权限错绝不重试。" },
+    { title: "2. 幂等防重", body: "超时不代表没执行，可能只是回执丢了。给改状态的请求带 request_id，或本地记已执行集合，防止重复扣款/删文件。" },
+    { title: "3. 人工确认门", body: "删文件、发邮件、改数据库、下单付款，必须在工具外壳里拦截挂起，等用户点确认才真执行。" },
+    { title: "4. 沙箱与熔断", body: "代码执行放进受限子进程或容器，限制超时和目录范围；循环上加 max_steps 和费用上限。" },
+    { title: "5. 链路日志与评测", body: "每次用户请求配 trace_id，每次工具调用配 call_id，并攒一套回归测试集验证每次改动。" },
   ]}
 />
 
-## 人工确认与幂等怎么写
+## 带退避的重试和人工确认怎么写
 
-在调用工具前插两道判断就行。危险工具不在 `CONFIRM_REQUIRED` 放行名单里就直接挡住；会改状态的工具记住处理过的编号：
+在 Python 里，工具外壳把调用包裹起来，主循环完全不用关心里面重试了几次：
 
 ```python
+import time
+import uuid
+
 CONFIRM_REQUIRED = {"delete_file", "send_email"}
-DELETED = set()
+EXECUTED_IDS = set()
 
-def call_tool_safe(name, args, human_confirmed=False):
+def call_tool_safe(name, args, req_id=None, human_confirmed=False, max_retries=3):
+    call_id = uuid.uuid4().hex[:8]
+
+    # 1. 危险操作拦截
     if name in CONFIRM_REQUIRED and not human_confirmed:
-        return f"Error: {name} 需要人工确认后才能执行"
+        print(f"[blocked] call_id={call_id} tool={name}")
+        return f"Error: {name} 属于高危操作，需要人工确认后才能执行"
 
-    if name == "delete_file":
-        path = args["path"]
-        if path in DELETED:
-            return f"已删除过 {path}，跳过重复执行"
-        DELETED.add(path)
-        return f"已删除 {path}"
+    # 2. 幂等检查
+    if req_id and req_id in EXECUTED_IDS:
+        return f"已处理过请求 {req_id}，跳过重复执行"
+
+    # 3. 仅对超时做指数退避重试
+    for attempt in range(1, max_retries + 1):
+        try:
+            res = TOOLS[name](**args)
+            if req_id:
+                EXECUTED_IDS.add(req_id)
+            print(f"[tool_ok] call_id={call_id} tool={name} attempt={attempt}")
+            return res
+        except TimeoutError as e:
+            print(f"[tool_timeout] call_id={call_id} attempt={attempt} err={e}")
+            if attempt == max_retries:
+                return f"Error: {name} 重试 {max_retries} 次仍超时"
+            time.sleep(0.5 * (2 ** (attempt - 1)))  # 0.5s -> 1.0s -> 2.0s
+        except Exception as e:
+            # 参数错误等非临时故障，直接把原因还给模型
+            return f"Error: {e}"
 ```
 
-下面可以亲手调节超时次数、触发删除文件的人工确认弹窗，再测试重复调用时的幂等保护：
+下面可以亲手调超时次数、触发删除文件的人工确认弹窗，再测试重复执行时的幂等保护：
 
 <ToolGuardLab />
+
+## 别忘了写回归评测（Evals）
+
+改了一句 System Prompt，原本能跑通的任务突然挂了，这是做 Agent 最常踩的坑。
+
+哪怕只有 10 个核心用例，也建议写一个最朴素的评测脚本：把固定输入喂给 `run_agent()`，检查最终输出有没有包含关键结果、工具调用次数有没有暴增。每次改提示词或换模型前跑一遍，心里才有底。
 
 <CollapsibleCode
   src="examples/agent_toolkit.py"

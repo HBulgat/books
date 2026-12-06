@@ -1,6 +1,6 @@
 ---
 title: "Memory"
-description: "Context 是当前桌面，Memory 是笔记抽屉。把记忆拆成短期窗口、早先摘要和长期检索。"
+description: "Context 是当前桌面，Memory 是笔记抽屉。拆解三层记忆结构、检索方式和记忆覆盖规则，并附 Python 实现。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "Memory", "Python"]
 category: "agent"
@@ -13,19 +13,51 @@ import RichDemo from "../../components/RichDemo.astro";
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-前面讲上下文（Context）时说过，桌面只能摊开有限几张纸。但用户希望助手能记住长期的事情：上周说过“我不吃香菜”，项目一直用的是 Python 3.11。
+第 2 章讲的上下文（Context），是模型当前这一轮眼里看得到的东西。对话窗口一关，桌上的纸就收走了。
 
-**Context 是当前这一轮摊在桌面上的纸；Memory（记忆）是存在硬盘或数据库里的笔记抽屉。** 聊天结束了，Context 就清掉了，Memory 留下来；下次打开对话，程序再去抽屉里把相关的几条翻出来放上桌面。
+如果想让 Agent 记住跨天、跨会话的事——比如“用户对花生过敏”“这个项目要求用 Python 3.11”——就得引入 **Memory（记忆）**：把值得留存的事实写进硬盘或数据库，下次打开对话时，程序再挑出相关的几条放回桌面。
 
 <RichDemo variant="memory" />
 
 ## 记忆分成三层
 
-实际写代码时，记忆通常按“远近”拆成三层：
+实际工程里，记忆按时效和用途分成三层：
 
-1. **短期窗口**：最近几轮对话（比如 `history[-4:]`）原样留着，保证刚说过的话、刚算出的数字不走样。
-2. **早先摘要**：更早的对话压成几行短句。细节会丢，但“聊过什么、定过什么”还在。
-3. **长期记忆**：用户偏好、身份、项目约定这类稳定事实，单独存进 `MemoryStore`。每次提问时按关键词或向量相似度检索出最相关的几条，拼进 `system` 消息。
+1. **短期工作记忆（Working Memory）**：最近几轮消息（比如 `history[-6:]`）原样保留，保证语气连贯、刚查到的数字不丢。
+2. **情景摘要（Episodic Summary）**：更早的对话压成几行短句，记下“刚才干了什么、定下了什么”，省下大量 token。
+3. **长期语义记忆（Semantic Memory）**：用户的稳定偏好、身份、项目约定，单独存成一条条记录（`MemoryStore`），每次提问按相关性检索出来。
+
+## 检索怎么做：先用简单办法，别一上来就上向量库
+
+很多教程一讲记忆就让你装向量数据库和 Embedding 模型。其实如果记忆条目在几千条以内，用最简单的关键词切分或 SQLite 自带的全文检索（FTS5）往往就够用了，而且可控、好调试。
+
+下面是一个零依赖的 `MemoryStore` 核心写法：把中文按双字切片做匹配，命中率够用，将来换成向量检索也只需要改 `search()` 里面几行：
+
+```python
+class MemoryStore:
+    def __init__(self):
+        self.items = []
+
+    def add(self, text, tags=None):
+        self.items.append({"id": len(self.items) + 1, "text": text, "tags": tags or []})
+
+    def _bigrams(self, s):
+        s = s.replace(" ", "")
+        return {s[i:i+2] for i in range(max(1, len(s) - 1))}
+
+    def search(self, query, top_k=3):
+        q_grams = self._bigrams(query)
+        scored = []
+        for item in self.items:
+            t_grams = self._bigrams(item["text"])
+            score = len(q_grams & t_grams)
+            if score > 0:
+                scored.append((score, item))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [item for _, item in scored[:top_k]]
+```
+
+把三层拼成这一轮发给模型的 `messages`：
 
 ```python
 def build_context(goal, history, store, recent_n=4):
@@ -44,20 +76,20 @@ def build_context(goal, history, store, recent_n=4):
     return messages
 ```
 
-## 写入、覆盖和遗忘
+## 记忆的写入、更新和遗忘
 
-长期记忆不是垃圾桶，什么都往里塞很快就会搜出一堆废话：
+长期记忆最怕变成垃圾堆，写库前通常要卡三条规矩：
 
-- **临时状态别存**：今天在杭州出差，不等于永远住杭州。
-- **新事实覆盖旧事实**：以前说不吃香菜，后来说现在能吃了，后一条要改掉前一条。
-- **敏感信息别存**：密码、验证码、银行卡号不要落盘进普通记忆库。
+- **过滤临时废话**：“我今天好困”“帮我查下天气”这种一次性状态不入库。
+- **冲突覆盖**：以前记了“不吃香菜”，用户今天说“现在可以吃香菜了”，必须找到旧条目更新或删掉，不能两条矛盾的记录同时存在。
+- **敏感信息不落盘**：密码、Token、验证码、身份证号直接拦截，不进记忆库。
 
-下面可以对比“全量硬塞”和“三层记忆”在多轮闲聊后的差异：
+下面可以亲自追加闲聊，对比“全量硬塞”和“三层记忆”在多轮对话后的表现：
 
 <MemoryWindowLab />
 
 <CollapsibleCode
   src="examples/agent_memory.py"
   title="agent_memory.py"
-  filename="agent-06-memory.mdx"
+  filename="agent_memory.py"
 />
