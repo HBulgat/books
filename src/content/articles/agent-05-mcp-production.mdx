@@ -21,6 +21,7 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import RichDemo from "../../components/RichDemo.astro";
 
 前面几篇里，插件都是我们自己在 Python 字典里注册的。自己写的小玩具没问题，真要接文件系统、数据库、浏览器、内部工单系统，每接一个就写一套适配，很快就会烦。
 
@@ -37,6 +38,8 @@ MCP（Model Context Protocol）想解决的就是这件事：**工具提供方�
     { label: "D. MCP 就是另一种提示词写法", result: "不对。它是一套请求和响应的格式约定。" },
   ]}
 />
+
+<RichDemo variant="mcp" />
 
 ## Host、Client、Server
 

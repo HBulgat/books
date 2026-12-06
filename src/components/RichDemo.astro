@@ -1,0 +1,750 @@
+---
+type Variant = "loop" | "validate" | "tools" | "memory" | "skills" | "mcp";
+
+interface Props {
+  variant: Variant;
+  title?: string;
+}
+
+const { variant, title } = Astro.props;
+
+const titles: Record<Variant, string> = {
+  loop: "一条问题怎么变成一次工具调用",
+  validate: "一句客套话，怎么把 Loop 卡住",
+  tools: "一次工具调用的五道关",
+  memory: "上下文怎么从一堆话变成三层记忆",
+  skills: "一堆乱事怎么变成一条清晰路线",
+  mcp: "从 Host 到 Server，消息怎么走一圈",
+};
+---
+
+<section class="rich-demo" data-rich-demo aria-label={title ?? titles[variant]}>
+  <div class="rd-head">
+    <div>
+      <p class="rd-kicker">RICH DEMO · 5 幕</p>
+      <h3>{title ?? titles[variant]}</h3>
+    </div>
+    <div class="rd-controls">
+      <button type="button" class="rd-btn" data-rd-prev aria-label="上一幕">←</button>
+      <button type="button" class="rd-btn rd-play" data-rd-play>暂停</button>
+      <button type="button" class="rd-btn" data-rd-next aria-label="下一幕">→</button>
+    </div>
+  </div>
+
+  <div class="rd-stage" data-rd-variant={variant}>
+    <div class="rd-grid" aria-hidden="true"></div>
+    <div class="rd-glow rd-glow-a" aria-hidden="true"></div>
+    <div class="rd-glow rd-glow-b" aria-hidden="true"></div>
+
+    {variant === "loop" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="问题落到桌面：此刻模型只看得见这一句话。">
+          <div class="rd-tag">01 · 问题进来</div>
+          <div class="rd-chat rd-chat-in"><b>你</b><span>杭州明天适合穿风衣吗？</span><i class="rd-caret"></i></div>
+          <div class="rd-tokens"><i>杭州</i><i>明天</i><i>风衣</i><i>适合</i></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="大脑发现缺实时信息，决定先叫一个工具。">
+          <div class="rd-tag">02 · 大脑判断</div>
+          <div class="rd-orbit"><span class="rd-ring r1"></span><span class="rd-ring r2"></span><span class="rd-core">LLM</span></div>
+          <div class="rd-thought">我缺实时天气，先查一下。</div>
+          <div class="rd-sparks"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="程序真的去调用 weather，工具被点亮。">
+          <div class="rd-tag">03 · 工具出手</div>
+          <div class="rd-tool rd-tool-fly"><span>☁</span><b>weather(city)</b></div>
+          <div class="rd-comet"></div>
+          <div class="rd-pulse"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="结果带着数据飞回来，桌面上的信息变厚了。">
+          <div class="rd-tag">04 · 结果回写</div>
+          <div class="rd-result-card">11°C~19°C，多云转小雨</div>
+          <div class="rd-return-path"></div>
+          <div class="rd-stack">
+            <div>u：原问题</div><div>a：要查天气</div><div class="ok">p：天气结果</div>
+          </div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="信息齐了，模型才开口回答。">
+          <div class="rd-tag">05 · 形成回答</div>
+          <div class="rd-final">
+            <span style="--d:0s">杭州</span><span style="--d:.16s">11~19°C，</span><span style="--d:.32s">有雨，</span><span style="--d:.48s">带伞。</span>
+          </div>
+          <div class="rd-confetti"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </>
+    )}
+
+    {variant === "validate" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="模型多写了半句话，JSON 解析器读不懂。">
+          <div class="rd-tag">01 · 脏输出</div>
+          <div class="rd-raw rd-wiggle"><span>好的，我查一下：</span><code>{"{\"type\":\"call\", ...}"}</code></div>
+          <div class="rd-red-line"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="前半句不是 JSON，整段文字裂开了。">
+          <div class="rd-tag">02 · 解析失败</div>
+          <div class="rd-shatter"><i>{"{"}</i><i>"</i><i>type</i><i>:</i><i>call</i><i>{"}"}</i></div>
+          <div class="rd-error-badge">json.JSONDecodeError</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="校验门拦住它，Loop 还没看到数据。">
+          <div class="rd-tag">03 · 闸门拦截</div>
+          <div class="rd-big-gate"><span></span><span></span><span></span><b>×</b></div>
+          <div class="rd-gate-note">不合法 → 不放行</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="错误被原路送回，模型下一轮能看见。">
+          <div class="rd-tag">04 · 原路修复</div>
+          <div class="rd-repair">上次输出不合法：不是合法的 JSON<br />请只返回合法 JSON</div>
+          <div class="rd-back-arrow"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="重写后的格式合格，闸门放行。">
+          <div class="rd-tag">05 · 放行</div>
+          <div class="rd-clean">{`{"type":"call","plugin":"weather","args":{"city":"杭州"}}`}</div>
+          <div class="rd-green-check">✓</div>
+        </div>
+      </>
+    )}
+
+    {variant === "tools" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="Loop 发出一次工具调用，开始计时。">
+          <div class="rd-tag">01 · 调用</div>
+          <div class="rd-call-card">{`call_tool("search", {"query":"MCP"})`}</div>
+          <div class="rd-timer">00:00</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="上游超时了。超时可以重试，但不是所有错误都能重试。">
+          <div class="rd-tag">02 · 超时重试</div>
+          <div class="rd-hourglass">⌛</div>
+          <div class="rd-retry">attempt 1 → 2 → 3</div>
+          <div class="rd-warning">只对 TimeoutError 重试</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="危险操作被拦下，先等人确认。">
+          <div class="rd-tag">03 · 人工确认</div>
+          <div class="rd-confirm">delete_file(path)</div>
+          <div class="rd-stamp">请先确认</div>
+          <div class="rd-human">人点头 ✓</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="重复调用被识别，第二次删除直接跳过。">
+          <div class="rd-tag">04 · 幂等保护</div>
+          <div class="rd-dup ok">第 1 次：已删除</div>
+          <div class="rd-dup mute">第 2 次：跳过重复执行</div>
+          <div class="rd-idkey">request_id = abc123</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="每次调用都留下日志，回头能查。">
+          <div class="rd-tag">05 · 调用日志</div>
+          <div class="rd-log"><span>tool_timeout call_id=b624 attempt=1</span><span>tool_timeout call_id=b624 attempt=2</span><span>tool_ok call_id=b624 attempt=3</span></div>
+        </div>
+      </>
+    )}
+
+    {variant === "memory" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="对话越来越长，上下文窗口快装不下了。">
+          <div class="rd-tag">01 · 窗口变满</div>
+          <div class="rd-window"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="rd-window-warn">token 快满了</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="较早的对话被压成几行摘要。">
+          <div class="rd-tag">02 · 压缩旧事</div>
+          <div class="rd-fold"><span>旧对话</span><b>→</b><div class="rd-summary">摘要：住杭州 / 老下雨 / 伞丢了</div></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="稳定事实单独放进长期记忆抽屉。">
+          <div class="rd-tag">03 · 长期记忆</div>
+          <div class="rd-drawer"><div>用户在杭州</div><div>对花生过敏</div><div>项目用 Python 3.11</div></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="提问时，检索光束只挑出相关的事实。">
+          <div class="rd-tag">04 · 检索</div>
+          <div class="rd-beam">“出门要带伞吗？”</div>
+          <div class="rd-hit">用户在杭州，出门常带伞</div>
+          <div class="rd-miss">对花生过敏</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="摘要、相关事实、最近对话拼成这一轮上下文。">
+          <div class="rd-tag">05 · 拼装</div>
+          <div class="rd-ctx"><div>system：相关记忆</div><div>system：早先摘要</div><div>user / assistant：最近 4 条</div><div class="ok">user：当前问题</div></div>
+        </div>
+      </>
+    )}
+
+    {variant === "skills" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="用户抛来一个复杂问题，眼前一堆事不知道先干哪个。">
+          <div class="rd-tag">01 · 乱</div>
+          <div class="rd-mess"><i>查天气</i><i>算温差</i><i>查资料</i><i>跑测试</i><i>写回答</i></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="路由先分类，把任务分到不同的车道。">
+          <div class="rd-tag">02 · 路由</div>
+          <div class="rd-router">路由</div>
+          <div class="rd-lanes"><span>天气</span><span>代码</span><span>兜底</span></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="命中的技能打开，露出固定做法清单。">
+          <div class="rd-tag">03 · 技能卡</div>
+          <div class="rd-skill-card"><b>weather_report</b><span>1. weather</span><span>2. calc</span><span>3. final</span></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="Thought、Action、Observation 交替推进。">
+          <div class="rd-tag">04 · ReAct 循环</div>
+          <div class="rd-cycle"><div class="t">Thought</div><div class="a">Action</div><div class="o">Observation</div></div>
+          <div class="rd-cycle-arrow"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="步骤走完，技能给出最终回答。">
+          <div class="rd-tag">05 · 收尾</div>
+          <div class="rd-final">杭州 11~19°C，温差 8°C。穿件风衣，带伞。</div>
+        </div>
+      </>
+    )}
+
+    {variant === "mcp" && (
+      <>
+        <div class="rd-scene is-active" data-rich-scene data-caption="Host 创建多个 Client，每个 Client 只连一个 Server。">
+          <div class="rd-tag">01 · 三层结构</div>
+          <div class="rd-host">HOST</div>
+          <div class="rd-clients"><i>C1</i><i>C2</i><i>C3</i></div>
+          <div class="rd-lines"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="Server 列出工具，附上参数说明表。">
+          <div class="rd-tag">02 · tools/list</div>
+          <div class="rd-server-list"><div>search <span>query: string</span></div><div>run_snippet <span>code: string</span></div></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="请求带上 id 和 _meta，沿 JSON-RPC 送过去。">
+          <div class="rd-tag">03 · JSON-RPC</div>
+          <div class="rd-packet">{`{"id":2,"method":"tools/call"}`}</div>
+          <div class="rd-packet-path"></div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="代码类工具在白名单和小盒子里跑，边界画清楚。">
+          <div class="rd-tag">04 · 沙箱边界</div>
+          <div class="rd-sandbox"><span>白名单</span><b>ping → print('pong')</b><i>timeout = 1s</i></div>
+          <div class="rd-block">__import__('os') → 拒绝</div>
+        </div>
+        <div class="rd-scene" data-rich-scene data-caption="回答分段流出，整条请求带着 trace_id 留痕。">
+          <div class="rd-tag">05 · 流式与日志</div>
+          <div class="rd-stream"><span>资料</span><span>找到</span><span>了，</span><span>正在整理。</span></div>
+          <div class="rd-trace">trace_id=aaa27ce2 · call_id=1e334967</div>
+        </div>
+      </>
+    )}
+  </div>
+
+  <div class="rd-foot">
+    <p class="rd-caption" data-rd-caption>问题落到桌面：此刻模型只看得见这一句话。</p>
+    <div class="rd-progress"><span data-rd-progress></span></div>
+    <div class="rd-dots">
+      {[0, 1, 2, 3, 4].map((i) => <button type="button" class="rd-dot" data-rd-dot={i} aria-label={`第 ${i + 1} 幕`}>{i + 1}</button>)}
+    </div>
+  </div>
+</section>
+
+<script>
+  const roots = document.querySelectorAll<HTMLElement>("[data-rich-demo]");
+  roots.forEach((root) => {
+    const scenes = Array.from(root.querySelectorAll<HTMLElement>("[data-rich-scene]"));
+    const caption = root.querySelector<HTMLElement>("[data-rd-caption]");
+    const progress = root.querySelector<HTMLElement>("[data-rd-progress]");
+    const dots = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-rd-dot]"));
+    const playBtn = root.querySelector<HTMLButtonElement>("[data-rd-play]");
+    const prevBtn = root.querySelector<HTMLButtonElement>("[data-rd-prev]");
+    const nextBtn = root.querySelector<HTMLButtonElement>("[data-rd-next]");
+    let index = 0;
+    let playing = true;
+    let timer = window.setInterval(next, 4200);
+
+    function show(nextIndex: number) {
+      index = (nextIndex + scenes.length) % scenes.length;
+      scenes.forEach((scene, i) => scene.classList.toggle("is-active", i === index));
+      dots.forEach((dot, i) => dot.classList.toggle("is-active", i === index));
+      const activeScene = scenes[index];
+      if (caption && activeScene?.dataset.caption) caption.textContent = activeScene.dataset.caption;
+      if (progress) progress.style.width = `${((index + 1) / scenes.length) * 100}%`;
+    }
+
+    function next() { show(index + 1); }
+    function prev() { show(index - 1); }
+    function restart() {
+      window.clearInterval(timer);
+      if (playing) timer = window.setInterval(next, 4200);
+    }
+
+    playBtn?.addEventListener("click", () => {
+      playing = !playing;
+      if (playBtn) playBtn.textContent = playing ? "暂停" : "播放";
+      restart();
+    });
+    prevBtn?.addEventListener("click", () => { prev(); restart(); });
+    nextBtn?.addEventListener("click", () => { next(); restart(); });
+    dots.forEach((dot, i) => dot.addEventListener("click", () => { show(i); restart(); }));
+
+    show(0);
+  });
+</script>
+
+<style>
+  .rich-demo {
+    margin: 36px 0 44px;
+    border: 1px solid var(--line-strong);
+    background: #1b1a16;
+    color: #f5f0e6;
+    box-shadow: var(--shadow);
+  }
+
+  .rd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 17px 22px;
+    border-bottom: 1px solid rgba(245, 240, 230, 0.12);
+  }
+
+  .rd-kicker {
+    margin: 0 0 4px;
+    color: #e7a17f;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+  }
+
+  .rd-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .rd-controls { display: flex; gap: 8px; }
+
+  .rd-btn {
+    min-width: 34px;
+    padding: 6px 10px;
+    border: 1px solid rgba(245, 240, 230, 0.3);
+    background: transparent;
+    color: #f5f0e6;
+    font-family: var(--sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .rd-btn:hover { border-color: #e7a17f; color: #e7a17f; }
+  .rd-play { min-width: 52px; }
+
+  .rd-stage {
+    position: relative;
+    height: 400px;
+    overflow: hidden;
+    background: radial-gradient(circle at 20% 20%, rgba(110,168,204,.14), transparent 36%),
+                radial-gradient(circle at 80% 70%, rgba(224,123,93,.16), transparent 38%),
+                #1b1a16;
+  }
+
+  .rd-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .rd-glow {
+    position: absolute;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: .35;
+    animation: drift 9s ease-in-out infinite;
+  }
+
+  .rd-glow-a { top: -60px; left: 8%; background: #6ea8cc; }
+  .rd-glow-b { bottom: -70px; right: 8%; background: #e07b5d; animation-delay: -4s; }
+
+  .rd-scene {
+    position: absolute;
+    inset: 0;
+    padding: 34px 42px;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(.98) translateY(12px);
+    transition: opacity .5s ease, transform .5s ease, visibility .5s;
+  }
+
+  .rd-scene.is-active {
+    opacity: 1;
+    visibility: visible;
+    transform: scale(1) translateY(0);
+  }
+
+  .rd-tag {
+    position: relative;
+    z-index: 2;
+    color: #b9b0a0;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .12em;
+  }
+
+  .rd-chat {
+    position: absolute;
+    top: 108px;
+    left: 54px;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 24px;
+    border: 1px solid rgba(245,240,230,.3);
+    border-radius: 18px 18px 18px 4px;
+    background: rgba(245,240,230,.08);
+    font-family: var(--serif);
+    font-size: 20px;
+  }
+
+  .rd-chat b {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 50%;
+    background: #e7a17f;
+    color: #1b1a16;
+    font-family: var(--sans);
+    font-size: 12px;
+  }
+
+  .rd-caret { width: 2px; height: 20px; background: #e7a17f; animation: blink 1s steps(2) infinite; }
+  .is-active .rd-chat-in { animation: slide-in .7s cubic-bezier(.2,.8,.2,1) both; }
+
+  .rd-tokens {
+    position: absolute;
+    right: 56px;
+    bottom: 68px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .rd-tokens i {
+    padding: 8px 12px;
+    border: 1px solid rgba(110,168,204,.6);
+    border-radius: 99px;
+    color: #9fc6e0;
+    font-size: 12px;
+    font-style: normal;
+    animation: bob 3s ease-in-out infinite;
+  }
+
+  .rd-tokens i:nth-child(2) { animation-delay: .4s; }
+  .rd-tokens i:nth-child(3) { animation-delay: .8s; }
+  .rd-tokens i:nth-child(4) { animation-delay: 1.2s; }
+
+  .rd-orbit {
+    position: absolute;
+    top: 88px;
+    left: 50%;
+    width: 160px;
+    height: 160px;
+    transform: translateX(-50%);
+  }
+
+  .rd-ring {
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(231,161,127,.55);
+    border-radius: 50%;
+    animation: spin 8s linear infinite;
+  }
+
+  .rd-ring.r2 { inset: 22px; border-color: rgba(110,168,204,.6); animation-direction: reverse; animation-duration: 6s; }
+
+  .rd-core {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    width: 82px;
+    height: 82px;
+    place-items: center;
+    transform: translate(-50%,-50%);
+    border-radius: 50%;
+    background: #e7a17f;
+    color: #1b1a16;
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    animation: pulse 2s infinite;
+  }
+
+  .rd-thought {
+    position: absolute;
+    top: 68px;
+    left: 50%;
+    width: max-content;
+    padding: 8px 14px;
+    transform: translateX(-50%);
+    border: 1px dashed rgba(245,240,230,.35);
+    font-size: 13px;
+  }
+
+  .rd-sparks i {
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #f5f0e6;
+    animation: bob 2.4s ease-in-out infinite;
+  }
+
+  .rd-sparks i:nth-child(1) { top: 120px; left: 32%; }
+  .rd-sparks i:nth-child(2) { top: 190px; left: 28%; animation-delay: .5s; }
+  .rd-sparks i:nth-child(3) { top: 150px; right: 30%; animation-delay: 1s; }
+  .rd-sparks i:nth-child(4) { top: 230px; right: 36%; animation-delay: 1.5s; }
+
+  .rd-tool {
+    position: absolute;
+    top: 140px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 26px;
+    transform: translateX(-50%);
+    border: 1px solid #7eb87a;
+    background: rgba(126,184,122,.12);
+    font-family: var(--mono);
+  }
+
+  .rd-tool span { color: #7eb87a; font-size: 22px; }
+  .is-active .rd-tool-fly { animation: fly-in .8s cubic-bezier(.2,.8,.2,1) both; }
+
+  .rd-comet {
+    position: absolute;
+    top: 168px;
+    left: 18%;
+    width: 30%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #e7a17f);
+    animation: comet 1.8s linear infinite;
+  }
+
+  .rd-pulse {
+    position: absolute;
+    top: 112px;
+    left: 50%;
+    width: 140px;
+    height: 140px;
+    transform: translateX(-50%);
+    border: 1px solid rgba(231,161,127,.5);
+    border-radius: 50%;
+    animation: ripple 2s infinite;
+  }
+
+  .rd-result-card {
+    position: absolute;
+    top: 92px;
+    right: 44px;
+    padding: 16px 20px;
+    border-left: 4px solid #7eb87a;
+    background: rgba(126,184,122,.12);
+    font-family: var(--serif);
+    font-size: 18px;
+  }
+
+  .is-active .rd-result-card { animation: slide-in .7s both; }
+
+  .rd-return-path {
+    position: absolute;
+    top: 158px;
+    left: 28%;
+    width: 46%;
+    height: 90px;
+    border-top: 2px dashed #7eb87a;
+    border-radius: 50%;
+    transform: rotate(-8deg);
+    animation: dash 2s linear infinite;
+  }
+
+  .rd-stack { position: absolute; left: 44px; bottom: 44px; width: 300px; }
+  .rd-stack div, .rd-ctx div {
+    margin-top: 6px;
+    padding: 8px 12px;
+    border: 1px solid rgba(245,240,230,.25);
+    background: rgba(245,240,230,.05);
+    font-size: 12px;
+  }
+
+  .rd-stack div:nth-child(2) { margin-left: 16px; }
+  .rd-stack div:nth-child(3) { margin-left: 32px; }
+  .rd-stack .ok, .rd-ctx .ok { border-color: #7eb87a; color: #a9dba4; }
+
+  .rd-final {
+    position: absolute;
+    top: 122px;
+    left: 50%;
+    width: min(560px, 82%);
+    transform: translateX(-50%);
+    padding: 24px 28px;
+    border: 1px solid rgba(245,240,230,.3);
+    border-radius: 18px;
+    background: rgba(245,240,230,.08);
+    font-family: var(--serif);
+    font-size: 21px;
+    line-height: 1.7;
+  }
+
+  .rd-final span { opacity: 0; animation: word-in .5s var(--d) both; }
+
+  .rd-confetti i {
+    position: absolute;
+    left: calc(18% + var(--i, 0) * 12%);
+    top: calc(24% + (var(--i, 0) % 3) * 18%);
+    width: 6px; height: 6px;
+    background: #e7a17f;
+    animation: twinkle 1.6s ease-in-out infinite;
+  }
+
+  .rd-confetti i:nth-child(1) { --i:0; }
+  .rd-confetti i:nth-child(2) { --i:1; }
+  .rd-confetti i:nth-child(3) { --i:2; }
+  .rd-confetti i:nth-child(4) { --i:3; }
+  .rd-confetti i:nth-child(5) { --i:4; }
+  .rd-confetti i:nth-child(6) { --i:5; }
+
+  .rd-raw { position: absolute; top: 116px; left: 56px; right: 56px; padding: 20px; border: 1px solid rgba(231,161,127,.55); background: rgba(231,161,127,.08); font-size: 15px; }
+  .rd-raw code { display: block; margin-top: 8px; color: #e7a17f; font-family: var(--mono); font-size: 13px; }
+  .is-active .rd-wiggle { animation: wiggle .45s ease-in-out 3; }
+  .rd-red-line { position: absolute; top: 190px; left: 56px; width: 170px; height: 2px; background: #e7a17f; animation: grow 1.2s both; }
+
+  .rd-shatter { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; font-family: var(--mono); font-size: 28px; }
+  .rd-shatter i { display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid rgba(231,161,127,.5); font-style: normal; animation: scatter 1s both; }
+  .rd-shatter i:nth-child(2) { animation-delay: .1s; }
+  .rd-shatter i:nth-child(3) { animation-delay: .2s; }
+  .rd-shatter i:nth-child(4) { animation-delay: .3s; }
+  .rd-shatter i:nth-child(5) { animation-delay: .4s; }
+  .rd-shatter i:nth-child(6) { animation-delay: .5s; }
+  .rd-error-badge { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid #e7a17f; color: #e7a17f; font-family: var(--mono); font-size: 12px; }
+
+  .rd-big-gate { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 150px; height: 170px; border: 1px solid rgba(245,240,230,.35); }
+  .rd-big-gate span { position: absolute; left: 0; width: 100%; height: 10px; background: #e7a17f; animation: grow 1s both; }
+  .rd-big-gate span:nth-child(1) { top: 22px; }
+  .rd-big-gate span:nth-child(2) { top: 70px; animation-delay: .2s; }
+  .rd-big-gate span:nth-child(3) { top: 118px; animation-delay: .4s; }
+  .rd-big-gate b { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); font-size: 40px; color: #e7a17f; }
+  .rd-gate-note { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); color: #b9b0a0; font-size: 13px; }
+
+  .rd-repair { position: absolute; top: 108px; right: 52px; width: 330px; padding: 18px; border: 1px dashed #e7a17f; background: rgba(231,161,127,.08); font-size: 13px; line-height: 1.8; }
+  .rd-back-arrow { position: absolute; top: 190px; left: 24%; width: 42%; height: 70px; border-bottom: 2px dashed #e7a17f; border-left: 2px dashed #e7a17f; border-radius: 0 0 0 40px; animation: dash 2s linear infinite; }
+
+  .rd-clean { position: absolute; top: 124px; left: 50%; width: min(620px, 84%); transform: translateX(-50%); padding: 20px; border: 1px solid #7eb87a; background: rgba(126,184,122,.1); font-family: var(--mono); font-size: 13px; color: #a9dba4; }
+  .rd-green-check { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%; background: #7eb87a; color: #1b1a16; font-size: 24px; }
+
+  .rd-call-card, .rd-confirm, .rd-hourglass { position: absolute; top: 110px; left: 50%; transform: translateX(-50%); padding: 18px 24px; border: 1px solid rgba(245,240,230,.35); background: rgba(245,240,230,.06); font-family: var(--mono); font-size: 14px; }
+  .rd-timer { position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%); color: #e7a17f; font-family: var(--mono); font-size: 28px; animation: blink 1.2s steps(2) infinite; }
+  .rd-hourglass { font-size: 48px; animation: spin-y 2s ease-in-out infinite; }
+  .rd-retry { position: absolute; top: 210px; left: 50%; transform: translateX(-50%); color: #e7a17f; font-family: var(--mono); }
+  .rd-warning { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); color: #b9b0a0; font-size: 13px; }
+  .rd-stamp { position: absolute; top: 188px; right: 54px; padding: 10px 16px; border: 2px solid #e7a17f; color: #e7a17f; font-size: 18px; transform: rotate(-8deg); animation: stamp .5s both; }
+  .rd-human { position: absolute; bottom: 74px; left: 50%; transform: translateX(-50%); color: #7eb87a; }
+  .rd-dup { position: absolute; left: 50%; width: 340px; transform: translateX(-50%); padding: 14px 18px; border: 1px solid #7eb87a; background: rgba(126,184,122,.1); }
+  .rd-dup.ok { top: 120px; }
+  .rd-dup.mute { top: 190px; border-color: rgba(245,240,230,.25); color: #9d9587; background: transparent; }
+  .rd-idkey { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); font-family: var(--mono); color: #e7a17f; }
+  .rd-log { position: absolute; top: 110px; left: 50%; width: min(620px, 84%); transform: translateX(-50%); display: grid; gap: 10px; }
+  .rd-log span { padding: 12px 14px; border-left: 3px solid #6ea8cc; background: rgba(110,168,204,.08); font-family: var(--mono); font-size: 12px; animation: slide-in .5s both; }
+  .rd-log span:nth-child(2) { animation-delay: .2s; }
+  .rd-log span:nth-child(3) { animation-delay: .4s; border-color: #7eb87a; }
+
+  .rd-window { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 420px; display: grid; gap: 8px; }
+  .rd-window i { height: 28px; border: 1px solid rgba(245,240,230,.25); background: rgba(245,240,230,.05); animation: slide-in .4s both; }
+  .rd-window i:nth-child(2) { animation-delay: .15s; }
+  .rd-window i:nth-child(3) { animation-delay: .3s; }
+  .rd-window i:nth-child(4) { animation-delay: .45s; }
+  .rd-window i:nth-child(5) { animation-delay: .6s; }
+  .rd-window i:nth-child(6) { animation-delay: .75s; border-color: #e7a17f; }
+  .rd-window-warn { position: absolute; bottom: 74px; left: 50%; transform: translateX(-50%); color: #e7a17f; font-family: var(--mono); }
+  .rd-fold { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; }
+  .rd-fold > span { padding: 14px 18px; border: 1px solid rgba(245,240,230,.25); text-decoration: line-through; color: #9d9587; }
+  .rd-fold b { color: #e7a17f; font-size: 26px; }
+  .rd-summary { width: 280px; padding: 14px 18px; border: 1px solid #6ea8cc; background: rgba(110,168,204,.1); font-size: 13px; }
+  .rd-drawer { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); width: 440px; display: grid; gap: 10px; }
+  .rd-drawer div { padding: 14px 18px; border-left: 4px solid #e7a17f; background: rgba(231,161,127,.08); animation: slide-in .5s both; }
+  .rd-drawer div:nth-child(2) { animation-delay: .2s; }
+  .rd-drawer div:nth-child(3) { animation-delay: .4s; }
+  .rd-beam { position: absolute; top: 94px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid #6ea8cc; color: #9fc6e0; }
+  .rd-hit, .rd-miss { position: absolute; left: 50%; width: 360px; transform: translateX(-50%); padding: 14px 18px; border: 1px solid rgba(245,240,230,.2); }
+  .rd-hit { top: 166px; border-color: #7eb87a; background: rgba(126,184,122,.12); box-shadow: 0 0 24px rgba(126,184,122,.25); }
+  .rd-miss { top: 236px; color: #7d7468; }
+  .rd-ctx { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: 440px; }
+
+  .rd-mess { position: absolute; inset: 80px 40px 50px; }
+  .rd-mess i { position: absolute; padding: 10px 14px; border: 1px solid rgba(245,240,230,.25); background: rgba(245,240,230,.05); font-style: normal; font-size: 12px; animation: bob 3s ease-in-out infinite; }
+  .rd-mess i:nth-child(1) { top: 8%; left: 8%; }
+  .rd-mess i:nth-child(2) { top: 34%; left: 38%; animation-delay: .4s; }
+  .rd-mess i:nth-child(3) { top: 12%; right: 8%; animation-delay: .8s; }
+  .rd-mess i:nth-child(4) { bottom: 18%; left: 22%; animation-delay: 1.2s; }
+  .rd-mess i:nth-child(5) { bottom: 8%; right: 18%; animation-delay: 1.6s; }
+  .rd-router { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); padding: 14px 28px; border: 1px solid #e7a17f; background: rgba(231,161,127,.1); }
+  .rd-lanes { position: absolute; top: 190px; left: 50%; transform: translateX(-50%); display: flex; gap: 28px; }
+  .rd-lanes span { padding: 12px 22px; border: 1px solid rgba(245,240,230,.25); }
+  .rd-lanes span:nth-child(2) { border-color: #7eb87a; background: rgba(126,184,122,.1); }
+  .rd-skill-card { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); width: 360px; padding: 18px; border: 1px solid #6ea8cc; background: rgba(110,168,204,.08); display: grid; gap: 8px; }
+  .rd-skill-card b { font-family: var(--mono); color: #9fc6e0; }
+  .rd-skill-card span { padding: 8px 12px; border-left: 2px solid #e7a17f; font-size: 12px; }
+  .rd-cycle { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; }
+  .rd-cycle div { width: 120px; height: 120px; display: grid; place-items: center; border: 1px solid rgba(245,240,230,.3); border-radius: 50%; animation: pulse 2.4s infinite; }
+  .rd-cycle .a { animation-delay: .5s; border-color: #e7a17f; }
+  .rd-cycle .o { animation-delay: 1s; border-color: #7eb87a; }
+  .rd-cycle-arrow { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); width: 300px; height: 60px; border: 2px dashed rgba(245,240,230,.25); border-radius: 50%; animation: dash 2s linear infinite; }
+
+  .rd-host { position: absolute; top: 86px; left: 50%; transform: translateX(-50%); padding: 16px 28px; border: 1px solid #e7a17f; background: rgba(231,161,127,.1); font-family: var(--mono); }
+  .rd-clients { position: absolute; top: 190px; left: 50%; transform: translateX(-50%); display: flex; gap: 40px; }
+  .rd-clients i { display: grid; width: 52px; height: 52px; place-items: center; border: 1px solid #6ea8cc; border-radius: 50%; font-style: normal; font-family: var(--mono); }
+  .rd-lines { position: absolute; top: 132px; left: 50%; transform: translateX(-50%); width: 260px; height: 60px; border-left: 1px solid rgba(245,240,230,.3); border-right: 1px solid rgba(245,240,230,.3); }
+  .rd-server-list { position: absolute; top: 108px; left: 50%; transform: translateX(-50%); width: 420px; display: grid; gap: 10px; }
+  .rd-server-list div { padding: 14px 18px; border-left: 3px solid #7eb87a; background: rgba(126,184,122,.08); font-family: var(--mono); font-size: 13px; }
+  .rd-server-list span { color: #b9b0a0; }
+  .rd-packet { position: absolute; top: 134px; left: 50%; transform: translateX(-50%); padding: 14px 18px; border: 1px solid #e7a17f; background: rgba(231,161,127,.08); font-family: var(--mono); font-size: 12px; }
+  .rd-packet-path { position: absolute; top: 190px; left: 20%; width: 60%; height: 2px; background: linear-gradient(90deg, transparent, #e7a17f, transparent); animation: comet 1.6s linear infinite; }
+  .rd-sandbox { position: absolute; top: 104px; left: 50%; transform: translateX(-50%); width: 360px; padding: 18px; border: 2px dashed #7eb87a; display: grid; gap: 10px; text-align: center; }
+  .rd-sandbox span { color: #a9dba4; font-family: var(--mono); font-size: 11px; }
+  .rd-sandbox b { font-size: 15px; }
+  .rd-sandbox i { color: #b9b0a0; font-size: 12px; font-style: normal; }
+  .rd-block { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid #e7a17f; color: #e7a17f; font-family: var(--mono); font-size: 12px; }
+  .rd-stream { position: absolute; top: 126px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; flex-wrap: wrap; width: min(480px, 82%); }
+  .rd-stream span { padding: 8px 10px; background: rgba(245,240,230,.08); opacity: 0; animation: word-in .5s both; }
+  .rd-stream span:nth-child(1) { animation-delay: 0s; }
+  .rd-stream span:nth-child(2) { animation-delay: .2s; }
+  .rd-stream span:nth-child(3) { animation-delay: .4s; }
+  .rd-stream span:nth-child(4) { animation-delay: .6s; }
+  .rd-trace { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); color: #9fc6e0; font-family: var(--mono); font-size: 12px; }
+
+  .rd-foot { padding: 14px 22px 18px; border-top: 1px solid rgba(245,240,230,.12); }
+  .rd-caption { min-height: 40px; margin: 0 0 10px; color: #d9d2c4; font-size: 13px; line-height: 1.7; }
+  .rd-progress { height: 3px; background: rgba(245,240,230,.14); }
+  .rd-progress span { display: block; width: 20%; height: 100%; background: #e7a17f; transition: width .45s ease; }
+  .rd-dots { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+  .rd-dot { width: 24px; height: 24px; border: 1px solid rgba(245,240,230,.25); border-radius: 50%; background: transparent; color: #b9b0a0; font-size: 11px; cursor: pointer; }
+  .rd-dot.is-active { border-color: #e7a17f; background: #e7a17f; color: #1b1a16; }
+
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes drift { 50% { transform: translate(30px, -20px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes spin-y { 50% { transform: translateX(-50%) rotateY(180deg); } }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 18px rgba(231,161,127,0); } 100% { box-shadow: 0 0 0 0 rgba(231,161,127,0); } }
+  @keyframes bob { 50% { transform: translateY(-8px); } }
+  @keyframes slide-in { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes fly-in { from { opacity: 0; transform: translate(40px,-20px) rotate(3deg); } to { opacity: 1; transform: translateX(-50%) rotate(0); } }
+  @keyframes comet { 0% { transform: translateX(-100%); opacity: 0; } 50% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+  @keyframes ripple { to { transform: translateX(-50%) scale(1.5); opacity: 0; } }
+  @keyframes word-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes twinkle { 50% { transform: scale(1.8) rotate(45deg); opacity: .2; } }
+  @keyframes wiggle { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes scatter { to { transform: translate(var(--sx, 18px), var(--sy, -16px)) rotate(12deg); opacity: .35; } }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+  @keyframes stamp { from { transform: scale(1.8) rotate(-18deg); opacity: 0; } to { transform: scale(1) rotate(-8deg); opacity: 1; } }
+
+  @media (max-width: 720px) {
+    .rd-head { align-items: flex-start; flex-direction: column; }
+    .rd-stage { height: 430px; }
+    .rd-scene { padding: 26px 18px; }
+    .rd-chat { top: 96px; left: 18px; right: 18px; font-size: 16px; }
+    .rd-tokens { right: 18px; left: 18px; bottom: 46px; flex-wrap: wrap; }
+    .rd-raw, .rd-clean, .rd-call-card, .rd-log, .rd-ctx, .rd-drawer, .rd-server-list, .rd-skill-card { left: 18px; right: 18px; width: auto; }
+    .rd-stack { left: 18px; width: calc(100% - 36px); }
+    .rd-final { font-size: 17px; }
+    .rd-lanes { gap: 10px; }
+    .rd-cycle div { width: 92px; height: 92px; font-size: 12px; }
+  }
+</style>

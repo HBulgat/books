@@ -17,6 +17,7 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import RichDemo from "../../components/RichDemo.astro";
 
 上一篇让模型说话有规矩了。这篇来看另一头：工具自己也会掉链子。
 
@@ -35,6 +36,8 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
     { label: "D. 删除文件", result: "先问人。就算参数全对，也不能让模型自己拍板。" },
   ]}
 />
+
+<RichDemo variant="tools" />
 
 ## 工具说明要写给模型看
 

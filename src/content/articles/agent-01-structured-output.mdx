@@ -17,7 +17,7 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
-import ValidationGate from "../../components/ValidationGate.astro";
+import RichDemo from "../../components/RichDemo.astro";
 
 上一篇我们让 `call_llm()` 直接返回字典，是为了先把循环跑通。真接上模型，它返回的是一段文字，比如：
 
@@ -41,7 +41,7 @@ import ValidationGate from "../../components/ValidationGate.astro";
   ]}
 />
 
-<ValidationGate />
+<RichDemo variant="validate" />
 
 ## 什么才算格式对
 

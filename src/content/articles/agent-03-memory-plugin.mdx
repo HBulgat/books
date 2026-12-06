@@ -17,6 +17,7 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import RichDemo from "../../components/RichDemo.astro";
 
 Agent 跑久了，容易出两种毛病。
 
@@ -38,6 +39,8 @@ Agent 跑久了，容易出两种毛病。
     { label: "D. 只保留最近五句话", result: "太短。刚说的话还在，重要的偏好丢了。" },
   ]}
 />
+
+<RichDemo variant="memory" />
 
 ## 记忆分成三层
 

@@ -21,6 +21,7 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import RichDemo from "../../components/RichDemo.astro";
 
 前面几篇的 Agent，基本是“来一个工具调一个工具”。短任务够用，任务一长就容易乱：用户问了一个大问题，它不知道该先查资料，还是先算数，还是直接回答。
 
@@ -37,6 +38,8 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
     { label: "D. 客服问题分流", result: "先分类再走不同流程就行，不必拆给多人。" },
   ]}
 />
+
+<RichDemo variant="skills" />
 
 ## ReAct：边想边干
 
