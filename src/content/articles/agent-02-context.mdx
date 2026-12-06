@@ -16,6 +16,7 @@ references:
 
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 第 0 章说过，大模型 API 是无状态的。每次你调用 `call_llm(messages)`，模型都要从头到尾重读一遍你传过去的全部内容。
 
@@ -42,6 +43,8 @@ import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 - **中间迷失（Lost in the Middle）**：研究表明，大模型对**最开头（System Prompt）**和**最末尾（刚刚发生的 1~2 轮对话）**注意力最集中；夹在中间几万字里的关键数字或约束规则，模型极容易视而不见，开始漏看条件、编造参数、甚至重复上一轮刚犯过的错。
 
 所以，**上下文工程（Context Engineering）的核心目标只有一句话：在每一轮发请求前，只把“这一步做决定真正需要的信息”留在桌面上，其余的压扁或请出去。**
+
+<AgentDiagram kind="context-rot" caption="图 2-1：失控上下文导致的中间迷失（上）与裁剪清理后的桌面（下）" />
 
 ## 4 个立竿见影的 Python 上下文技巧
 

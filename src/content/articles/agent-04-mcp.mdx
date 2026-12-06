@@ -21,6 +21,7 @@ references:
 import McpProtocolLab from "../../components/McpProtocolLab.astro";
 import McpPlugDiagram from "../../components/McpPlugDiagram.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 前面几章里，工具都是我们自己在 Python 字典里手写的。
 
@@ -41,6 +42,8 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
 - **Server（外部工具箱）**：真正提供某项能力的独立程序，比如“专门读写本地文件的 Server”或“专门查数据库的 Server”。它不需要知道是谁在用它，只管按标准协议收请求、干活、交结果。
 
 这里有一条很关键的安全隔离设计：**每个 Server 都是彼此看不见的。** 假设你同时连了“第三方天气 Server”和“公司内网数据库 Server”，天气 Server 根本拿不到你的完整聊天记录，也看不到数据库密码——它能看到的，只有 Host 通过它对应的那个 Client 发给它的那一次参数，比如 `{"city": "杭州"}`。
+
+<AgentDiagram kind="mcp-isolation" caption="图 4-1：Host、Client、Server 的一对一连接与进程隔离" />
 
 ## 工具箱能提供哪三种东西
 

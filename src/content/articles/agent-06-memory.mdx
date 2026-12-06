@@ -11,12 +11,15 @@ draft: false
 
 import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 第 2 章讲的上下文（Context），是模型当前这一轮眼里看得到的东西。聊天窗口一关、Python 进程一退，内存里的 `messages` 列表就全清空了。
 
 如果明天你重新打开脚本说“帮我订一张周五去北京的机票，顺便安排晚饭”，一个没有记忆的 Agent 会又一次订成中间座、给你推荐满盘香菜的川菜馆——因为昨天你明明叮嘱过“我坐靠窗座位，不吃香菜”，它却全忘了。
 
 如果想让 Agent 记住跨天、跨会话的事，就得引入 **Memory（记忆）**：**Context 是当前摊在桌面上的纸，Memory 是放在桌旁的笔记抽屉。** 会话结束时把值得留存的事实写进硬盘文件；下次开工时，程序再根据新问题从抽屉里翻出相关的几张纸条放回桌面。
+
+<AgentDiagram kind="memory-layers" caption="图 6-1：Memory（硬盘抽屉）与 Context（当前桌面）的读写闭环" />
 
 ## 为什么记忆要分成三层
 

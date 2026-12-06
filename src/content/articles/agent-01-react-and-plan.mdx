@@ -17,12 +17,15 @@ references:
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 第 0 章的 `for` 循环跑通之后，很多人会立刻遇到一个新问题：
 
 如果任务只有两步（查天气、算温差），走一步看一步完全够用；一旦任务变成“帮我调研 3 家云厂商的 GPU 报价、算完性价比、最后写一份对比邮件存成草稿”，第 0 章那种写法很容易跑到第 5 步就忘了自己最初要干嘛，或者在某一步原地打转。
 
 问题不在工具不够，而在**Agent 做事的节奏**。业界最常用的两种节奏，就是 **ReAct 模式**和 **Plan 模式**。
+
+<AgentDiagram kind="react-vs-plan" caption="图 1-1：ReAct 边想边干的单循环 vs Plan 先列清单再逐项执行的双层结构" />
 
 ## ReAct 模式：先在草稿纸上想清楚，再动手
 

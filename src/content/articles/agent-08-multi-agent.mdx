@@ -11,6 +11,7 @@ draft: false
 
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 很多新手学完单 Agent 后，第一个冲动就是搭一个“产品经理 Agent + 架构师 Agent + 程序员 Agent + 测试 Agent”的虚拟团队，让它们在群里互相发消息开会。
 
@@ -27,6 +28,8 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 3. **对抗评审（避免自己批改自己）**：让同一个模型在同一个对话里“自己写完方案又自己挑刺”，它往往顺着自己的惯性下不去手；新开一个只看“方案成品 + 评审红线”的独立 Critic Agent，更容易挑出真毛病。
 
 ## 三种常见协作模式对比
+
+<AgentDiagram kind="multi-agent-patterns" caption="图 8-1：编排器-工人（左）与生成-评审循环（右）的信息流向" />
 
 | 模式 | 谁掌握全局 | 上下文怎么流转 | 最适合的场景 |
 | :--- | :--- | :--- | :--- |

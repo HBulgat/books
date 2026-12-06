@@ -1,0 +1,406 @@
+---
+interface Props {
+  kind:
+    | "react-vs-plan"
+    | "context-rot"
+    | "mcp-isolation"
+    | "skill-disclosure"
+    | "memory-layers"
+    | "multi-agent-patterns"
+    | "claude-code-loop";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+---
+
+<figure class="agsvg-fig">
+  {kind === "react-vs-plan" && (
+    <svg viewBox="0 0 760 320" class="agsvg-svg" role="img" aria-label="ReAct 模式与 Plan 模式结构对比图">
+      <defs>
+        <marker id="arr-ink-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+        <marker id="arr-acc-1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        </marker>
+      </defs>
+
+      <!-- Left Panel: ReAct -->
+      <rect x="12" y="12" width="352" height="296" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="28" y="38" font-size="14" font-weight="700" fill="#a8321a">ReAct 模式：边想边干（单循环）</text>
+
+      <rect x="44" y="58" width="120" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="104" y="78" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Thought</text>
+      <text x="104" y="94" font-size="11" text-anchor="middle" fill="#6b6156">草稿纸推理</text>
+
+      <line x1="164" y1="80" x2="212" y2="80" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+
+      <rect x="216" y="58" width="120" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="276" y="78" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Action</text>
+      <text x="276" y="94" font-size="11" text-anchor="middle" fill="#6b6156">输出工具指令</text>
+
+      <line x1="276" y1="102" x2="276" y2="152" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+
+      <rect x="124" y="156" width="212" height="48" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
+      <text x="230" y="177" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Observation</text>
+      <text x="230" y="194" font-size="11" text-anchor="middle" fill="#6b6156">Python 执行工具并塞回结果</text>
+
+      <path d="M 124 180 L 72 180 L 72 106" fill="none" stroke="#a8321a" stroke-width="1.5" marker-end="url(#arr-acc-1)" />
+      <text x="58" y="148" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">循环</text>
+
+      <line x1="230" y1="204" x2="230" y2="244" stroke="#26211d" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-ink-1)" />
+      <rect x="130" y="248" width="200" height="40" rx="4" fill="#26211d" />
+      <text x="230" y="273" font-size="13" font-weight="700" text-anchor="middle" fill="#fdfbf6">信息足够 → Final 回答</text>
+
+      <!-- Right Panel: Plan-and-Execute -->
+      <rect x="384" y="12" width="364" height="296" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="400" y="38" font-size="14" font-weight="700" fill="#1b5e43">Plan 模式：先列清单，逐项执行</text>
+
+      <rect x="406" y="56" width="144" height="44" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="478" y="76" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Planner 规划器</text>
+      <text x="478" y="92" font-size="11" text-anchor="middle" fill="#6b6156">拆出 [步骤1, 2, 3]</text>
+
+      <line x1="550" y1="78" x2="586" y2="78" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+
+      <rect x="590" y="56" width="138" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="659" y="76" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Executor 执行器</text>
+      <text x="659" y="92" font-size="11" text-anchor="middle" fill="#6b6156">领当前 1 步去跑</text>
+
+      <line x1="659" y1="100" x2="659" y2="146" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+
+      <rect x="574" y="150" width="154" height="48" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="651" y="171" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">只记回简短结果</text>
+      <text x="651" y="188" font-size="11" text-anchor="middle" fill="#6b6156">隔离中间冗长日志</text>
+
+      <path d="M 574 174 L 478 174 L 478 104" fill="none" stroke="#a8321a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-acc-1)" />
+      <text x="480" y="164" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">遇错 → Replan 重排</text>
+
+      <line x1="651" y1="198" x2="651" y2="244" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-1)" />
+      <rect x="440" y="248" width="280" height="40" rx="4" fill="#1b5e43" />
+      <text x="580" y="273" font-size="13" font-weight="700" text-anchor="middle" fill="#fdfbf6">清单清空 → 汇总所有步骤结果</text>
+    </svg>
+  )}
+
+  {kind === "context-rot" && (
+    <svg viewBox="0 0 760 280" class="agsvg-svg" role="img" aria-label="上下文腐烂与裁剪前后对比图">
+      <defs>
+        <marker id="arr-ink-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+      </defs>
+
+      <!-- Top: Bloated context & Lost in the Middle -->
+      <text x="20" y="28" font-size="13" font-weight="700" fill="#a8321a">失控的桌面：中间塞满 15,000 字网页/日志 → 模型发生“中间迷失”</text>
+
+      <rect x="20" y="42" width="118" height="58" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="79" y="66" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">System + Tools</text>
+      <text x="79" y="84" font-size="11" text-anchor="middle" fill="#6b6156">注意力高</text>
+
+      <rect x="146" y="42" width="440" height="58" rx="4" fill="#efe4d3" stroke="#a8321a" stroke-width="1.5" stroke-dasharray="5 3" />
+      <text x="366" y="66" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">陈旧工具输出 / 原始 HTML / 失败堆栈（注意力严重稀释）</text>
+      <text x="366" y="85" font-size="11" text-anchor="middle" fill="#6b6156">每跑一轮就要重新发一遍，烧钱又让模型漏掉关键约束</text>
+
+      <rect x="594" y="42" width="146" height="58" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="667" y="66" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">最近 1~2 轮对话</text>
+      <text x="667" y="84" font-size="11" text-anchor="middle" fill="#6b6156">注意力高</text>
+
+      <!-- Down arrow -->
+      <line x1="380" y1="112" x2="380" y2="146" stroke="#26211d" stroke-width="2" marker-end="url(#arr-ink-2)" />
+      <text x="394" y="135" font-size="12" font-weight="700" fill="#26211d">上下文工程：工具清洗 + 留头留尾 + 折叠旧输出</text>
+
+      <!-- Bottom: Clean context -->
+      <text x="20" y="172" font-size="13" font-weight="700" fill="#1b5e43">清理后的桌面：只留做当前决定真正需要的信息</text>
+
+      <rect x="20" y="186" width="125" height="68" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="82" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">System + Tools</text>
+      <text x="82" y="232" font-size="11" text-anchor="middle" fill="#1b5e43">规矩与工具目录</text>
+
+      <rect x="155" y="186" width="165" height="68" rx="4" fill="#f6f1e7" stroke="#8a7b66" stroke-width="1.5" />
+      <text x="237" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">早期输出已折叠</text>
+      <text x="237" y="232" font-size="11" text-anchor="middle" fill="#6b6156">[原长 4200 字，已摘要]</text>
+
+      <rect x="330" y="186" width="240" height="68" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="450" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">当前工具结果（留头留尾）</text>
+      <text x="450" y="232" font-size="11" text-anchor="middle" fill="#6b6156">前 600 字命令 + 后 1400 字报错栈</text>
+
+      <rect x="580" y="186" width="160" height="68" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="660" y="212" font-size="12" font-weight="700" text-anchor="middle" fill="#1b5e43">最近几轮对话</text>
+      <text x="660" y="232" font-size="11" text-anchor="middle" fill="#6b6156">完整保留不失真</text>
+    </svg>
+  )}
+
+  {kind === "mcp-isolation" && (
+    <svg viewBox="0 0 760 270" class="agsvg-svg" role="img" aria-label="MCP Host、Client 与 Server 一对一隔离架构图">
+      <defs>
+        <marker id="arr-ink-3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+      </defs>
+
+      <!-- Host box -->
+      <rect x="20" y="20" width="290" height="230" rx="6" fill="#f6f1e7" stroke="#26211d" stroke-width="1.8" />
+      <text x="38" y="46" font-size="14" font-weight="700" fill="#26211d">Host（总控台：如 Cursor / Python 主程序）</text>
+      <text x="38" y="66" font-size="11" fill="#6b6156">统一管聊天历史、大模型调度、人工权限确认</text>
+
+      <rect x="40" y="88" width="250" height="62" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
+      <text x="165" y="114" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Client A（专属接线员）</text>
+      <text x="165" y="134" font-size="11" text-anchor="middle" fill="#6b6156">只转交第 1 个工具箱的请求</text>
+
+      <rect x="40" y="168" width="250" height="62" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="165" y="194" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Client B（专属接线员）</text>
+      <text x="165" y="214" font-size="11" text-anchor="middle" fill="#6b6156">只转交第 2 个工具箱的请求</text>
+
+      <!-- Pipes -->
+      <line x1="290" y1="119" x2="452" y2="119" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-3)" />
+      <text x="371" y="106" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
+      <text x="371" y="135" font-size="11" text-anchor="middle" fill="#6b6156">JSON-RPC 2.0</text>
+
+      <line x1="290" y1="199" x2="452" y2="199" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-3)" />
+      <text x="371" y="186" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">stdio / HTTP</text>
+      <text x="371" y="215" font-size="11" text-anchor="middle" fill="#6b6156">JSON-RPC 2.0</text>
+
+      <!-- Servers -->
+      <rect x="458" y="82" width="280" height="72" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
+      <text x="598" y="108" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Server A：天气 / 搜索工具箱</text>
+      <text x="598" y="128" font-size="11" text-anchor="middle" fill="#6b6156">只看得到参数 city="杭州"，看不到聊天记录</text>
+
+      <!-- Isolation wall -->
+      <line x1="458" y1="162" x2="738" y2="162" stroke="#a8321a" stroke-width="1.2" stroke-dasharray="5 4" />
+      <text x="598" y="159" font-size="10" font-weight="700" text-anchor="middle" fill="#a8321a">进程与权限完全隔离（彼此不可见）</text>
+
+      <rect x="458" y="168" width="280" height="72" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="598" y="194" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">Server B：本地文件 / 数据库</text>
+      <text x="598" y="214" font-size="11" text-anchor="middle" fill="#6b6156">暴露 Tools / Resources / Prompts</text>
+    </svg>
+  )}
+
+  {kind === "skill-disclosure" && (
+    <svg viewBox="0 0 760 245" class="agsvg-svg" role="img" aria-label="Skill 三层渐进式披露加载图">
+      <defs>
+        <marker id="arr-ink-4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+      </defs>
+
+      <rect x="20" y="24" width="215" height="196" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
+      <text x="36" y="52" font-size="13" font-weight="700" fill="#1b5e43">第 1 层：目录常驻</text>
+      <text x="36" y="72" font-size="11" font-weight="600" fill="#26211d">启动时进 System Prompt</text>
+      <rect x="36" y="88" width="183" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="46" y="108" font-size="11" fill="#26211d">• code-review: 审查代码</text>
+      <text x="46" y="128" font-size="11" fill="#26211d">• expense-audit: 审报销</text>
+      <text x="46" y="148" font-size="11" fill="#6b6156">• weekly-report: 写周报</text>
+      <text x="36" y="196" font-size="11" font-weight="700" fill="#1b5e43">极轻：每个仅约 30 tokens</text>
+
+      <line x1="235" y1="122" x2="275" y2="122" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-4)" />
+      <text x="255" y="110" font-size="11" font-weight="600" text-anchor="middle" fill="#a8321a">命中</text>
+
+      <rect x="280" y="24" width="215" height="196" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.8" />
+      <text x="296" y="52" font-size="13" font-weight="700" fill="#a8321a">第 2 层：按需翻开手册</text>
+      <text x="296" y="72" font-size="11" font-weight="600" fill="#26211d">调 use_skill("expense-audit")</text>
+      <rect x="296" y="88" width="183" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="306" y="108" font-size="11" fill="#26211d">1. 先查城市住宿上限</text>
+      <text x="306" y="128" font-size="11" fill="#26211d">2. 逐条核对发票金额</text>
+      <text x="306" y="148" font-size="11" fill="#a8321a">3. 超标禁止自动批准</text>
+      <text x="296" y="196" font-size="11" font-weight="700" fill="#a8321a">按需：只加载命中的 1 份</text>
+
+      <line x1="495" y1="122" x2="535" y2="122" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-4)" />
+      <text x="515" y="110" font-size="11" font-weight="600" text-anchor="middle" fill="#26211d">查细节</text>
+
+      <rect x="540" y="24" width="200" height="196" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="556" y="52" font-size="13" font-weight="700" fill="#26211d">第 3 层：按需读附件</text>
+      <text x="556" y="72" font-size="11" font-weight="600" fill="#6b6156">调 read_skill_file(...)</text>
+      <rect x="556" y="88" width="168" height="82" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="566" y="112" font-size="11" fill="#26211d">references/policy.md</text>
+      <text x="566" y="134" font-size="11" fill="#6b6156">scripts/lint.py</text>
+      <text x="556" y="196" font-size="11" font-weight="700" fill="#6b6156">用不到时 0 token 开销</text>
+    </svg>
+  )}
+
+  {kind === "memory-layers" && (
+    <svg viewBox="0 0 760 265" class="agsvg-svg" role="img" aria-label="Memory 硬盘抽屉与 Context 当前桌面协作图">
+      <defs>
+        <marker id="arr-ink-5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+        <marker id="arr-acc-5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        </marker>
+      </defs>
+
+      <!-- Left: Memory Drawer -->
+      <rect x="20" y="20" width="270" height="225" rx="5" fill="#f6f1e7" stroke="#26211d" stroke-width="1.8" />
+      <text x="38" y="48" font-size="14" font-weight="700" fill="#26211d">Memory（硬盘抽屉：跨天保留）</text>
+      <rect x="38" y="68" width="234" height="72" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.5" />
+      <text x="50" y="90" font-size="12" font-weight="700" fill="#1b5e43">memory.json 长期语义记忆</text>
+      <text x="50" y="110" font-size="11" fill="#26211d">key="diet": 不吃香菜（同 key 覆盖）</text>
+      <text x="50" y="128" font-size="11" fill="#6b6156">key="seat": 飞北京喜欢靠窗座位</text>
+
+      <rect x="38" y="156" width="234" height="70" rx="4" fill="#fdfbf6" stroke="#8a7b66" stroke-width="1.2" />
+      <text x="50" y="178" font-size="12" font-weight="700" fill="#26211d">写入守门规则</text>
+      <text x="50" y="198" font-size="11" fill="#a8321a">× 拦截密码 / API Key / 验证码</text>
+      <text x="50" y="214" font-size="11" fill="#6b6156">× 不存临时闲聊与一次性问题</text>
+
+      <!-- Middle Arrows -->
+      <line x1="290" y1="95" x2="432" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-5)" />
+      <text x="361" y="82" font-size="11" font-weight="700" text-anchor="middle" fill="#26211d">按问题检索 Top-K</text>
+      <text x="361" y="112" font-size="11" text-anchor="middle" fill="#6b6156">store.search(goal)</text>
+
+      <line x1="436" y1="185" x2="294" y2="185" stroke="#a8321a" stroke-width="1.8" marker-end="url(#arr-acc-5)" />
+      <text x="365" y="172" font-size="11" font-weight="700" text-anchor="middle" fill="#a8321a">发现新偏好 → 落盘</text>
+      <text x="365" y="202" font-size="11" text-anchor="middle" fill="#6b6156">save_memory(text, key)</text>
+
+      <!-- Right: Context Desk -->
+      <rect x="438" y="20" width="302" height="225" rx="5" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
+      <text x="456" y="48" font-size="14" font-weight="700" fill="#1b5e43">Context（当前桌面：拼给 LLM）</text>
+
+      <rect x="456" y="64" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="589" y="86" font-size="12" text-anchor="middle" fill="#26211d">1. 相关长期记忆（抽屉挑出来的几条）</text>
+
+      <rect x="456" y="108" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="589" y="130" font-size="12" text-anchor="middle" fill="#26211d">2. 情景摘要（早先对话压缩成短句）</text>
+
+      <rect x="456" y="152" width="266" height="36" rx="3" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="589" y="174" font-size="12" text-anchor="middle" fill="#26211d">3. 短期工作记忆（最近 4 轮原样保留）</text>
+
+      <rect x="456" y="198" width="266" height="34" rx="3" fill="#26211d" />
+      <text x="589" y="219" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf6">4. 当前新问题 → call_llm(messages)</text>
+    </svg>
+  )}
+
+  {kind === "multi-agent-patterns" && (
+    <svg viewBox="0 0 760 275" class="agsvg-svg" role="img" aria-label="多 Agent 编排器-工人与生成-评审架构图">
+      <defs>
+        <marker id="arr-ink-6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+        <marker id="arr-acc-6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        </marker>
+      </defs>
+
+      <!-- Left: Orchestrator-Worker -->
+      <rect x="12" y="12" width="410" height="251" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="28" y="38" font-size="14" font-weight="700" fill="#1b5e43">1. 编排器 - 工人（上下文隔离 + 并发）</text>
+
+      <rect x="96" y="54" width="242" height="44" rx="4" fill="#fdfbf6" stroke="#1b5e43" stroke-width="1.8" />
+      <text x="217" y="74" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">主 Agent（编排器）</text>
+      <text x="217" y="90" font-size="11" text-anchor="middle" fill="#6b6156">只派自包含子任务，只收简短结论</text>
+
+      <line x1="150" y1="98" x2="88" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+      <line x1="217" y1="98" x2="217" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+      <line x1="284" y1="98" x2="346" y2="144" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+
+      <rect x="28" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
+      <text x="85" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker A</text>
+      <text x="85" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+
+      <rect x="160" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
+      <text x="217" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker B</text>
+      <text x="217" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+
+      <rect x="292" y="148" width="114" height="58" rx="4" fill="#fdfbf6" stroke="#26211d" />
+      <text x="349" y="172" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">Worker C</text>
+      <text x="349" y="190" font-size="11" text-anchor="middle" fill="#6b6156">messages = []</text>
+
+      <rect x="48" y="218" width="338" height="32" rx="3" fill="#26211d" />
+      <text x="217" y="238" font-size="11" font-weight="700" text-anchor="middle" fill="#fdfbf6">BudgetTracker 全局预算熔断（防止递归套娃）</text>
+
+      <!-- Right: Evaluator-Optimizer -->
+      <rect x="436" y="12" width="312" height="251" rx="4" fill="#f6f1e7" stroke="#c8bba6" />
+      <text x="452" y="38" font-size="14" font-weight="700" fill="#a8321a">2. 生成 - 评审循环（对抗把关）</text>
+
+      <rect x="480" y="60" width="224" height="44" rx="4" fill="#fdfbf6" stroke="#26211d" stroke-width="1.5" />
+      <text x="592" y="80" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">Generator 生成器</text>
+      <text x="592" y="96" font-size="11" text-anchor="middle" fill="#6b6156">产出方案 / 代码初稿</text>
+
+      <line x1="592" y1="104" x2="592" y2="140" stroke="#26211d" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+
+      <rect x="480" y="144" width="224" height="48" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.5" />
+      <text x="592" y="165" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">Evaluator 独立评审</text>
+      <text x="592" y="182" font-size="11" text-anchor="middle" fill="#6b6156">对照规范检查：pass / feedback</text>
+
+      <path d="M 480 168 L 452 168 L 452 82 L 476 82" fill="none" stroke="#a8321a" stroke-width="1.5" marker-end="url(#arr-acc-6)" />
+      <text x="454" y="128" font-size="11" font-weight="700" fill="#a8321a">退回重写</text>
+
+      <line x1="592" y1="192" x2="592" y2="218" stroke="#1b5e43" stroke-width="1.5" marker-end="url(#arr-ink-6)" />
+      <rect x="492" y="222" width="200" height="30" rx="3" fill="#1b5e43" />
+      <text x="592" y="241" font-size="12" font-weight="700" text-anchor="middle" fill="#fdfbf6">pass = true → 交付成品</text>
+    </svg>
+  )}
+
+  {kind === "claude-code-loop" && (
+    <svg viewBox="0 0 760 250" class="agsvg-svg" role="img" aria-label="Claude Code 扁平主循环与分级权限架构图">
+      <defs>
+        <marker id="arr-ink-7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#26211d" />
+        </marker>
+        <marker id="arr-acc-7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8321a" />
+        </marker>
+      </defs>
+
+      <!-- Left: Context + CLAUDE.md -->
+      <rect x="18" y="34" width="160" height="122" rx="4" fill="#f6f1e7" stroke="#1b5e43" stroke-width="1.6" />
+      <text x="98" y="60" font-size="13" font-weight="700" text-anchor="middle" fill="#1b5e43">启动与上下文</text>
+      <text x="98" y="84" font-size="11" text-anchor="middle" fill="#26211d">• CLAUDE.md 规范</text>
+      <text x="98" y="104" font-size="11" text-anchor="middle" fill="#26211d">• messages 对话</text>
+      <text x="98" y="124" font-size="11" text-anchor="middle" fill="#a8321a">• 达 80% 自动压缩</text>
+
+      <line x1="178" y1="95" x2="216" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+
+      <!-- LLM -->
+      <rect x="220" y="54" width="128" height="82" rx="4" fill="#26211d" />
+      <text x="284" y="88" font-size="14" font-weight="700" text-anchor="middle" fill="#fdfbf6">大模型决策</text>
+      <text x="284" y="110" font-size="11" text-anchor="middle" fill="#e5d9c5">选工具 / 精确编辑</text>
+
+      <line x1="348" y1="95" x2="386" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+
+      <!-- Permission Gate -->
+      <rect x="390" y="34" width="162" height="122" rx="4" fill="#fdfbf6" stroke="#a8321a" stroke-width="1.6" />
+      <text x="471" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#a8321a">分级权限守门</text>
+      <text x="471" y="82" font-size="11" text-anchor="middle" fill="#1b5e43">✓ 读/搜/pytest 放行</text>
+      <text x="471" y="104" font-size="11" text-anchor="middle" fill="#26211d">? Edit/写操作弹确认</text>
+      <text x="471" y="126" font-size="11" text-anchor="middle" fill="#a8321a">× rm -rf 直接拒绝</text>
+
+      <line x1="552" y1="95" x2="588" y2="95" stroke="#26211d" stroke-width="1.8" marker-end="url(#arr-ink-7)" />
+
+      <!-- Unix Tools -->
+      <rect x="592" y="34" width="150" height="122" rx="4" fill="#f6f1e7" stroke="#26211d" stroke-width="1.6" />
+      <text x="667" y="58" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">6 个 Unix 原语</text>
+      <text x="667" y="82" font-size="11" text-anchor="middle" fill="#26211d">Glob / Grep / Read</text>
+      <text x="667" y="104" font-size="11" text-anchor="middle" fill="#26211d">Edit（唯一匹配替换）</text>
+      <text x="667" y="126" font-size="11" text-anchor="middle" fill="#26211d">Write / Bash(30s)</text>
+
+      <!-- Feedback loop back -->
+      <path d="M 667 156 L 667 208 L 98 208 L 98 160" fill="none" stroke="#a8321a" stroke-width="1.8" marker-end="url(#arr-acc-7)" />
+      <text x="382" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#a8321a">测试报错 / 文件内容截断后写回 messages，进入下一轮自纠错</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 26px 0;
+    padding: 16px 16px 12px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+</style>

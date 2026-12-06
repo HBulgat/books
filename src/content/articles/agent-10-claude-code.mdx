@@ -11,12 +11,15 @@ draft: false
 
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 前面学完循环、上下文、Tool Calling、Skill、Memory 和 Harness，现在来看一个把这些零件拼得特别克制、却非常好用的真实产品：**Claude Code**。
 
 很多人第一次打开它都会惊讶：没有炫酷的流程图画布，也没有“产品经理 / 架构师 / 测试工程师”多角色聊天框，就是一个黑框终端，为什么改起几十万行的真实仓库反而这么稳？
 
 答案不在花哨的界面，而在它把前面几章讲的每一条工程原则都落到了实处。
+
+<AgentDiagram kind="claude-code-loop" caption="图 10-1：Claude Code 的扁平主循环、分级权限门与自动压缩" />
 
 ## 1. 一条扁平的主循环 + 6 个 Unix 原语工具
 

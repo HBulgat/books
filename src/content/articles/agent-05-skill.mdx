@@ -11,6 +11,7 @@ draft: false
 
 import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import AgentDiagram from "../../components/AgentDiagram.astro";
 
 随着你的 Agent 越做越大，它要干的活从“查天气”变成了 20 种完全不同的事：写周报、做代码审查、审核发票报销、分析数据库慢查询、生成测试数据。
 
@@ -55,6 +56,8 @@ Skill 之所以省钱又稳，靠的是三层加载（工程上叫 **Progressive
 1. **第 1 层（目录常驻，极轻）**：程序启动时扫描 `skills/` 文件夹，只解析出每个技能的 `name` 和 `description` 拼进 System Prompt。一个技能只占约 30 个 token；就算你有 50 个技能，目录总共也才 1500 个 token。
 2. **第 2 层（命中再读正文）**：用户问“帮我审一下这周去上海的住宿报销”，模型看目录觉得该用 `expense-audit`，就调用 `use_skill("expense-audit")` 把这份 `SKILL.md` 的正文（几百个 token）翻开读进对话。其余 49 个技能的正文一个字都不占桌面积。
 3. **第 3 层（用到再读附件）**：正文里提到“查各城市上限请看 `references/policy.md`”，模型需要核对细节时再调用 `read_skill_file` 去读几千字的制度原文；如果任务根本用不上制度原文，就完全不加载。
+
+<AgentDiagram kind="skill-disclosure" caption="图 5-1：Skill 三层渐进式披露——目录常驻、手册按需翻开、附件用到才读" />
 
 ## 理清四个容易搞混的概念
 
