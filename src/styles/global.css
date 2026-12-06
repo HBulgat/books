@@ -771,6 +771,11 @@ main,
   margin: 0;
 }
 
+.code-block-wrap > pre > code {
+  display: block;
+  min-width: max-content;
+}
+
 .code-block-wrap.is-collapsed > pre {
   display: none;
 }
@@ -781,11 +786,6 @@ main,
 
 .code-block-wrap.has-line-numbers code {
   counter-reset: line;
-}
-
-.code-block-wrap.has-line-numbers code .line {
-  display: inline-block;
-  width: 100%;
 }
 
 .code-block-wrap.has-line-numbers code .line::before {
