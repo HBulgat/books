@@ -1,0 +1,54 @@
+---
+title: "Claude Code 剖析"
+description: "把前面学的所有零件拼在一起，看看 Claude Code 这样的真实 Coding Agent 是怎么设计的。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Claude Code", "Coding Agent"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 10
+draft: false
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+import ChoiceLab from "../../components/ChoiceLab.astro";
+
+前面拆解了循环、上下文、Tool Calling、Skill、Memory 和 Harness。把这些零件全装到一起，最典型的一个真实产品就是 **Claude Code**（或者类似的终端 Coding Agent）。
+
+很多开发者用过之后会好奇：它既没有花哨的流程图，也没有一堆复杂的多 Agent 面板，为什么在终端里干活这么顺？
+
+## 极简主循环 + 精简工具集
+
+Claude Code 的核心架构其实非常朴素，就是一个标准的单主循环（`while` loop）配上大约十来个贴近系统底层的工具：
+
+- **文件读取与搜索**：`Read`（读文件片段）、`Glob`（按通配符找文件名）、`Grep`（按正则搜代码内容）。
+- **文件修改**：`Edit`（精准替换某几行）、`Write`（新建或覆盖文件）。
+- **命令执行**：`Bash`（跑测试、跑构建、查 git 状态）。
+
+这里有个很聪明的设计：**不要一次性塞给模型几十个零碎工具，直接给它 `Bash`。** 程序员平时怎么在命令行查文件、跑脚本、看报错，模型就怎么用 `Bash` 自己探索仓库。
+
+<StepFlow
+  eyebrow="核心设计"
+  title="Claude Code 身上能直接学走的 4 个套路"
+  steps={[
+    { title: "CLAUDE.md 项目记忆", body: "在仓库根目录放一个 Markdown 文件，写明构建命令、代码规范和忌讳。每次启动自动塞进上下文，省得每轮重复交代。" },
+    { title: "Subagent 隔离上下文", body: "需要满仓库搜一堆文件时，派一个子 Agent 去翻，翻完只把“哪个文件第几行怎么改”的简短结果带回来，不污染主对话。" },
+    { title: "TodoList 自我追踪", body: "改大需求时在内部维护一张待办清单，每完成一项就更新状态，防止跑了十几轮后忘了原本要改什么。" },
+    { title: "分级权限确认", body: "只读操作（读文件、ls）直接放行；改文件、跑高危 shell 命令弹出来让用户点一次确认。" },
+  ]}
+/>
+
+## 为什么它在终端里比纯聊天框强
+
+在网页聊天框里写代码，你得自己复制代码、粘进编辑器、运行报错后再把报错粘回网页——**人在充当那个“循环”**。
+
+Claude Code 只是把人从复制粘贴的循环里解放了出来：模型自己改完文件，顺手调 `Bash` 跑一遍 `pytest` 或 `npm run build`，看到报错自己再改一轮，直到测试全绿再停下来交给你看。
+
+<ChoiceLab
+  eyebrow="设计取舍"
+  title="为什么文件修改工具（Edit）通常要求“精确匹配旧文本替换”，而不是每次重写整个文件？"
+  prompt="一个 800 行的代码文件，只需要改第 420 行的一句判断。"
+  options={[
+    { label: "A. 省 Token、速度快，且不容易把别处代码不小心改丢", result: "对。只输出修改前后的几行片段，既省钱又降低了模型漏写或篡改其他代码的概率。" },
+    { label: "B. 因为大模型写不出超过 500 行的文件", result: "不是主要原因。主要是整文件重写太慢、太贵，还容易漏行。" },
+  ]}
+/>

@@ -1,0 +1,84 @@
+---
+title: "ReAct 模式与 Plan 模式"
+description: "边想边干还是先列清单再做？看懂 Agent 最常用的两种运行模式与 Python 实现。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "ReAct", "Plan", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 1
+draft: false
+references:
+  - title: "ReAct: Synergizing Reasoning and Acting in Language Models"
+    author: "Shunyu Yao 等"
+    url: "https://arxiv.org/abs/2210.03629"
+    note: "Thought、Action、Observation 交织循环的出处。"
+---
+
+import StepFlow from "../../components/StepFlow.astro";
+import ChoiceLab from "../../components/ChoiceLab.astro";
+import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
+
+上一章写出来的 `for` 循环，其实就是最基础的 **ReAct** 雏形。
+
+任务短的时候，走一步看一步没问题。任务一长，比如“调研三家竞品并写一份对比文档”，模型只顾着眼前这一步，很容易走到一半忘了主线。这时候就需要知道 **ReAct 模式** 和 **Plan 模式** 的区别。
+
+## ReAct 模式：边想边干
+
+ReAct 是 *Reasoning + Acting* 的缩写，把“想”和“做”绑在同一个循环里。每一步留下三段记录：
+
+```text
+Thought:     先查天气，别凭感觉猜。
+Action:      weather(city="杭州")
+Observation: 11°C~19°C，多云转小雨
+```
+
+下一轮模型同时看着之前的 `Thought`、`Action` 和 `Observation`，决定是继续调下一个工具，还是直接给答案。
+
+它最大的优点是**能随时改主意**：工具报错了、搜出来的内容和预期不一样，模型下一轮立刻就能换条路走。
+
+## Plan 模式：先列计划，再逐步做
+
+Plan 模式（也叫 Plan-and-Execute）把“想清楚”和“动手做”拆成两步：
+
+1. **Planner（规划）**：先让模型看一眼目标，列出 `[Step 1, Step 2, Step 3]` 一整张清单。
+2. **Executor（执行）**：按清单一项一项跑，每跑完一项打个勾，把结果攒起来。
+3. **Re-plan（可选重规划）**：遇到某一步卡住或结果不对，再让模型改一下剩下的清单。
+
+用 Python 写一个最简 Plan 循环，结构长这样：
+
+```python
+def run_plan_agent(goal):
+    # 1. 先让模型吐出步骤列表，例如 ["查杭州天气", "计算温差", "写穿衣建议"]
+    plan = make_plan(goal)
+    results = []
+
+    # 2. 按步骤挨个执行
+    for step_goal in plan:
+        obs = execute_step(step_goal, history=results)
+        results.append({"step": step_goal, "result": obs})
+
+    # 3. 全部跑完后汇总
+    return summarize(goal, results)
+```
+
+<StepFlow
+  eyebrow="模式对比"
+  title="什么时候用 ReAct，什么时候用 Plan"
+  steps={[
+    { title: "ReAct（边走边看）", body: "适合路径不确定的任务，比如排查线上报错、修代码 Bug，必须看上一步结果才能定下一步。" },
+    { title: "Plan（先列清单）", body: "适合步骤清楚的长任务，比如调研报告、批量处理文件，不容易中途跑偏。" },
+    { title: "混合模式（先粗后细）", body: "先列 3~5 个大阶段，每个阶段内部用小 ReAct 循环去啃。实际项目里用得最多。" },
+  ]}
+/>
+
+<ReActSkillRouterLab />
+
+<ChoiceLab
+  eyebrow="选模式"
+  title="修一个不知道原因的线上 500 报错，选哪种？"
+  prompt="报错原因未知，需要先查日志，可能还要顺藤摸瓜查数据库或最近代码提交。"
+  options={[
+    { label: "A. ReAct 模式", result: "合适。查完日志才知道下一步该查哪个表或哪行代码，没法事先列死计划。" },
+    { label: "B. 纯固定 Plan 模式", result: "容易卡住。第一步查完如果发现是 Redis 问题，事先写好的查 MySQL 步骤就全作废了。" },
+  ]}
+/>

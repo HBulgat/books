@@ -1,0 +1,69 @@
+---
+title: "Skill"
+description: "工具多了以后提示词会爆炸。把固定做法、脚本和说明打包成 Skill，按需加载给 Agent。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Skill", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 5
+draft: false
+---
+
+import RichDemo from "../../components/RichDemo.astro";
+import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+如果一个 Agent 要干 30 种不同的活（写周报、查报错、做 PPT、发邮件、整理发票），把所有规矩全写进一个巨大的 System Prompt 里，上下文很快就会撑爆，模型也容易看串行。
+
+**Skill（技能包）**就是为了解决这个问题：把某一类任务的“说明书 + 固定步骤 + 配套脚本”打包成一个独立目录或配置，平时只把**一句话简介**放进上下文；等真的遇到同类任务，再把对应的 Skill 说明书打开塞给模型。
+
+这在工程里叫**按需加载**（Progressive Disclosure）。
+
+<RichDemo variant="skills" />
+
+## 一个 Skill 长什么样
+
+写得再复杂，一个 Skill 拆开也就三样东西：
+
+1. **触发条件**：名字和一句话描述，用来判断“当前任务归不归我管”。
+2. **执行手册（SOP）**：第一步做什么、第二步做什么、遇到报错怎么兜底。
+3. **配套资源**：需要的 Python 脚本、模板文件或参考资料。
+
+在代码里，最简单的做法是用一个字典把几套固定做法存起来，再写一个 `route(goal)` 函数做匹配：
+
+```python
+SKILLS = {
+    "weather_report": {
+        "description": "查天气、算温差，再给穿衣建议",
+        "keywords": ["天气", "穿", "温度", "伞", "温差"],
+        "steps": [
+            {"thought": "先查天气。", "tool": "weather", "args": {"city": "杭州"}},
+            {"thought": "再算温差。", "tool": "calc", "args": {"expression": "19 - 11"}},
+        ],
+        "final": "杭州 11~19°C，温差 8°C。穿风衣，带伞。",
+    },
+    "general": {
+        "description": "没有专用技能时的兜底回答",
+        "keywords": [],
+        "steps": [],
+        "final": "这个问题我先按常识回答。",
+    },
+}
+```
+
+## Skill 和 Tool 的区别
+
+初学者常把这两者搞混：
+
+- **Tool（工具）是单个动作**，比如 `read_file`、`search_web`、`calc`。
+- **Skill（技能）是一套组合拳**，它告诉模型“遇到这类事时，先调哪个 Tool、再怎么处理结果、最后按什么格式输出”。
+
+下面可以试着输入不同问题，看路由怎么命中 Skill 并展开步骤：
+
+<ReActSkillRouterLab />
+
+<CollapsibleCode
+  src="examples/agent_skills.py"
+  title="agent_skills.py"
+  filename="agent_skills.py"
+/>

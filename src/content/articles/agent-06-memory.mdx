@@ -1,0 +1,63 @@
+---
+title: "Memory"
+description: "Context 是当前桌面，Memory 是笔记抽屉。把记忆拆成短期窗口、早先摘要和长期检索。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Memory", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 6
+draft: false
+---
+
+import RichDemo from "../../components/RichDemo.astro";
+import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+前面讲上下文（Context）时说过，桌面只能摊开有限几张纸。但用户希望助手能记住长期的事情：上周说过“我不吃香菜”，项目一直用的是 Python 3.11。
+
+**Context 是当前这一轮摊在桌面上的纸；Memory（记忆）是存在硬盘或数据库里的笔记抽屉。** 聊天结束了，Context 就清掉了，Memory 留下来；下次打开对话，程序再去抽屉里把相关的几条翻出来放上桌面。
+
+<RichDemo variant="memory" />
+
+## 记忆分成三层
+
+实际写代码时，记忆通常按“远近”拆成三层：
+
+1. **短期窗口**：最近几轮对话（比如 `history[-4:]`）原样留着，保证刚说过的话、刚算出的数字不走样。
+2. **早先摘要**：更早的对话压成几行短句。细节会丢，但“聊过什么、定过什么”还在。
+3. **长期记忆**：用户偏好、身份、项目约定这类稳定事实，单独存进 `MemoryStore`。每次提问时按关键词或向量相似度检索出最相关的几条，拼进 `system` 消息。
+
+```python
+def build_context(goal, history, store, recent_n=4):
+    messages = [{"role": "system", "content": "你是一个记得住用户偏好的助手。"}]
+
+    recalled = store.search(goal)
+    if recalled:
+        facts = "\n".join("- " + item["text"] for item in recalled)
+        messages.append({"role": "system", "content": "相关记忆：\n" + facts})
+
+    if len(history) > recent_n:
+        messages.append({"role": "system", "content": summarize(history, recent_n)})
+
+    messages.extend(history[-recent_n:])
+    messages.append({"role": "user", "content": goal})
+    return messages
+```
+
+## 写入、覆盖和遗忘
+
+长期记忆不是垃圾桶，什么都往里塞很快就会搜出一堆废话：
+
+- **临时状态别存**：今天在杭州出差，不等于永远住杭州。
+- **新事实覆盖旧事实**：以前说不吃香菜，后来说现在能吃了，后一条要改掉前一条。
+- **敏感信息别存**：密码、验证码、银行卡号不要落盘进普通记忆库。
+
+下面可以对比“全量硬塞”和“三层记忆”在多轮闲聊后的差异：
+
+<MemoryWindowLab />
+
+<CollapsibleCode
+  src="examples/agent_memory.py"
+  title="agent_memory.py"
+  filename="agent-06-memory.mdx"
+/>

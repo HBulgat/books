@@ -1,0 +1,105 @@
+---
+title: "Tool Calling"
+description: "模型怎么把自然语言变成函数调用，以及怎么用格式校验和参数检查把工具调用做稳。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Tool Calling", "JSON", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 3
+draft: false
+references:
+  - title: "JSON Schema"
+    author: "JSON Schema 工作组"
+    url: "https://json-schema.org/"
+    note: "参数约束的思路参考了这里。"
+---
+
+import AgentPluginSandbox from "../../components/AgentPluginSandbox.astro";
+import StructuredOutputLab from "../../components/StructuredOutputLab.astro";
+import RichDemo from "../../components/RichDemo.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+Agent 能碰外部世界，全靠 **Tool Calling（工具调用）**。
+
+第 0 章里，我们靠在 System Prompt 里写“请返回 JSON”来让模型调工具。这叫**提示词约定**。现在主流大模型（OpenAI、Claude、DeepSeek 等）都在 API 里原生支持 `tools` 参数——模型训练时就专门练过“什么时候输出普通话，什么时候输出工具调用结构体”。
+
+但不管用原生 `tools` 还是自己约定 JSON，底层逻辑一模一样：**模型吐出“工具名 + 参数”，你的 Python 代码去执行函数。**
+
+先试着把下面几个工具拔掉或装上，看工具清单怎么决定 Agent 的能力边界：
+
+<AgentPluginSandbox />
+
+## 为什么模型还是会调错
+
+真接上模型，你很快会遇到这几种翻车：
+
+1. **多嘴**：在 JSON 前面加一句“好的，我帮您查一下：”，`json.loads` 直接报错。
+2. **编工具名**：你只注册了 `weather`，它给你编出一个 `weather_v2`。
+3. **参数类型不对**：`args` 本该是字典 `{"city": "杭州"}`，它直接吐了个字符串 `"杭州"`。
+
+<RichDemo variant="validate" />
+
+## 校验门与修复循环
+
+不能指望模型每次都写对，得在代码里加一道校验门：
+
+```python
+PLUGIN_ARGS = {"weather": ["city"], "calc": ["expression"]}
+
+def validate_decision(raw):
+    try:
+        decision = json.loads(raw)
+    except json.JSONDecodeError:
+        return None, "不是合法的 JSON"
+
+    if type(decision) is not dict:
+        return None, "顶层必须是对象"
+
+    kind = decision.get("type")
+    if kind == "final":
+        if "content" not in decision or type(decision["content"]) is not str:
+            return None, "final 必须包含字符串 content"
+        return decision, ""
+
+    if kind == "call":
+        name = decision.get("plugin")
+        if name not in PLUGIN_ARGS:
+            return None, f"未知工具 {name}"
+        args = decision.get("args")
+        if type(args) is not dict:
+            return None, "args 必须是对象"
+        for key in PLUGIN_ARGS[name]:
+            if key not in args or type(args[key]) is not str:
+                return None, f"{name} 缺少字符串参数 {key}"
+        return decision, ""
+
+    return None, "type 只能是 call 或 final"
+```
+
+校验不通过时，别直接抛异常结束，把报错原因拼成一条消息还给模型，让它下一轮自己改写：
+
+```python
+def repair_message(raw, error):
+    return {
+        "role": "user",
+        "content": f"上次输出不合法：{error}\n原始输出：{raw}\n请只返回合法 JSON。",
+    }
+```
+
+可以在下面亲手把各种“脏输出”送进四道校验门，看它怎么拦截和修复：
+
+<StructuredOutputLab />
+
+## 安全计算器别用 eval
+
+如果工具里要算数学表达式，千万别直接 `eval(expression)`——模型传一段 `eval("__import__('os').system('ls')")` 进来就出大事。
+
+用 Python 标准库 `ast.parse(expr, mode="eval")` 先把算式拆成语法树，只放行数字和 `+ - * /`，其他节点一律拒绝。
+
+下面是把格式校验、错误重写、重复动作拦截和安全计算器串起来的完整脚本，不配 Key 也能直接跑：
+
+<CollapsibleCode
+  src="examples/structured_agent.py"
+  title="structured_agent.py"
+  filename="structured_agent.py"
+/>

@@ -1,0 +1,204 @@
+---
+title: "什么是 Agent"
+description: "零基础看懂 Agent 是什么、能干什么、底层为什么是一个无状态循环，再用纯 Python 写出第一个能调工具的 Agent。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Python", "零基础"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 0
+draft: false
+---
+
+import AgentArchitectureFlow from "../../components/AgentArchitectureFlow.astro";
+import AgentCodePlayground from "../../components/AgentCodePlayground.astro";
+import AgentLoopLab from "../../components/AgentLoopLab.astro";
+import RichDemo from "../../components/RichDemo.astro";
+import FileDownload from "../../components/FileDownload.astro";
+
+用普通聊天机器人时，你大概遇到过这种事：问“杭州明天适合穿风衣吗”，它回“我无法获取实时天气”。
+
+它不是笨，是普通聊天只有一问一答。你说完，它靠训练时的旧记忆吐出一段话，就结束了。
+
+Agent 多出来的东西，其实就是一个循环：**模型说“我缺信息，去查一下天气”，你的程序真去查，把结果放回对话里，再问模型一次。**
+
+<RichDemo variant="loop" />
+
+## 能干什么
+
+一旦模型能调工具、能看结果再决定下一步，很多单轮问答干不了的事就能跑通：
+
+- **个人助理**：查天气、算温差、写进备忘录。
+- **写代码**：读报错、改文件、跑测试，没过就看报错再改一轮。
+- **线上排障**：查日志、查数据库、对比发布记录，汇总原因。
+- **信息调研**：搜网页、点开正文核对、整理成表格。
+
+下面可以切换「Agent 模式」和「普通聊天模式」，点「执行下一步」，看信息是怎么一轮一轮补齐的：
+
+<AgentLoopLab />
+
+## 底层原理
+
+很多人以为大模型自己连上了天气接口，或者模型自己记得刚才查过什么。其实都没有。
+
+大模型接口只干一件事：**你给它一个对话列表，它吐出一段文字。**
+
+两件底层事实：
+
+1. **大模型不自己干活。** 它不能联网，也不能读写本地文件。真正去查天气、算数字的，全都是你写的 Python 函数。模型只负责用文字“点菜”。
+2. **大模型没有记忆。** 每次调用 API，模型都像刚睡醒一样。你的 Python 代码必须把历史消息攒在一个 `messages` 列表里，每一轮都重新全量发给它。
+
+拆开就三样东西，**Agent = LLM + Loop + Plugin**：
+
+- **LLM**：看当前的 `messages` 列表，决定“信息够了直接回答”还是“先调哪个工具”。
+- **Loop**：你写的 `for` 循环。大脑说要调工具，循环就去跑函数，把结果塞回 `messages` 末尾，再问一次。
+- **Plugin**：查天气、算算式这些普通 Python 函数，统一登记在字典里。
+
+<AgentArchitectureFlow />
+
+## 用 Python 手搓一个
+
+不用任何第三方框架，只用 Python 标准库就能写出一个既能本地演示、又能接真实大模型的版本。
+
+### 1. 写工具函数
+
+工具出错时别让程序直接崩溃，返回一句 `"Error: ..."` 字符串。这样错误会留在 `messages` 里，下一轮模型看见就能自己改对。
+
+```python
+def plugin_weather(city):
+    fake_db = {
+        "杭州": "11°C~19°C，多云转小雨",
+        "北京": "2°C~10°C，晴",
+    }
+    if city not in fake_db:
+        return f"Error: 未找到 '{city}' 的天气数据，请检查城市名是否写错"
+    return fake_db[city]
+
+
+def plugin_calc(expression):
+    table = {"19 - 11": 8, "10 - 2": 8}
+    if expression not in table:
+        return f"Error: 当前演示只支持计算 {list(table.keys())}"
+    return str(table[expression])
+
+
+PLUGINS = {
+    "weather": plugin_weather,
+    "calc": plugin_calc,
+}
+```
+
+### 2. 定格式规矩
+
+在系统提示词里跟模型约定好，每次只准回下面两种 JSON 之一：
+
+```python
+SYSTEM_PROMPT = """你是一个严谨的 AI 助手。你可以调用以下工具（每次只能选一个）：
+1. weather(city): 查询指定城市的明天天气，例如 city="杭州"
+2. calc(expression): 计算数学表达式，目前支持 "19 - 11"
+
+你必须严格只返回下面两种 JSON 格式之一，不要附加任何多余解释：
+{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
+{"type": "final", "content": "给用户的最终回答"}
+""".strip()
+```
+
+### 3. 接大脑
+
+下面同时写了无 Key 本地演示的 `mock_llm`，以及用标准库 `urllib.request` 调 OpenAI 兼容接口的 `real_llm`。
+
+```python
+import json
+import os
+import urllib.request
+
+
+def mock_llm(messages):
+    done = sum(1 for m in messages if m["role"] == "plugin")
+    if done == 0:
+        return {"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}
+    if done == 1:
+        return {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
+    if done == 2:
+        return {"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}
+    return {
+        "type": "final",
+        "content": "杭州明天 11~19°C，多云转小雨，昼夜温差 8°C，适合穿风衣，记得带伞。",
+    }
+
+
+def real_llm(messages):
+    api_key = os.environ["OPENAI_API_KEY"]
+    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+
+    api_messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for msg in messages:
+        role = "assistant" if msg["role"] == "assistant" else "user"
+        api_messages.append({"role": role, "content": msg["content"]})
+
+    payload = json.dumps({
+        "model": model,
+        "messages": api_messages,
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{base_url}/chat/completions",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return json.loads(data["choices"][0]["message"]["content"])
+
+
+def call_llm(messages):
+    return real_llm(messages) if os.environ.get("OPENAI_API_KEY") else mock_llm(messages)
+```
+
+### 4. 写循环
+
+核心循环就十几行。可以先点一下单步调试器，看每行跑过去时变量怎么变：
+
+<AgentCodePlayground />
+
+```python
+def run_agent(user_goal, max_steps=8):
+    messages = [{"role": "user", "content": user_goal}]
+
+    for step in range(1, max_steps + 1):
+        decision = call_llm(messages)
+
+        if decision["type"] == "final":
+            return decision["content"]
+
+        name = decision["plugin"]
+        args = decision["args"]
+        obs = PLUGINS[name](**args) if name in PLUGINS else f"Error: 未知工具 '{name}'"
+
+        print(f"[Step {step}] {name}({args}) -> {obs}")
+        messages.append({
+            "role": "assistant",
+            "content": json.dumps(decision, ensure_ascii=False),
+        })
+        messages.append({"role": "plugin", "content": str(obs)})
+
+    return "达到最大步数，提前结束。"
+
+
+if __name__ == "__main__":
+    print("最终回复:", run_agent("杭州明天适合穿风衣吗？"))
+```
+
+`<FileDownload>` 里是完整代码，直接 `python3 mini_agent.py` 就能跑。
+
+<FileDownload
+  href="downloads/mini_agent.py"
+  filename="mini_agent.py"
+  title="mini_agent.py"
+  meta="直接运行 python3 mini_agent.py；配置 OPENAI_API_KEY 即可接入真实模型"
+/>

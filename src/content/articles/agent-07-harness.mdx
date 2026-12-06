@@ -1,0 +1,72 @@
+---
+title: "Harness 工程"
+description: "决定 Agent 上线后稳不稳的，往往不是模型本身，而是外面那层工程外壳：重试、幂等、人工确认、沙箱与评测。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Harness", "工程实践", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 7
+draft: false
+references:
+  - title: "Building effective agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/building-effective-agents"
+    note: "工具护栏、人工介入与可组合工作流的工程思路。"
+---
+
+import RichDemo from "../../components/RichDemo.astro";
+import ToolGuardLab from "../../components/ToolGuardLab.astro";
+import StepFlow from "../../components/StepFlow.astro";
+import CollapsibleCode from "../../components/CollapsibleCode.astro";
+
+把大模型比作一匹马，**Harness 就是套在马身上的缰绳、马鞍和刹车。**
+
+很多人写完第 0 章的 `run_agent` 会觉得 Agent 好简单。真丢到真实场景跑一周，各种怪事全出来了：接口超时卡死、模型连着调两遍删除文件、跑进死循环把余额烧光、出事了根本不知道刚才那一步干了啥。
+
+**Harness 工程**，指的就是大模型之外那整套让 Agent 稳定、安全、可观测、可评测的外壳代码。
+
+<RichDemo variant="tools" />
+
+## Harness 要管哪几件事
+
+<StepFlow
+  eyebrow="五道护栏"
+  title="生产环境里离不开的外壳"
+  steps={[
+    { title: "超时与重试", body: "只对 TimeoutError 这类临时网络故障重试（设好 max_retries）；参数错了别重试，直接把原因还给模型。" },
+    { title: "幂等防重", body: "模型可能连发两次删除或下单请求。用 request_id 或已执行集合拦住重复操作。" },
+    { title: "人工确认门", body: "删文件、付款、发外部邮件这类改外部世界的操作，必须先挂起等人点确认。" },
+    { title: "沙箱与步数上限", body: "代码执行放进受限子进程或容器，循环加上 max_steps 和费用熔断。" },
+    { title: "链路追踪", body: "整条请求配 trace_id，每次工具调用配 call_id，记下参数、耗时和报错。" },
+  ]}
+/>
+
+## 人工确认与幂等怎么写
+
+在调用工具前插两道判断就行。危险工具不在 `CONFIRM_REQUIRED` 放行名单里就直接挡住；会改状态的工具记住处理过的编号：
+
+```python
+CONFIRM_REQUIRED = {"delete_file", "send_email"}
+DELETED = set()
+
+def call_tool_safe(name, args, human_confirmed=False):
+    if name in CONFIRM_REQUIRED and not human_confirmed:
+        return f"Error: {name} 需要人工确认后才能执行"
+
+    if name == "delete_file":
+        path = args["path"]
+        if path in DELETED:
+            return f"已删除过 {path}，跳过重复执行"
+        DELETED.add(path)
+        return f"已删除 {path}"
+```
+
+下面可以亲手调节超时次数、触发删除文件的人工确认弹窗，再测试重复调用时的幂等保护：
+
+<ToolGuardLab />
+
+<CollapsibleCode
+  src="examples/agent_toolkit.py"
+  title="agent_toolkit.py"
+  filename="agent_toolkit.py"
+/>

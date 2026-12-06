@@ -1,0 +1,72 @@
+---
+title: "上下文"
+description: "大模型本身无状态，所有信息都靠 messages 传过去。搞懂上下文窗口、Token 预算和上下文工程。"
+pubDate: 2026-12-06
+tags: ["AI Agent", "Context", "Python"]
+category: "agent"
+series: "从零手搓 AI Agent"
+order: 2
+draft: false
+references:
+  - title: "Effective context engineering for AI agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/effective-context-engineering-for-ai-agents"
+    note: "上下文是有限资源、需要逐轮筛选的思路参考了这篇。"
+---
+
+import ChoiceLab from "../../components/ChoiceLab.astro";
+import MemoryWindowLab from "../../components/MemoryWindowLab.astro";
+
+前面说过，大模型没有记忆。每一轮调接口，Python 都要把 `messages` 列表重新打包发过去。
+
+这个发过去的列表，就是**上下文（Context）**。
+
+## 上下文里到底装了什么
+
+一次真实的 Agent 请求，桌面摊开的东西通常有四类：
+
+1. **System Prompt**：角色设定、规则、输出格式。
+2. **工具说明书（Tool Schema）**：告诉模型有哪些函数、参数长什么样。工具越多，这块越占地方。
+3. **历史对话与工具返回**：你问的话、模型之前的决策、工具吐出来的一大段网页或日志。
+4. **当前问题**：这一轮刚塞进去的输入。
+
+## 为什么不能无脑全塞进去
+
+模型一次能看的字数有上限，叫**上下文窗口（Context Window）**，比如 32k、128k tokens。
+
+就算窗口很大，全塞进去也会出两个问题：
+
+- **越往后越贵、越慢**：因为每轮全量重传，跑 10 轮相当于把第 1 轮的话传了 10 遍。
+- **注意力被稀释（Context Rot）**：工具返回了一万行无用日志，模型真正要看的那两行关键信息反而容易看漏。
+
+## 上下文工程：只留当下有用的
+
+写 Agent 时，很多人花大量时间改提示词，却忘了管 `messages` 里塞了多少垃圾。**上下文工程（Context Engineering）**干的事，就是在每一轮发请求前，精挑细选把最干净的信息摆上桌面：
+
+- **工具结果截断**：读文件或查日志时，别把 5000 行全塞进 `messages`，只截取报错前后几十行，或者让工具先返回摘要。
+- **及时清掉过时信息**：几轮前试错失败的冗长日志，确认没用后可以只留一句结论。
+- **按需加载工具**：有 50 个工具时，别一口气全放进上下文，先放最常用的几个（后面 Skill 一章会细讲）。
+
+在 Python 里，最简单的做法是在把工具结果塞进 `messages` 之前加一道截断：
+
+```python
+def clip_observation(obs, max_chars=2000):
+    text = str(obs)
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars] + f"\n...（已截断，原文共 {len(text)} 字）"
+```
+
+下面可以点几下「+ 追加一轮闲聊」，看上下文预算条怎么满、以及截断后发生什么：
+
+<MemoryWindowLab />
+
+<ChoiceLab
+  eyebrow="判断一下"
+  title="工具一次返回了 3 万字的网页源码，怎么处理？"
+  prompt="Agent 调了网页抓取工具，拿回一整页 HTML。"
+  options={[
+    { label: "A. 原封不动塞进 messages", result: "很伤。不仅白白烧掉几万 token，大量 HTML 标签还会把模型看晕。" },
+    { label: "B. 工具内部先提取正文并做长度截断，再塞进 messages", result: "对。脏活累活尽量在工具函数里消化掉，只把干净正文留给模型。" },
+  ]}
+/>
