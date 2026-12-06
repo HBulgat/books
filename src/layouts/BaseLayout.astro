@@ -103,6 +103,30 @@ const base = siteBase;
         });
       }
 
+      const langNames: Record<string, string> = {
+        sql: "SQL",
+        python: "Python",
+        py: "Python",
+        bash: "Bash",
+        sh: "Shell",
+        shell: "Shell",
+        json: "JSON",
+        yaml: "YAML",
+        yml: "YAML",
+        ts: "TypeScript",
+        typescript: "TypeScript",
+        js: "JavaScript",
+        javascript: "JavaScript",
+        java: "Java",
+        go: "Go",
+        rust: "Rust",
+        html: "HTML",
+        css: "CSS",
+        md: "Markdown",
+        mdx: "MDX",
+        text: "Plain Text",
+      };
+
       document.querySelectorAll<HTMLPreElement>(".prose pre").forEach((pre) => {
         if (pre.parentElement?.classList.contains("code-block-wrap")) return;
         const wrap = document.createElement("div");
@@ -111,10 +135,12 @@ const base = siteBase;
 
         const codeEl = pre.querySelector("code");
         const langClass = Array.from(codeEl?.classList ?? []).find((c) => c.startsWith("language-"));
-        const rawLang =
+        const rawLang = (
           pre.dataset.language ||
           (langClass ? langClass.replace(/^language-/, "") : "") ||
-          "text";
+          "text"
+        ).toLowerCase();
+        const displayLang = langNames[rawLang] || rawLang.toUpperCase();
         const lineNodes = pre.querySelectorAll("code .line");
         const rawText = (codeEl?.textContent ?? pre.textContent ?? "").replace(/\n$/, "");
         const lineCount = lineNodes.length > 0 ? lineNodes.length : rawText ? rawText.split("\n").length : 1;
@@ -122,21 +148,26 @@ const base = siteBase;
         const toolbar = document.createElement("div");
         toolbar.className = "code-toolbar";
 
-        const left = document.createElement("div");
-        left.className = "code-toolbar-left";
-
-        const langBadge = document.createElement("span");
-        langBadge.className = "code-lang-badge";
-        langBadge.textContent = rawLang;
-
-        const lineMeta = document.createElement("span");
-        lineMeta.className = "code-line-meta";
-        lineMeta.textContent = `${lineCount} 行`;
-
-        left.append(langBadge, lineMeta);
+        const foldBtn = document.createElement("button");
+        foldBtn.type = "button";
+        foldBtn.className = "code-fold-btn";
+        foldBtn.setAttribute("aria-expanded", "true");
+        foldBtn.innerHTML = `<span class="code-fold-caret">▾</span><span>代码块</span><span class="code-line-meta">${lineCount} 行</span>`;
+        foldBtn.addEventListener("click", () => {
+          const collapsed = wrap.classList.toggle("is-collapsed");
+          foldBtn.setAttribute("aria-expanded", String(!collapsed));
+        });
 
         const actions = document.createElement("div");
         actions.className = "code-toolbar-actions";
+
+        const langLabel = document.createElement("span");
+        langLabel.className = "code-lang-label";
+        langLabel.textContent = displayLang;
+
+        const sep1 = document.createElement("span");
+        sep1.className = "code-sep";
+        sep1.setAttribute("aria-hidden", "true");
 
         const lineBtn = document.createElement("button");
         lineBtn.type = "button";
@@ -149,17 +180,9 @@ const base = siteBase;
           lineBtn.setAttribute("aria-pressed", String(enabled));
         });
 
-        const foldBtn = document.createElement("button");
-        foldBtn.type = "button";
-        foldBtn.className = "code-action-btn";
-        foldBtn.textContent = "折叠";
-        foldBtn.setAttribute("aria-expanded", "true");
-        foldBtn.addEventListener("click", () => {
-          const collapsed = wrap.classList.toggle("is-collapsed");
-          foldBtn.textContent = collapsed ? "展开" : "折叠";
-          foldBtn.classList.toggle("active", collapsed);
-          foldBtn.setAttribute("aria-expanded", String(!collapsed));
-        });
+        const sep2 = document.createElement("span");
+        sep2.className = "code-sep";
+        sep2.setAttribute("aria-hidden", "true");
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
@@ -180,8 +203,8 @@ const base = siteBase;
           }
         });
 
-        actions.append(lineBtn, foldBtn, copyBtn);
-        toolbar.append(left, actions);
+        actions.append(langLabel, sep1, lineBtn, sep2, copyBtn);
+        toolbar.append(foldBtn, actions);
         wrap.append(toolbar, pre);
       });
 
