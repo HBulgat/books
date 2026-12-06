@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import VirtualOsModal from "../components/VirtualOsModal.astro";
 import { siteBase } from "../utils/site";
 
 interface Props {
@@ -39,7 +40,7 @@ const base = siteBase;
       <nav class="site-nav" aria-label="主导航">
         <a href={`${base}categories/`}>分类</a>
         <a href={`${base}articles/`}>文章</a>
-        <a href={`${base}terminal/`}>终端</a>
+        <button type="button" class="nav-vos-btn" id="open-vos-btn">终端</button>
       </nav>
     </header>
     <main>
@@ -49,6 +50,7 @@ const base = siteBase;
       <p class="footer-brand">技术笔记</p>
       <p class="footer-note">慢慢写，慢慢读。</p>
     </footer>
+    <VirtualOsModal />
     <dialog class="svg-lightbox" id="svg-lightbox" aria-label="图表放大预览">
       <div class="svg-lightbox-head">
         <p class="svg-lightbox-cap" id="svg-lightbox-cap"></p>
@@ -103,6 +105,10 @@ const base = siteBase;
           if (e.target === lightbox) lightbox.close();
         });
       }
+
+      document.getElementById("open-vos-btn")?.addEventListener("click", () => {
+        (window as any).openVirtualOs?.();
+      });
 
       const langNames: Record<string, string> = {
         sql: "SQL",
@@ -222,16 +228,10 @@ const base = siteBase;
           runBtn.textContent = "在终端运行";
           runBtn.addEventListener("click", () => {
             const text = codeEl?.textContent ?? pre.textContent ?? "";
-            try {
-              localStorage.setItem(
-                "books_terminal_incoming",
-                JSON.stringify({ filename: downloadFilename || "main.c", code: text }),
-              );
-            } catch {
-              // ignore storage errors
-            }
-            const base = document.body.dataset.base || "/";
-            window.open(`${base}terminal/`, "_blank", "noopener");
+            (window as any).openVirtualOs?.({
+              filename: downloadFilename || "main.c",
+              code: text,
+            });
           });
 
           actions.append(sepRun, runBtn);

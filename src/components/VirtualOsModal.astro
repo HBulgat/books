@@ -1,27 +1,17 @@
----
-import BaseLayout from "../layouts/BaseLayout.astro";
----
-
-<BaseLayout
-  title="虚拟终端"
-  description="运行在浏览器端的虚拟 Linux Shell 与 WebAssembly C 语言编译环境，无需后端即可写代码、编译并运行。"
->
-  <section class="term-page">
-    <header class="term-header">
-      <div>
-        <p class="page-kicker">VIRTUAL OS · WEBASSEMBLY</p>
-        <h1>浏览器虚拟操作系统与 C 编译终端</h1>
-        <p class="term-lede">
-          纯前端内存文件系统 + 仿真 Linux Shell + WebAssembly Clang 编译器。支持新建编辑 <code>.c</code> 文件、执行 <code>gcc main.c -o main &amp;&amp; ./main</code> 编译运行，文件自动保存在本地浏览器。
-        </p>
-      </div>
+<dialog class="vos-dialog" id="vos-dialog" aria-label="虚拟操作系统与 C 编译终端">
+  <div class="vos-modal-head">
+    <div class="vos-modal-title-wrap">
+      <span class="vos-modal-badge">Virtual OS</span>
+      <span class="vos-modal-title">浏览器 Linux Shell &amp; C 编译终端</span>
       <div class="term-status-pill" id="compiler-status" data-state="idle">
         <span class="status-dot"></span>
         <span class="status-text">编译器待命（首次编译自动加载 Clang WASM）</span>
       </div>
-    </header>
+    </div>
+    <button type="button" class="vos-close-btn" id="vos-close-btn">关闭 (ESC)</button>
+  </div>
 
-    <div class="os-shell-frame">
+  <div class="os-shell-frame">
       <div class="os-grid">
         <!-- 左侧：文件管理器 + 编辑器 -->
         <aside class="os-editor-pane">
@@ -101,7 +91,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         </section>
       </div>
     </div>
-  </section>
+</dialog>
 
   <script>
     const VFS_STORAGE_KEY = "books_virtual_os_vfs_v1";
@@ -1198,49 +1188,107 @@ int main(void) {
       }
     });
 
-    // 初始化界面与欢迎提示
-    renderEditorAndTabs();
-    appendOutput("BooksOS 1.0 (WebAssembly Clang + 内存文件系统) 已就绪。", "term-line term-ok");
-    appendOutput("输入 help 查看命令，或直接点击左侧「编译运行」体验 hello.c。", "term-line term-meta");
+    const vosDialog = document.getElementById("vos-dialog") as HTMLDialogElement | null;
+    const vosCloseBtn = document.getElementById("vos-close-btn");
+    let vosInitialized = false;
+
+    vosCloseBtn?.addEventListener("click", () => vosDialog?.close());
+    vosDialog?.addEventListener("click", (e) => {
+      if (e.target === vosDialog) vosDialog.close();
+    });
+
+    function ensureVosInit() {
+      if (vosInitialized) return;
+      vosInitialized = true;
+      renderEditorAndTabs();
+      appendOutput("BooksOS 1.0 (WebAssembly Clang + 内存文件系统) 已就绪。", "term-line term-ok");
+      appendOutput("输入 help 查看命令，或直接点击左侧「编译运行」体验 hello.c。", "term-line term-meta");
+    }
+
+    (window as any).openVirtualOs = (preload?: { filename?: string; code?: string }) => {
+      ensureVosInit();
+      if (preload?.code) {
+        const fname = (preload.filename || "main.c").replace(/[^a-zA-Z0-9._-]/g, "_");
+        const target = normalizePath(fname, DEFAULT_CWD);
+        cwd = DEFAULT_CWD;
+        vfs[target] = { type: "file", content: preload.code, updatedAt: Date.now() };
+        saveVfs(vfs);
+        activeFile = target;
+        renderEditorAndTabs();
+        appendOutput(`已载入代码到 ${formatPromptPath(target)}，可直接点击「编译运行」。`, "term-line term-ok");
+      }
+      if (vosDialog && !vosDialog.open) {
+        vosDialog.showModal();
+      }
+      termInputEl.focus();
+    };
   </script>
-</BaseLayout>
 
 <style>
-  .term-page {
-    padding-block: 36px 72px;
+  .vos-dialog {
+    width: min(94vw, 1180px);
+    max-width: 94vw;
+    max-height: 92vh;
+    margin: auto;
+    padding: 16px 18px 18px;
+    border: 1px solid #dfd4c2;
+    border-radius: 14px;
+    background: #fcf9f2;
+    color: var(--ink);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.34);
   }
 
-  .term-header {
+  .vos-dialog::backdrop {
+    background: rgba(24, 21, 18, 0.62);
+    backdrop-filter: blur(4px);
+  }
+
+  .vos-modal-head {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: 12px;
+    margin-bottom: 12px;
     flex-wrap: wrap;
-    margin-bottom: 24px;
   }
 
-  .term-header h1 {
-    margin: 0;
+  .vos-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .vos-modal-badge {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #9c3f2b;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .vos-modal-title {
     font-family: var(--serif);
-    font-size: clamp(26px, 3.6vw, 34px);
+    font-size: 16px;
     font-weight: 600;
   }
 
-  .term-lede {
-    max-width: 54em;
-    margin: 10px 0 0;
-    color: var(--ink-soft);
-    font-size: 14px;
-    line-height: 1.8;
+  .vos-close-btn {
+    padding: 4px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 12px;
+    cursor: pointer;
   }
 
-  .term-lede code {
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: var(--paper-sunk);
+  .vos-close-btn:hover {
+    border-color: var(--accent);
     color: var(--accent);
-    font-family: var(--mono);
-    font-size: 0.9em;
   }
 
   .term-status-pill {
@@ -1293,8 +1341,8 @@ int main(void) {
   .os-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: 14px;
-    min-height: 540px;
+    gap: 12px;
+    height: min(68vh, 560px);
   }
 
   .os-editor-pane,

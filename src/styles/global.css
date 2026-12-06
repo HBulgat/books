@@ -156,15 +156,23 @@ main,
   letter-spacing: 0.1em;
 }
 
-.site-nav a {
-  padding-bottom: 2px;
+.site-nav a,
+.nav-vos-btn {
+  padding: 0 0 2px;
+  border: none;
   border-bottom: 1px solid transparent;
+  background: transparent;
   color: var(--ink-soft);
+  font-family: var(--sans);
+  font-size: 13px;
+  letter-spacing: 0.1em;
   text-decoration: none;
+  cursor: pointer;
   transition: color 0.2s ease, border-color 0.2s ease;
 }
 
-.site-nav a:hover {
+.site-nav a:hover,
+.nav-vos-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
 }
