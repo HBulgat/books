@@ -1,0 +1,318 @@
+---
+const scenes = [
+  { label: "1 · 模型多说了一句", key: "dirty" },
+  { label: "2 · 校验门拦下来", key: "blocked" },
+  { label: "3 · 错误原路送回", key: "repair" },
+  { label: "4 · 重写后放行", key: "clean" },
+];
+---
+
+<section class="validate-gate" data-validate-gate aria-label="结构化输出校验动画">
+  <div class="vg-head">
+    <div>
+      <p class="vg-kicker">校验门 · 四态</p>
+      <h3>一句客套话，怎么把 Loop 卡住</h3>
+    </div>
+    <span class="vg-state" data-vg-state>1 / 4</span>
+  </div>
+
+  <div class="vg-stage">
+    <div class="vg-lane">
+      <div class="vg-bubble vg-bubble-dirty" data-vg="dirty">
+        <span>好的，我查一下：</span>
+        <code>{"{\"type\":\"call\", ...}"}</code>
+      </div>
+      <div class="vg-bubble vg-bubble-repair" data-vg="repair">
+        <span>格式错了：</span>
+        <code>不是合法的 JSON</code>
+      </div>
+      <div class="vg-bubble vg-bubble-clean" data-vg="clean">
+        <code>{"{\"type\":\"call\",\"plugin\":\"weather\",...}"}</code>
+      </div>
+    </div>
+
+    <div class="vg-gate" data-vg-gate>
+      <span class="vg-bar vg-bar-1"></span>
+      <span class="vg-bar vg-bar-2"></span>
+      <span class="vg-bar vg-bar-3"></span>
+      <span class="vg-gate-label">校验</span>
+    </div>
+
+    <svg class="vg-forward" viewBox="0 0 120 40" aria-hidden="true">
+      <path d="M2 20 H108" stroke="currentColor" stroke-width="2" stroke-dasharray="5 5" fill="none" />
+      <path d="M99 12 L110 20 L99 28" stroke="currentColor" stroke-width="2" fill="none" />
+    </svg>
+
+    <svg class="vg-back" viewBox="0 0 120 40" aria-hidden="true">
+      <path d="M118 20 H12" stroke="currentColor" stroke-width="2" stroke-dasharray="5 5" fill="none" />
+      <path d="M21 12 L10 20 L21 28" stroke="currentColor" stroke-width="2" fill="none" />
+    </svg>
+
+    <div class="vg-result" data-vg-result>
+      <span class="vg-result-icon">×</span>
+      <span data-vg-result-text>json.loads 报错</span>
+    </div>
+
+    <div class="vg-loop-note" data-vg-note>错误留在对话里，模型下一轮能看见。</div>
+  </div>
+
+  <div class="vg-tabs">
+    {scenes.map((scene, index) => (
+      <button type="button" class="vg-tab" data-vg-tab={index}>
+        {scene.label}
+      </button>
+    ))}
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-validate-gate]");
+  if (root) {
+    const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-vg-tab]"));
+    const stateEl = root.querySelector<HTMLElement>("[data-vg-state]");
+    const resultEl = root.querySelector<HTMLElement>("[data-vg-result]");
+    const resultText = root.querySelector<HTMLElement>("[data-vg-result-text]");
+    const resultIcon = root.querySelector<HTMLElement>(".vg-result-icon");
+    const noteEl = root.querySelector<HTMLElement>("[data-vg-note]");
+    let current = 0;
+
+    const states = [
+      { text: "json.loads 报错", icon: "×", note: "前半句不是 JSON，转不成字典。" },
+      { text: "校验门拦下", icon: "!", note: "Loop 还没看到数据，先别往下走。" },
+      { text: "错误原路送回", icon: "↩", note: "把错误当成一条消息，请模型重写。" },
+      { text: "格式对了，放行", icon: "✓", note: "现在才轮到 PLUGINS[name](**args)。" },
+    ];
+
+    function show(index: number) {
+      current = index % states.length;
+      root!.dataset.state = String(current);
+      if (stateEl) stateEl.textContent = `${current + 1} / ${states.length}`;
+      const s = states[current];
+      if (resultText) resultText.textContent = s.text;
+      if (resultIcon) resultIcon.textContent = s.icon;
+      if (noteEl) noteEl.textContent = s.note;
+      tabs.forEach((tab, i) => tab.classList.toggle("is-active", i === current));
+    }
+
+    tabs.forEach((tab, index) => tab.addEventListener("click", () => show(index)));
+    show(0);
+  }
+</script>
+
+<style>
+  .validate-gate {
+    margin: 32px 0;
+    border: 1px solid var(--line-strong);
+    background: #1d1b17;
+    color: #f5f0e6;
+    box-shadow: var(--shadow);
+  }
+
+  .vg-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(245, 240, 230, 0.12);
+  }
+
+  .vg-kicker {
+    margin: 0 0 3px;
+    color: #e7a17f;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+  }
+
+  .vg-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 18px;
+  }
+
+  .vg-state {
+    color: #b9b0a0;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .vg-stage {
+    position: relative;
+    height: 260px;
+    overflow: hidden;
+    background: radial-gradient(circle at 70% 40%, rgba(126, 184, 122, 0.12), transparent 40%), #1d1b17;
+  }
+
+  .vg-lane {
+    position: absolute;
+    top: 58px;
+    left: 24px;
+    width: 210px;
+  }
+
+  .vg-bubble {
+    position: absolute;
+    width: 210px;
+    padding: 14px 16px;
+    border: 1px solid rgba(245, 240, 230, 0.25);
+    background: rgba(245, 240, 230, 0.06);
+    font-size: 12px;
+    line-height: 1.7;
+    opacity: 0;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  .vg-bubble code {
+    display: block;
+    margin-top: 4px;
+    color: #e7a17f;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  [data-state="0"] .vg-bubble-dirty,
+  [data-state="1"] .vg-bubble-dirty,
+  [data-state="2"] .vg-bubble-repair,
+  [data-state="3"] .vg-bubble-clean {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  [data-state="0"] .vg-bubble-dirty { animation: wiggle 0.5s ease-in-out 2; }
+  [data-state="2"] .vg-bubble-repair { border-color: #e7a17f; }
+  [data-state="3"] .vg-bubble-clean { border-color: #7eb87a; }
+  [data-state="3"] .vg-bubble-clean code { color: #7eb87a; }
+
+  .vg-gate {
+    position: absolute;
+    top: 70px;
+    left: 46%;
+    width: 84px;
+    height: 120px;
+    border: 1px solid rgba(245, 240, 230, 0.3);
+    background: rgba(245, 240, 230, 0.04);
+  }
+
+  .vg-bar {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 8px;
+    background: #7eb87a;
+    transform: scaleX(0.2);
+    transform-origin: left;
+    transition: transform 0.5s ease;
+  }
+
+  .vg-bar-1 { top: 18px; }
+  .vg-bar-2 { top: 46px; }
+  .vg-bar-3 { top: 74px; }
+
+  [data-state="1"] .vg-bar,
+  [data-state="2"] .vg-bar,
+  [data-state="3"] .vg-bar { transform: scaleX(1); }
+
+  [data-state="0"] .vg-bar { background: #e7a17f; }
+
+  .vg-gate-label {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #b9b0a0;
+    font-size: 11px;
+  }
+
+  .vg-forward,
+  .vg-back {
+    position: absolute;
+    width: 120px;
+    color: rgba(245, 240, 230, 0.35);
+  }
+
+  .vg-forward { top: 122px; left: 30%; }
+  .vg-back { top: 158px; left: 30%; opacity: 0; }
+
+  [data-state="0"] .vg-forward,
+  [data-state="3"] .vg-forward { color: #e7a17f; }
+  [data-state="2"] .vg-back { opacity: 1; color: #e7a17f; animation: dash 1.4s linear infinite; }
+
+  .vg-result {
+    position: absolute;
+    top: 76px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border: 1px solid rgba(245, 240, 230, 0.25);
+    background: rgba(245, 240, 230, 0.05);
+    font-size: 13px;
+  }
+
+  .vg-result-icon {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border-radius: 50%;
+    background: #e7a17f;
+    color: #1d1b17;
+    font-weight: 700;
+  }
+
+  [data-state="3"] .vg-result-icon { background: #7eb87a; }
+
+  .vg-loop-note {
+    position: absolute;
+    right: 24px;
+    bottom: 46px;
+    width: 210px;
+    color: #b9b0a0;
+    font-size: 12px;
+    line-height: 1.7;
+    text-align: right;
+  }
+
+  .vg-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid rgba(245, 240, 230, 0.12);
+  }
+
+  .vg-tab {
+    padding: 11px 8px;
+    border: 0;
+    border-right: 1px solid rgba(245, 240, 230, 0.08);
+    background: transparent;
+    color: #9d9587;
+    font-family: var(--sans);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .vg-tab:last-child { border-right: 0; }
+  .vg-tab.is-active { background: rgba(231, 161, 127, 0.16); color: #f5f0e6; }
+
+  @keyframes wiggle {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  @keyframes dash {
+    to { stroke-dashoffset: -20; }
+  }
+
+  @media (max-width: 720px) {
+    .vg-stage { height: 330px; }
+    .vg-lane { top: 52px; left: 16px; width: calc(100% - 32px); }
+    .vg-bubble { width: 100%; }
+    .vg-gate { top: 160px; left: 50%; transform: translateX(-50%); }
+    .vg-forward { top: 184px; left: 14%; width: 90px; }
+    .vg-back { top: 220px; left: 14%; width: 90px; }
+    .vg-result { top: 258px; left: 16px; right: 16px; }
+    .vg-loop-note { display: none; }
+    .vg-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

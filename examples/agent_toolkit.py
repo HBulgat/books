@@ -13,7 +13,7 @@ import uuid
 SEARCH_STATE = {"calls": 0}
 
 
-def fake_search(query: str) -> str:
+def fake_search(query):
     """模拟一个偶尔超时的搜索接口。"""
     SEARCH_STATE["calls"] += 1
     if SEARCH_STATE["calls"] <= 2:
@@ -21,10 +21,10 @@ def fake_search(query: str) -> str:
     return f"找到关于「{query}」的 3 条结果"
 
 
-DELETED: set[str] = set()
+DELETED = set()
 
 
-def delete_file(path: str) -> str:
+def delete_file(path):
     """模拟删除文件。重复删除同一个路径时直接跳过。"""
     if path in DELETED:
         return f"已删除过 {path}，跳过重复执行"
@@ -48,10 +48,10 @@ CONFIRM_REQUIRED = {"delete_file"}
 # ---------------------------------------------------------------------------
 # 2. 调用日志：每一步都能回头查
 # ---------------------------------------------------------------------------
-TRACE: list[dict] = []
+TRACE = []
 
 
-def log(event: str, **fields) -> None:
+def log(event, **fields):
     TRACE.append({"event": event, **fields})
     print(f"[{event}] " + " ".join(f"{k}={v}" for k, v in fields.items()))
 
@@ -59,13 +59,7 @@ def log(event: str, **fields) -> None:
 # ---------------------------------------------------------------------------
 # 3. 统一外壳：校验参数、重试、幂等、人工确认
 # ---------------------------------------------------------------------------
-def call_tool(
-    name: str,
-    args: dict,
-    *,
-    human_confirmed: bool = False,
-    max_retries: int = 3,
-) -> str:
+def call_tool(name, args, human_confirmed=False, max_retries=3):
     call_id = uuid.uuid4().hex[:8]
 
     if name not in TOOLS:

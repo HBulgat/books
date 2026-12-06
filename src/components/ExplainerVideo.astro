@@ -10,7 +10,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
 <figure class="ev-player" data-ev-player data-episode={episode} aria-labelledby={`${uid}-title`}>
   <div class="ev-top">
-    <span class="ev-badge">原创动画讲解</span>
+    <span class="ev-badge">流程动画</span>
     <figcaption id={`${uid}-title`} class="ev-title">{title}</figcaption>
   </div>
 
@@ -23,7 +23,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
   </div>
 
   <div class="ev-subtitle-bar" aria-live="polite">
-    <p class="ev-subtitle" data-ev-sub>点击上方“播放”，看完整动态演示</p>
+    <p class="ev-subtitle" data-ev-sub>点播放，看一遍流程</p>
   </div>
 
   <div class="ev-controls">
@@ -641,7 +641,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       ctx.fill(); ctx.stroke();
 
       ctx.fillStyle = accent; ctx.font = "600 12px monospace"; ctx.textAlign = "center";
-      ctx.fillText(t < 14.5 ? "WHILE STEP <= MAX_STEPS" : "LOOP DONE ✓", 318, 96);
+      ctx.fillText(t < 14.5 ? "循环里：最多 8 步" : "信息齐了 ✓", 318, 96);
       ctx.fillStyle = cream; ctx.font = "600 17px sans-serif";
       ctx.fillText("LLM 大脑 + Loop", 318, 134);
       ctx.fillStyle = muted; ctx.font = "12px sans-serif";
@@ -653,7 +653,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       roundRect(ctx, 256, 180, 124, 22, 4);
       ctx.fill();
       ctx.fillStyle = cream; ctx.font = "11px monospace";
-      ctx.fillText(`Step ${stepNum} / 6`, 318, 195);
+      ctx.fillText(`Step ${stepNum} / 8`, 318, 195);
 
       if (t >= 0.5 && t < 15.0) {
         const p = (t * 1.4) % 1;

@@ -6,7 +6,7 @@
 from itertools import count
 
 
-def bigrams(text: str) -> set[str]:
+def bigrams(text):
     """中文没有空格，用相邻两字做一个粗糙的分词。"""
     if len(text) < 2:
         return {text} if text else set()
@@ -14,16 +14,16 @@ def bigrams(text: str) -> set[str]:
 
 
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self):
         self._ids = count(1)
-        self.items: list[dict] = []
+        self.items = []
 
-    def add(self, text: str, tags: tuple[str, ...] = ()) -> dict:
+    def add(self, text, tags=()):
         item = {"id": next(self._ids), "text": text, "tags": list(tags)}
         self.items.append(item)
         return item
 
-    def search(self, query: str, limit: int = 3) -> list[dict]:
+    def search(self, query, limit=3):
         query_tokens = bigrams(query)
         scored = []
         for item in self.items:
@@ -35,7 +35,7 @@ class MemoryStore:
         return [item for _, item in scored[:limit]]
 
 
-def summarize(history: list[dict], keep_from: int = 4) -> str:
+def summarize(history, keep_from=4):
     """把较早的对话压成几行摘要。真实项目里这一步会调 LLM。"""
     older = history[:-keep_from]
     lines = []
@@ -46,12 +46,7 @@ def summarize(history: list[dict], keep_from: int = 4) -> str:
     return "早先对话摘要：\n" + "\n".join(lines)
 
 
-def build_context(
-    goal: str,
-    history: list[dict],
-    store: MemoryStore,
-    recent_n: int = 4,
-) -> list[dict]:
+def build_context(goal, history, store, recent_n=4):
     """拼出这一轮真正送给模型的消息。"""
     messages = [{"role": "system", "content": "你是一个记得住用户偏好的助手。"}]
 

@@ -1,16 +1,8 @@
-"""
-从零手搓一个极简 AI Agent：Agent = LLM + Loop + Plugin
-无需安装任何第三方库（仅用 Python 标准库）。
+"""一个最小 Agent：模型下指令，程序执行工具，再把结果带回来。
 
-运行方式：
-1. 零配置体验（内置模拟决策）：
-   python3 examples/mini_agent.py
-
-2. 接入真实大模型（OpenAI 兼容接口）：
-   export OPENAI_API_KEY="你的key"
-   # 可选：export OPENAI_BASE_URL="https://api.openai.com/v1"
-   # 可选：export OPENAI_MODEL="gpt-4o-mini"
-   python3 examples/mini_agent.py
+运行：
+1. 零配置演示：python3 examples/mini_agent.py
+2. 接真实模型：先设置 OPENAI_API_KEY，再运行上面的命令
 """
 
 import json
@@ -18,77 +10,68 @@ import os
 import urllib.request
 
 
-# ==========================================
-# 1. Plugin 层：给 Agent 挂载可插拔能力
-# ==========================================
-def plugin_weather(city: str) -> str:
-    """查询城市天气"""
+def plugin_weather(city):
     fake_db = {
-        "杭州": "11°C~19°C，多云转小雨，东北风 3 级",
-        "北京": "2°C~10°C，晴，北风 4 级",
+        "杭州": "11°C~19°C，多云转小雨",
+        "北京": "2°C~10°C，晴",
     }
     if city not in fake_db:
-        return f"Error: 未找到城市 '{city}'，可选城市: {list(fake_db.keys())}"
+        return f"Error: 未找到 '{city}'"
     return fake_db[city]
 
 
-def plugin_calc(expression: str) -> str:
-    """精确计算数学表达式"""
-    try:
-        return str(eval(expression, {"__builtins__": {}}, {}))
-    except Exception as e:
-        return f"Error: 计算失败 ({e})"
+def plugin_calc(expression):
+    table = {"19 - 11": 8}
+    if expression not in table:
+        return f"Error: 这个演示只支持 {list(table)}"
+    return str(table[expression])
 
 
-PLUGINS = {
-    "weather": plugin_weather,
-    "calc": plugin_calc,
-}
+PLUGINS = {"weather": plugin_weather, "calc": plugin_calc}
 
-PLUGIN_DESCRIPTIONS = """
-你可以调用以下 Plugin（每次选一个，或直接给出最终答案）：
-1. weather(city: str) -> 查询城市天气
-2. calc(expression: str) -> 计算数学表达式，如 "19 - 11"
+PLUGIN_DESCRIPTIONS = """你可以调用以下工具，每次选一个：
+1. weather(city)：查天气，例如 city="杭州"
+2. calc(expression)：算算式，目前只支持 "19 - 11"
 
-请严格返回以下两种 JSON 之一，不要输出多余文字：
-- 调用插件：{"type": "call", "plugin": "插件名", "args": {...}}
-- 给出最终答复：{"type": "final", "content": "给用户的最终回答"}
+只返回下面两种格式之一，不要写解释：
+{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
+{"type": "final", "content": "给用户的回答"}
 """.strip()
 
 
-# ==========================================
-# 2. LLM 层：支持零配置 Mock 模式，也支持真实 API
-# ==========================================
-def mock_llm(messages: list[dict]) -> dict:
-    obs_count = len([m for m in messages if m["role"] == "plugin"])
-    if obs_count == 0:
-        return {"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}  # 故意错字演示纠错
-    if obs_count == 1:
+def mock_llm(messages):
+    done = 0
+    for m in messages:
+        if m["role"] == "plugin":
+            done += 1
+
+    if done == 0:
+        return {"type": "call", "plugin": "weather", "args": {"city": "杭洲"}}
+    if done == 1:
         return {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
-    if obs_count == 2:
+    if done == 2:
         return {"type": "call", "plugin": "calc", "args": {"expression": "19 - 11"}}
     return {
         "type": "final",
-        "content": "杭州明天 11~19°C 多云转小雨，昼夜温差 8°C，非常适合穿防风风衣并记得带伞。",
+        "content": "杭州 11~19°C，有雨，温差 8°C，带伞。",
     }
 
 
-def real_llm(messages: list[dict]) -> dict:
+def real_llm(messages):
     api_key = os.environ["OPENAI_API_KEY"]
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
     api_messages = [{"role": "system", "content": PLUGIN_DESCRIPTIONS}]
     for msg in messages:
-        role = "user" if msg["role"] in ("user", "plugin") else "assistant"
-        prefix = "[Plugin 返回] " if msg["role"] == "plugin" else ""
-        api_messages.append({"role": role, "content": prefix + msg["content"]})
+        role = "assistant" if msg["role"] == "assistant" else "user"
+        api_messages.append({"role": role, "content": msg["content"]})
 
     payload = json.dumps({
         "model": model,
         "messages": api_messages,
         "response_format": {"type": "json_object"},
-        "temperature": 0.2,
+        "temperature": 0,
     }).encode("utf-8")
 
     req = urllib.request.Request(
@@ -104,48 +87,39 @@ def real_llm(messages: list[dict]) -> dict:
     return json.loads(data["choices"][0]["message"]["content"])
 
 
-def call_llm(messages: list[dict]) -> dict:
+def call_llm(messages):
     if os.environ.get("OPENAI_API_KEY"):
         return real_llm(messages)
     return mock_llm(messages)
 
 
-# ==========================================
-# 3. Loop 层：极简、稳定、带安全保护的调度循环
-# ==========================================
-def run_agent(user_goal: str, max_steps: int = 8) -> str:
+def run_agent(user_goal, max_steps=8):
     messages = [{"role": "user", "content": user_goal}]
 
     for step in range(1, max_steps + 1):
-        try:
-            decision = call_llm(messages)
-        except Exception as e:
-            return f"Error: 调用 LLM 失败 ({e})"
+        decision = call_llm(messages)
 
-        if decision.get("type") == "final":
-            return decision.get("content", "")
+        if decision["type"] == "final":
+            return decision["content"]
 
-        name = decision.get("plugin", "")
-        args = decision.get("args", {})
-        print(f"[Step {step}] 调用 Plugin: {name}({args})")
-
-        if name not in PLUGINS:
-            obs = f"Error: 未知 Plugin '{name}'，可用: {list(PLUGINS.keys())}"
+        name = decision["plugin"]
+        args = decision["args"]
+        if name in PLUGINS:
+            obs = PLUGINS[name](**args)
         else:
-            try:
-                obs = PLUGINS[name](**args)
-            except Exception as e:
-                obs = f"Error: Plugin 执行异常 ({e})"
+            obs = f"Error: 未知工具 {name}"
 
-        print(f"[Step {step}] Plugin 返回: {obs}")
-        messages.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+        print(f"[Step {step}] {name}({args}) -> {obs}")
+        messages.append({
+            "role": "assistant",
+            "content": json.dumps(decision, ensure_ascii=False),
+        })
         messages.append({"role": "plugin", "content": str(obs)})
 
-    return "已达到最大执行步数（max_steps），任务提前终止。"
+    return "达到最大步数，提前结束。"
 
 
 if __name__ == "__main__":
-    mode = "真实大模型模式" if os.environ.get("OPENAI_API_KEY") else "零配置本地演示模式"
-    print(f"=== 启动 Mini Agent ({mode}) ===\n")
-    answer = run_agent("杭州明天适合穿风衣吗？顺便帮我算一下昼夜温差。")
-    print("\n最终回复:", answer)
+    mode = "真实模型" if os.environ.get("OPENAI_API_KEY") else "本地演示"
+    print(f"=== Mini Agent（{mode}）===\n")
+    print("最终回复:", run_agent("杭州明天适合穿风衣吗？"))

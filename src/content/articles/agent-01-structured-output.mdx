@@ -17,112 +17,143 @@ references:
 import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
+import ValidationGate from "../../components/ValidationGate.astro";
 
-上一篇的 Mini Agent 跑起来之后，最先教我做人的地方，是它默认模型每次都只吐合法 JSON。
-
-真接上接口，常见输出是这样的：
+上一篇我们让 `call_llm()` 直接返回字典，是为了先把循环跑通。真接上模型，它返回的是一段文字，比如：
 
 ```text
 好的，我查一下天气：{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}
 ```
 
-前半句很礼貌，但 `json.loads` 当场罢工。Loop 里下一行 `decision["type"]` 跟着一起炸。所以这一篇只解决一件事：在模型和 Loop 之间加一道门。格式对了才放行，不对就请模型重写一次。
+前面多了句客套话，`json.loads` 就转不成字典。`json.loads` 就是把 JSON 文字变成 Python 字典的函数。
+
+这一篇加一道门：**先检查格式，对了才放行；不对就把错误还给模型，让它重写一次。**
 
 <ChoiceLab
-  eyebrow="先看一眼"
+  eyebrow="来判断题"
   title="哪段输出能直接进 Loop？"
   prompt="下面四段都是模型可能吐出来的东西，只有一段能直接交给上一版的 run_agent。"
   options={[
-    { label: "A. 好的，我查一下：{...}", result: "不行。前面多了客套话，json.loads 会直接报错。" },
-    { label: 'B. {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}', result: "可以。字段齐全，插件名和参数都对。" },
-    { label: 'C. {"type": "call", "plugin": "weather", "args": "杭州"}', result: "不行。args 应该是对象，不是字符串。" },
-    { label: 'D. {"type": "final"}', result: "不行。少了 content，后面取内容时会 KeyError。" },
+    { label: "A. 好的，我查一下：{...}", result: "不行。前面多了客套话，json.loads 会报错。" },
+    { label: 'B. {"type": "call", "plugin": "weather", "args": {"city": "杭州"}}', result: "可以。字段齐全，工具名和参数都对。" },
+    { label: 'C. {"type": "call", "plugin": "weather", "args": "杭州"}', result: "不行。args 应该是一个大括号包住的对象，不是单独一串文字。" },
+    { label: 'D. {"type": "final"}', result: "不行。少了 content，取最终回答时会出错。" },
   ]}
 />
 
-## 先把协议写死
+<ValidationGate />
 
-提示词里写“请返回 JSON”远远不够。人都会看漏字段，模型也会。与其祈祷，不如把可接受的形状定死：
+## 什么才算格式对
+
+提示词里写“请返回 JSON”不够。人都会看漏字段，模型也会。先把规则列出来：
 
 <StepFlow
-  eyebrow="四道约束"
-  title="一个决策必须长什么样"
+  eyebrow="四个条件"
+  title="一个决策的合格标准"
   steps={[
     { title: "只有两种 type", body: "call 表示要调工具，final 表示任务结束。出现第三种值一律判无效。" },
     { title: "字段不能多也不能少", body: "call 只准 type、plugin、args 三个字段；final 只准 type、content 两个字段。" },
-    { title: "插件名走白名单", body: "模型编出一个 weather_v2 也不怕，不在 PLUGINS 里就拒绝。" },
-    { title: "参数对上签名", body: "weather 要 city，calc 要 expression。少一个、多一个、值不是字符串，都打回重写。" },
+    { title: "工具名走白名单", body: "模型编出一个 weather_v2 也不怕，不在 PLUGINS 里就拒绝。" },
+    { title: "参数对上清单", body: "weather 要 city，calc 要 expression。少一个、多一个、值不是文字，都打回重写。" },
   ]}
-  hint="这几条其实就是一份手写版 JSON Schema：规则不大，但足够把 Loop 救下来。"
+  hint="这些规则合起来，就是一份手写的格式清单。大的项目里会用 JSON Schema 写得更细。"
 />
 
-有些接口提供 `json_object` 或更严格的 schema 模式，它们能降低出错率。但接口那头再稳，也挡不住模型偶尔多嘴。自己的校验器还是得留着。
-
-## 校验器其实就二十来行
-
-我们没有引入 `jsonschema` 这类依赖，直接在 Python 里把规则写出来。够用，而且一眼能看完：
+先补一个字典，说明每个工具要什么参数：
 
 ```python
-def validate_decision(raw: str) -> tuple[dict | None, str]:
+PLUGIN_ARGS = {
+    "weather": ["city"],
+    "calc": ["expression"],
+}
+```
+
+这里用列表存参数名，读起来最直观。
+
+有的模型接口提供 `json_object` 之类的选项，能让它更愿意吐 JSON。但接口那头再稳，也挡不住模型偶尔多嘴。自己的检查还是得留着。
+
+## 校验器一步步写
+
+校验器做的事，就是按上面的清单逐条问。我们不用额外装包，直接用 Python 写：
+
+```python
+def validate_decision(raw):
     try:
         decision = json.loads(raw)
     except json.JSONDecodeError:
         return None, "不是合法的 JSON"
 
-    if not isinstance(decision, dict):
-        return None, "顶层必须是对象"
+    if type(decision) is not dict:
+        return None, "顶层必须是一个大括号包住的对象"
 
     kind = decision.get("type")
+
     if kind == "final":
-        if set(decision) != {"type", "content"}:
+        if len(decision) != 2 or "content" not in decision:
             return None, "final 只能有 type 和 content"
-        if not isinstance(decision["content"], str):
-            return None, "content 必须是字符串"
+        if type(decision["content"]) is not str:
+            return None, "content 必须是文字"
         return decision, ""
 
     if kind == "call":
-        if set(decision) != {"type", "plugin", "args"}:
+        if len(decision) != 3 or "plugin" not in decision or "args" not in decision:
             return None, "call 只能有 type、plugin、args"
+
         name = decision["plugin"]
         if name not in PLUGINS:
-            return None, f"未知插件 {name}"
-        if not isinstance(decision["args"], dict):
-            return None, "args 必须是对象"
-        expected = set(PLUGIN_ARGS[name])
-        if set(decision["args"]) != expected:
-            return None, f"{name} 的参数应为 {sorted(expected)}"
-        if not all(isinstance(decision["args"][key], str) for key in expected):
-            return None, "参数值必须是字符串"
+            return None, f"未知工具 {name}"
+
+        args = decision["args"]
+        if type(args) is not dict:
+            return None, "args 必须是一个大括号包住的对象"
+
+        expected = PLUGIN_ARGS[name]
+        for key in expected:
+            if key not in args:
+                return None, f"{name} 缺少参数 {key}"
+        if len(args) != len(expected):
+            return None, f"{name} 的参数应该是 {expected}"
+        for key in expected:
+            if type(args[key]) is not str:
+                return None, "参数值必须是文字"
         return decision, ""
 
     return None, "type 只能是 call 或 final"
 ```
 
-返回两个值：一个是校验后的决策，一个是出错原因。Loop 只看第一个；有错时把第二个塞回上下文。
+几个地方说明一下：
+
+- `len(decision)` 数的是字典里有几个键。
+- `type(x) is not dict` 是在问“x 是不是一个大括号包住的对象”。
+- `for key in expected` 把清单里的参数名一个一个拿出来检查。
+
+函数返回两个东西：校验后的决策，以及出错原因。没出错时第二个是空字符串。
 
 ## 脏输出别急着扔
 
 以前遇到脏输出，只能让用户重问。现在可以把错误当成一条新消息还给它：
 
 ```python
-def repair_message(raw: str, error: str) -> dict:
+def repair_message(raw, error):
     return {
         "role": "repair",
         "content": f"上次输出不合法：{error}\n原始输出：{raw}\n请只返回合法 JSON，不要解释。",
     }
 ```
 
-这一步很管用，因为它把“格式错误”变成了模型能看见的反馈。模型下一轮知道自己错在哪，往往会直接改对。
+`role` 只是我们贴的标签。真接接口时，把这条当成 `user` 消息发出去就行。
 
-但别让这件事无限发生。重写也算一步，统一受 `max_steps` 管着；连续两三次都写不对，就停，不要默默烧 token。
+模型下一轮知道自己错在哪，往往会直接改对。但别让它无限改。改写也算一步，统一受 `max_steps` 管着；连续几次还写不对，就停，别花冤枉钱。
+
+token 是模型按字数计费的单位，中文一个字大致接近一个 token。这里先按“字数”理解就够了。
 
 ## 死循环通常是设计出来的
 
-模型乱说是一种麻烦，Loop 自己转圈是另一种。示例里加了三道很朴素的保险：
+模型乱说是一种麻烦，Loop 自己转圈是另一种。示例里加了三道保险：
 
 - **步数上限**：`for step in range(1, max_steps + 1)`，到点就停。
-- **重复动作指纹**：把决策序列化成字符串放进 `seen`，同一个动作再来一次就结束。
-- **工具错误当观察**：插件抛异常不往外冒，变成 `Error: ...` 塞回上下文，让模型自己决定换不换参数。
+- **重复动作拦截**：把决策变成字符串放进 `seen`，同一个动作再来一次就结束。
+- **工具错误当观察**：工具报错不往外冒，变成 `Error: ...` 放回对话里。
 
 ```python
 fingerprint = json.dumps(decision, ensure_ascii=False, sort_keys=True)
@@ -131,44 +162,21 @@ if fingerprint in seen:
 seen.add(fingerprint)
 ```
 
-这三行看起来不起眼，但真跑长任务时，能省掉大量“模型反复调用同一个错误工具”的荒唐场面。
+`seen` 就是一个装字符串的集合，只是不允许重复。`sort_keys=True` 让字典顺序不影响比较结果。
 
-## 参数校验不只是模型那头的事
+## 工具那头也别太随便
 
-模型这边管住了，工具自己也不能太随便。比如计算器插件常见写法是用 `eval`，清空 `__builtins__` 看着安全，其实靠对象属性链还能绕出去。
+计算器常见的写法是用 `eval`，把字符串当代码跑。这样很危险，因为模型传来的东西不能全信。
 
-更稳的做法是把表达式解析成语法树，只放行认识的节点：
+更稳的做法是：先让 Python 把算式拆成小块，再只放行认识的那几种。比如 `19 - 11` 会被拆成“数字 19、减号、数字 11”。
 
 ```python
-def safe_calc(expression: str) -> str:
-    if len(expression) > 80:
-        raise ValueError("表达式太长")
+import ast
 
-    ops = {
-        ast.Add: operator.add,
-        ast.Sub: operator.sub,
-        ast.Mult: operator.mul,
-        ast.Div: operator.truediv,
-    }
-
-    def walk(node):
-        if isinstance(node, ast.Expression):
-            return walk(node.body)
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            return node.value
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
-            return -walk(node.operand)
-        if isinstance(node, ast.BinOp) and type(node.op) in ops:
-            left, right = walk(node.left), walk(node.right)
-            if isinstance(node.op, ast.Div) and right == 0:
-                raise ValueError("不能除以 0")
-            return ops[type(node.op)](left, right)
-        raise ValueError("只支持数字和 + - * /")
-
-    return str(walk(ast.parse(expression, mode="eval")))
+tree = ast.parse("19 - 11", mode="eval")
 ```
 
-白名单的好处是：模型就算硬塞一段 `__import__('os')` 进来，也过不了语法树这一关。
+`mode="eval"` 的意思是“只解析一个算式，不是一整段程序”。完整代码里只认数字和 `+ - * /`，其他形状一律拒掉。模型就算硬塞一段奇怪的代码进来，也过不了这一关。
 
 ## 完整代码
 
@@ -189,4 +197,4 @@ def safe_calc(expression: str) -> str:
 最终回复: 杭州 11~19°C，温差 8°C，带把伞。
 ```
 
-这篇写完之后，Agent 的稳定性就不再全靠模型心情了。下一篇聊工具本身：超时怎么办、什么时候重试、哪些操作必须先问人一句。
+现在模型说话有门了，工具出错怎么办还没细说。下一篇讲超时、重试和危险操作。

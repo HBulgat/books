@@ -1,6 +1,6 @@
 ---
 title: "从 ReAct 到技能插件：Agent 怎么把活拆开"
-description: "工具有了，记忆也有了。接下来是决定先干什么：ReAct 轨迹、计划执行，以及什么时候才真的需要多个 Agent。"
+description: "工具有了，记忆也有了。接下来是决定先干什么：ReAct 轨迹、技能插件，以及什么时候才真的需要多个 Agent。"
 pubDate: 2026-12-05
 tags: ["AI Agent", "Python", "工程实践"]
 category: "agent"
@@ -22,25 +22,25 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
-前面几篇的 Agent，基本是“来一个工具调一个工具”。短任务够用，任务一长就容易乱：查了天气忘了算温差，算了温差又忘了用户原始问题是什么。
+前面几篇的 Agent，基本是“来一个工具调一个工具”。短任务够用，任务一长就容易乱：用户问了一个大问题，它不知道该先查资料，还是先算数，还是直接回答。
 
 缺的不是工具，是**先干什么、后干什么**。
 
 <ChoiceLab
-  eyebrow="先看一眼"
-  title="什么任务值得拆成多个 Agent？"
-  prompt="下面四种情况，哪一种最需要编排器加多个工人？"
+  eyebrow="做个选择题"
+  title="什么任务值得拆给多个 Agent？"
+  prompt="下面四种情况，哪一种最需要中间一个人拆任务、再分给别人？"
   options={[
-    { label: "A. 写大纲 → 检查 → 写正文", result: "不用。步骤固定，串成链就行，多 Agent 只是增加开销。" },
-    { label: "B. 同时改十几个文件，改哪些事先不知道", result: "适合。编排器看仓库后动态拆任务，再派给工人。" },
+    { label: "A. 写大纲 → 检查 → 写正文", result: "不用。步骤固定，串成链就行。" },
+    { label: "B. 同时改十几个文件，改哪些事先不知道", result: "适合。先有人看完整体再分活。" },
     { label: "C. 回答‘今天几号’", result: "完全不用。一次模型调用就够了。" },
-    { label: "D. 客服问题分流", result: "用路由就行，分类后走不同流程，不必上工人。" },
+    { label: "D. 客服问题分流", result: "先分类再走不同流程就行，不必拆给多人。" },
   ]}
 />
 
 ## ReAct：边想边干
 
-ReAct 这个名字来自 *Reasoning + Acting*。它把每一步拆成三段：
+ReAct 来自 *Reasoning + Acting*，就是把“想”和“做”放在一个循环里。每一步留下三段记录：
 
 ```text
 Thought:     先查天气，别凭感觉说。
@@ -48,70 +48,90 @@ Action:      weather(city="杭州")
 Observation: 杭州 明天 11°C~19°C，多云转小雨
 ```
 
-然后拿观察继续想下一步，直到能给出答案。
+这三段合起来叫一条**轨迹**。看 `Thought` 知道它为什么这么做，看 `Observation` 知道工具返回了什么。出问题也好回头查。
 
-这个循环的好处是，**理由和证据都留在轨迹里**。模型不该调用什么工具，看 Thought 就知道；结果对不对，看 Observation 就知道。相比直接吐一个工具调用，排查起来轻松很多。
+这个写法出自 2022 年的论文《ReAct: Synergizing Reasoning and Acting in Language Models》。
 
-ReAct 出自 2022 年的论文《ReAct: Synergizing Reasoning and Acting in Language Models》，后来不少 Agent 框架都是它的变体。
+## 先列计划，还是边走边想
 
-## 计划执行和 ReAct 不是一回事
-
-两种常见做法，别混着用：
+两种常见做法：
 
 <StepFlow
-  eyebrow="两条路线"
-  title="先列计划，还是边走边想"
+  eyebrow="两种做法"
+  title="计划和执行怎么安排"
   steps={[
-    { title: "ReAct", body: "每一步都重新判断。适合路径不确定、要根据观察随时改主意的任务。" },
-    { title: "Plan-and-Execute", body: "先一次性列出步骤，再逐步执行。适合步骤清楚、不想中途跑偏的任务。" },
-    { title: "混合", body: "先给一个粗计划，执行时仍允许 ReAct 式调整。实际项目里最常见。" },
+    { title: "ReAct", body: "每一步都重新判断。适合路径不确定、要根据结果随时改主意的任务。" },
+    { title: "Plan-and-Execute", body: "先列好步骤，再一步步做。适合步骤清楚、不想中途跑偏的任务。" },
+    { title: "先粗后细", body: "先给个粗计划，执行时允许调整。项目里常见，但初学先掌握前两种。" },
   ]}
-  hint="计划写得越细，越经不起意外；写得越粗，越依赖模型临场判断。"
+  hint="示例里的步骤是写死的，为了让轨迹看得清楚。真实项目里可以由模型在规则内生成。"
 />
 
-示例里的技能用了写死的步骤，看起来像纯计划执行。这是为了把轨迹打出来看得清楚。真实项目里，步骤可以由模型在技能约束内生成。
+## 技能插件就是一份固定做法
 
-## 技能插件就是一份可复用的 SOP
+把一类任务的做法打包，下次遇到同类问题直接拿来用。这里说的技能，就是一份**固定做法清单**，也叫 SOP。
 
-把一类任务的做法打包，下次遇到同类问题直接拿来用。一个技能至少包含三样东西：
+一个技能包含这些：
 
 ```python
 "weather_report": {
     "description": "查天气、算温差，再给一句穿衣建议",
-    "keywords": ("天气", "穿", "温度", "伞", "温差"),
+    "keywords": ["天气", "穿", "温度", "伞", "温差"],
     "steps": [
-        {"thought": "先查天气，别凭感觉说。", "tool": "weather", "args": {"city": "杭州"}},
-        {"thought": "有了温度范围，再算昼夜温差。", "tool": "calc", "args": {"expression": "19 - 11"}},
+        {"thought": "先查天气。", "tool": "weather", "args": {"city": "杭州"}},
+        {"thought": "有了温度范围，再算温差。", "tool": "calc", "args": {"expression": "19 - 11"}},
     ],
     "final": "杭州 11~19°C，温差 8°C。穿件风衣，带伞。",
 }
 ```
 
-`description` 给模型看，`keywords` 给路由器用，`steps` 是这套活的做法。换一个任务，就换一个技能，Loop 本身不用动。
+`description` 说明这个技能干什么，`keywords` 用来匹配用户问题，`steps` 是要做的动作，`final` 是最后的话。
 
-路由也不需要一上来就上模型。示例里用关键词打分，先把流程跑通：
+还要准备一个兜底技能。用户问的事不在清单里时，就走它：
 
 ```python
-def route(goal: str) -> str:
-    best_name, best_score = "general", 0
+"general": {
+    "description": "没有专用技能时的回答",
+    "keywords": [],
+    "steps": [],
+    "final": "这个问题我先按常识回答。",
+}
+```
+
+## 路由：先分类，再分派
+
+“路由”在这里就是分类分发。示例里用关键词打分，不用模型也能跑：
+
+```python
+def route(goal):
+    best_name = "general"
+    best_score = 0
+
     for name, skill in SKILLS.items():
-        score = sum(1 for word in skill["keywords"] if word in goal)
+        score = 0
+        for word in skill["keywords"]:
+            if word in goal:
+                score += 1
         if score > best_score:
-            best_name, best_score = name, score
+            best_name = name
+            best_score = score
+
     return best_name
 ```
 
-分类错了再换成模型判断也不迟。别为了“看起来高级”把简单路由复杂化。
+`SKILLS.items()` 把每个技能的名字和内容一对一对拿出来。用户问题里出现一个关键词，就加一分。分数最高的那个技能胜出；一个都没匹配上，就返回 `general`。
+
+以后可以把这段换成模型判断，先把流程跑通更重要。
 
 ## 什么时候才需要多个 Agent
 
-多 Agent 最常见的模式是编排器加工人：一个 Agent 拆任务，几个工人各自执行，最后汇总。
+多 Agent 常见的模式是编排器加工人：一个人拆任务，几个工人各自做，最后汇总。
 
-适合的情况是**子任务事先说不清**。比如改一个代码仓库，要动哪些文件、每个文件怎么改，得看过才知道。
+只在**子任务事先说不清**时才值得这么做。比如改代码仓库，要动哪些文件、每个文件怎么改，得看过才知道。
 
-不适合的情况更多：步骤固定的流水线、简单问答、分类明确的任务。这些用一个 Agent 加几个工具就能做。Anthropic 在《Building effective agents》里的建议很直接：先找最简单的可行方案，复杂度是最后手段。
+步骤固定的流水线、简单问答、分类明确的任务，用一个 Agent 加几个工具就够。Anthropic 在《Building effective agents》里的建议也是：先把简单方案用透，再考虑加复杂度。
 
-还有一个细节容易被忽略：工人只把**简报**交回编排器，不要把完整对话记录全塞回去。否则编排器的上下文很快就被工人的流水账淹没。
+工人交回来的应该是简短结果，不是整段聊天记录。不然编排器自己也会被一堆话淹没。
 
 ## 完整代码
 
@@ -121,22 +141,22 @@ def route(goal: str) -> str:
   filename="agent_skills.py"
 />
 
-跑出来能看到完整的思路轨迹：
+跑起来是这样的：
 
 ```text
 选中技能：weather_report —— 查天气、算温差，再给一句穿衣建议
 
 Step 1
-  Thought:     先查天气，别凭感觉说。
+  Thought:     先查天气。
   Action:      weather({'city': '杭州'})
   Observation: 杭州 明天 11°C~19°C，多云转小雨
 
 Step 2
-  Thought:     有了温度范围，再算昼夜温差。
+  Thought:     有了温度范围，再算温差。
   Action:      calc({'expression': '19 - 11'})
   Observation: 8
 
 Final: 杭州 11~19°C，温差 8°C。穿件风衣，带伞。
 ```
 
-到这里，Agent 系列的主线已经齐了。最后一篇把它装进生产环境：MCP 协议、沙箱、流式输出和日志。
+最后一篇看怎么把这些东西接到 MCP 上，以及上线后要注意什么。

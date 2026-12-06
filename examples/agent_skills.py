@@ -6,22 +6,22 @@
 # ---------------------------------------------------------------------------
 # 1. 工具层
 # ---------------------------------------------------------------------------
-def weather(city: str) -> str:
+def weather(city):
     return f"{city} 明天 11°C~19°C，多云转小雨"
 
 
-def calc(expression: str) -> str:
+def calc(expression):
     values = {"19 - 11": 8, "3 + 5": 8}
     if expression not in values:
         return f"Error: 演示只支持 {list(values)}"
     return str(values[expression])
 
 
-def checklist(target: str) -> str:
+def checklist(target):
     return f"{target}: 发现 1 处未处理异常、2 处命名问题"
 
 
-def test(cmd: str) -> str:
+def test(cmd):
     return f"{cmd}: 23 passed, 1 skipped"
 
 
@@ -64,7 +64,7 @@ SKILLS = {
 }
 
 
-def route(goal: str) -> str:
+def route(goal):
     """用一个粗糙的关键词匹配模拟技能路由。真实项目里会让模型来选。"""
     best_name, best_score = "general", 0
     for name, skill in SKILLS.items():
@@ -77,7 +77,7 @@ def route(goal: str) -> str:
 # ---------------------------------------------------------------------------
 # 3. 执行层：Thought -> Action -> Observation 的 ReAct 轨迹
 # ---------------------------------------------------------------------------
-def run_skill(goal: str) -> str:
+def run_skill(goal):
     name = route(goal)
     skill = SKILLS[name]
     print(f"选中技能：{name} —— {skill['description']}\n")

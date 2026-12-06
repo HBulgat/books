@@ -42,11 +42,11 @@ TOOLS = [
 ALLOWED_SNIPPETS = {"ping": "print('pong')"}
 
 
-def tool_search(query: str) -> str:
+def tool_search(query):
     return f"找到关于「{query}」的 3 条资料"
 
 
-def tool_run_snippet(code: str) -> str:
+def tool_run_snippet(code):
     if code not in ALLOWED_SNIPPETS:
         return "Error: 这段代码不在白名单里"
     try:
@@ -61,7 +61,7 @@ def tool_run_snippet(code: str) -> str:
     return proc.stdout.strip() or proc.stderr.strip() or "(无输出)"
 
 
-def handle(request: dict) -> dict:
+def handle(request):
     method = request.get("method")
     request_id = request.get("id")
 
@@ -103,7 +103,7 @@ def handle(request: dict) -> dict:
     }
 
 
-def send(method: str, params: dict | None = None) -> dict:
+def send(method, params=None):
     request = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -117,7 +117,7 @@ def send(method: str, params: dict | None = None) -> dict:
     return response
 
 
-def stream_answer(text: str):
+def stream_answer(text):
     for part in text.split("。"):
         if not part:
             continue

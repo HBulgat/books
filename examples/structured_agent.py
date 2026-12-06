@@ -14,7 +14,7 @@ import urllib.request
 # ---------------------------------------------------------------------------
 # 1. 工具层：插件和它们各自接受的参数
 # ---------------------------------------------------------------------------
-def plugin_weather(city: str) -> str:
+def plugin_weather(city):
     fake_db = {
         "杭州": "11°C~19°C，多云转小雨",
         "北京": "2°C~10°C，晴",
@@ -24,7 +24,7 @@ def plugin_weather(city: str) -> str:
     return fake_db[city]
 
 
-def safe_calc(expression: str) -> str:
+def safe_calc(expression):
     """只放开数字和四则运算，不用 eval。"""
     if len(expression) > 80:
         raise ValueError("表达式太长")
@@ -54,7 +54,7 @@ def safe_calc(expression: str) -> str:
     return str(walk(ast.parse(expression, mode="eval")))
 
 
-def plugin_calc(expression: str) -> str:
+def plugin_calc(expression):
     try:
         return safe_calc(expression)
     except Exception as exc:
@@ -62,7 +62,7 @@ def plugin_calc(expression: str) -> str:
 
 
 PLUGINS = {"weather": plugin_weather, "calc": plugin_calc}
-PLUGIN_ARGS = {"weather": ("city",), "calc": ("expression",)}
+PLUGIN_ARGS = {"weather": ["city"], "calc": ["expression"]}
 
 PLUGIN_DESCRIPTIONS = """你是一个会调用工具的助手。
 可用插件：
@@ -80,7 +80,7 @@ PLUGIN_DESCRIPTIONS = """你是一个会调用工具的助手。
 # ---------------------------------------------------------------------------
 # 2. 模型层：先拿到原始文本，校验交给下面的门去做
 # ---------------------------------------------------------------------------
-def mock_llm(messages: list[dict]) -> str:
+def mock_llm(messages):
     outputs = [
         '好的，我查一下：{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
         '{"type": "call", "plugin": "weather", "args": {"city": "杭州"}}',
@@ -91,7 +91,7 @@ def mock_llm(messages: list[dict]) -> str:
     return outputs[min(index, len(outputs) - 1)]
 
 
-def real_llm(messages: list[dict]) -> str:
+def real_llm(messages):
     api_key = os.environ["OPENAI_API_KEY"]
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
@@ -121,7 +121,7 @@ def real_llm(messages: list[dict]) -> str:
     return data["choices"][0]["message"]["content"]
 
 
-def call_llm(messages: list[dict]) -> str:
+def call_llm(messages):
     if os.environ.get("OPENAI_API_KEY"):
         return real_llm(messages)
     return mock_llm(messages)
@@ -130,7 +130,7 @@ def call_llm(messages: list[dict]) -> str:
 # ---------------------------------------------------------------------------
 # 3. 校验层：模型输出先过这道门，再进 Loop
 # ---------------------------------------------------------------------------
-def validate_decision(raw: str) -> tuple[dict | None, str]:
+def validate_decision(raw):
     try:
         decision = json.loads(raw)
     except json.JSONDecodeError:
@@ -165,7 +165,7 @@ def validate_decision(raw: str) -> tuple[dict | None, str]:
     return None, "type 只能是 call 或 final"
 
 
-def repair_message(raw: str, error: str) -> dict:
+def repair_message(raw, error):
     return {
         "role": "repair",
         "content": f"上次输出不合法：{error}\n原始输出：{raw}\n请只返回合法 JSON，不要解释。",
@@ -175,9 +175,9 @@ def repair_message(raw: str, error: str) -> dict:
 # ---------------------------------------------------------------------------
 # 4. Loop 层：带格式修复、重复动作拦截和步数上限
 # ---------------------------------------------------------------------------
-def run_agent(user_goal: str, max_steps: int = 8) -> str:
+def run_agent(user_goal, max_steps=8):
     messages = [{"role": "user", "content": user_goal}]
-    seen: set[str] = set()
+    seen = set()
 
     for step in range(1, max_steps + 1):
         raw = call_llm(messages)
