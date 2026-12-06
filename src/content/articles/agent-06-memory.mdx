@@ -21,7 +21,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 <AgentDiagram kind="memory-layers" caption="图 6-1：Memory（硬盘抽屉）与 Context（当前桌面）的读写闭环" />
 
-## 为什么记忆要分成三层
+## 三层记忆架构
 
 实际工程里，如果把过去半年几千条聊天记录全放进一个地方，结果跟不加管理一样灾难。成熟的记忆通常按“远近和用途”分成三层：
 
@@ -29,7 +29,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 2. **情景摘要（Episodic Summary）**：把同一场对话里较早的轮次压成几行短句（比如“刚才核对了 Q3 报销，定下下周一提交”），既保留脉络又省下大量 Token。
 3. **长期语义记忆（Semantic Memory）**：用户的稳定偏好、身份、项目约定（比如“对花生过敏”“项目使用 Python 3.12”），脱离单次对话，持久化存在本地 JSON 或数据库里，每次提问按相关性检索出来。
 
-## 检索怎么做：先别一上来就装向量数据库
+## 本地持久化与双字检索
 
 很多教程一讲 Memory 就让你装向量数据库、部署 Embedding 模型。其实对于个人助理或中小项目，一个用户的长期记忆总共也就几百到两千条事实。
 
@@ -86,7 +86,7 @@ class MemoryStore:
 
 重点看 `add(text, key=...)` 里的冲突覆盖：如果上个月记录了 `{"key": "diet_cilantro", "text": "不吃香菜"}`，今天用户改口说“我现在开始吃香菜了”，只要用同一个 `key="diet_cilantro"` 写入，旧记忆就会被自动替换掉，避免两条自相矛盾的记忆同时躺在库里让模型精神分裂。
 
-## 把“读记忆”和“写记忆”都接进 Agent
+## 记忆读写闭环
 
 光有存储类还不够，记忆必须形成**“对话中写入 + 新对话读出”**的闭环：
 
@@ -126,7 +126,7 @@ def build_context(goal, history, recent_n=4):
     return messages
 ```
 
-## 什么该记，什么绝不能记
+## 写入边界与隐私过滤
 
 长期记忆不是垃圾桶，写进硬盘前必须卡住三条边界：
 

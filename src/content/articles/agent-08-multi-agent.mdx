@@ -19,7 +19,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 **工程上的第一原则是：能用“单 Agent + 多个工具”解决的，绝不拆成多 Agent。**
 
-## 真正需要多 Agent 的三个信号
+## 多 Agent 拆分信号
 
 只有遇到下面这三种情况，拆成多 Agent 才真正划算：
 
@@ -27,7 +27,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 2. **高度并行节省时间**：几个子任务彼此独立、互不依赖（比如同时分析 4 家公司的财报），用多线程并发跑完，总耗时能从 2 分钟压到 30 秒。
 3. **对抗评审（避免自己批改自己）**：让同一个模型在同一个对话里“自己写完方案又自己挑刺”，它往往顺着自己的惯性下不去手；新开一个只看“方案成品 + 评审红线”的独立 Critic Agent，更容易挑出真毛病。
 
-## 三种常见协作模式对比
+## 三种协作模式
 
 <AgentDiagram kind="multi-agent-patterns" caption="图 8-1：编排器-工人（左）与生成-评审循环（右）的信息流向" />
 
@@ -47,7 +47,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
   ]}
 />
 
-## 用 Python 实现“编排器 + 并发子 Agent + 全局预算”
+## 并发调度与预算熔断
 
 在代码里，“派发子 Agent”其实没有任何神秘之处——**把 `run_agent()` 本身包装成一个普通工具，注册给主 Agent 就行。**
 
@@ -108,7 +108,7 @@ def generate_and_review(task, max_rounds=3):
     return draft
 ```
 
-## 最容易踩的三个坑
+## 常见工程陷阱
 
 - **传话失真（Telephone Game）**：子 Agent 看不到主对话！主 Agent 派活时如果偷懒只写 `"帮我查一下那家公司的价格"`，子 Agent 根本不知道“那家公司”是谁，只能胡乱去搜。主 Agent 下发的每个子任务指令都必须**自包含（Self-contained）**——比如 `"查询阿里云杭州地域 ecs.g7.large 按量付费每小时人民币价格"`。
 - **把子 Agent 的过程全塞回主对话**：Worker 干活时搜了 10 次网页、报了 2 次错，这些中间过程绝对不能拼回主 `messages`，只交回**结论 + 关键数据或链接**。

@@ -26,14 +26,14 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 <AgentPluginSandbox />
 
-## 两种 Tool Calling 的底层区别
+## 两种调用协议对比
 
 很多初学者会误以为“原生 Tool Calling 是大模型在云端替我把函数跑了”。其实**两种写法都没有让模型自己跑代码**——真正执行函数的，永远是你本地那段 Python 代码。它们的区别只在**接口通信协议**：
 
 1. **提示词约定 JSON**：把工具说明书全塞进 `system` 消息，模型在普通回复文本 `content` 里吐一段 JSON 字符串，你自己写 `json.loads` 去拆。优点是兼容一切老模型；缺点是模型偶尔会在 JSON 外面包一层 ` ```json ` 代码块，或者多写一句“好的，我来帮你查：”。
 2. **原生 `tools` 参数**：在发给 API 的请求体里，除了 `messages`，多传一个专门的 `tools` 数组（用 **JSON Schema** 格式写清每个函数的名字、用途、参数名、参数类型和必填项）。模型想调工具时，不会把内容写在 `content` 里，而是返回一个专门的 `tool_calls` 字段，里面自带唯一的 `id`、函数名 `name` 和参数字符串 `arguments`。
 
-## 用纯 Python 跑通原生 `tools` 参数
+## 原生 tools 接口实现
 
 把第 0 章的 `real_llm` 稍微改几行，就能用标准库 `urllib.request` 跑通原生 Tool Calling。注意看回写结果时的格式变化：**模型一次可能连续点两个工具，回写时必须带着它给的 `tool_call["id"]`，一条一条对号入座**：
 
@@ -102,7 +102,7 @@ def run_native_tool_agent(user_goal, max_steps=6):
     return "达到最大步数"
 ```
 
-## 为什么有了原生 `tools`，依然要做四道校验门？
+## 四道输出校验门
 
 原生 `tools` 经过专门微调，格式稳定性比提示词约定好得多，但线上跑久了依然会遇到四类抽风：
 1. 返回的根本不是合法 JSON（比如网络截断导致括号少了一半）；
@@ -149,7 +149,7 @@ def validate_decision(raw):
     return None, "type 只能是 call 或 final"
 ```
 
-## 校验挂了别崩溃：原路重写 + 死循环拦截
+## 失败重写与死循环拦截
 
 第 0 章说过，遇到错误不要直接让程序抛出异常退出。校验器返回错误原因后，把错误提示塞回 `messages` 让模型原路重写一次，同时用 `seen` 集合记录已经试过的 `(工具名, 参数)`——如果模型连续两次一模一样地调同一个工具，说明它死循环了，直接打断提示换思路：
 
@@ -165,7 +165,7 @@ def repair_message(raw, error):
 
 <StructuredOutputLab />
 
-## 写计算器工具千万别用 `eval()`
+## AST 安全计算器
 
 初学者写计算器工具时，最顺手的写法就是 `return str(eval(expression))`。
 

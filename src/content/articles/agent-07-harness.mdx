@@ -32,7 +32,7 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
 
 <HarnessCompareLab />
 
-## Harness 要管住哪五件事
+## 五道生产护栏
 
 <StepFlow
   eyebrow="五道护栏"
@@ -46,13 +46,13 @@ import CollapsibleCode from "../../components/CollapsibleCode.astro";
   ]}
 />
 
-## 把五个容易搞混的细节讲透
+## 重试、幂等与步数上限
 
 1. **`max_steps` 和 `max_retries` 不是一回事**：`max_steps` 管的是**整个任务最多走几轮**（比如 8 轮）；`max_retries` 管的是**单次工具调用超时后最多重连几次**（比如 3 次）。
 2. **什么是“指数退避（Exponential Backoff）”？** 第一次超时后等 `0.5 秒` 再试；还超时就等 `1.0 秒`；第三次等 `2.0 秒`。如果对方服务器正被流量挤爆，立刻死磕重连只会雪上加霜，拉开间隔才能让对方喘口气。
 3. **什么是“幂等（Idempotency）”？** 意思是“同一件事做 1 次和做 10 次，结果完全一样”。查天气天然幂等，查 10 次也不会改变天气；但“给客户发邮件”“扣款 100 元”不是幂等的。所以写操作必须带一个 `req_id`（比如这一步生成的唯一编号），外壳发现这个 `req_id` 已经成功过，就直接返回上次结果，绝不真执行第二次。
 
-## 写出可复用的 Python 安全外壳并接进主循环
+## 安全外壳实现
 
 下面这段 `call_tool_safe` 把人工确认、幂等去重、分类重试和结构化日志全部包在了一起，可以直接替换第 0 章 `run_agent()` 里那行裸调 `PLUGINS[name](**args)`：
 
@@ -109,7 +109,7 @@ def call_tool_safe(name, args, trace_id, req_id=None, human_confirmed=False, max
 
 <ToolGuardLab />
 
-## 别忘了写回归评测脚本（`eval.py`）
+## 回归评测脚本
 
 做 Agent 最隐蔽的坑叫“按起葫芦浮起瓢”：你为了修 A 问题改了一句 System Prompt，A 好了，原本能跑通的 B 和 C 却突然挂了。
 

@@ -22,7 +22,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 这个每次发过去的完整信息包，就是**上下文（Context）**。如果把大模型比作一个只能看桌面的办事员，上下文就是你每次摊在他桌上的那一摞纸——**他脑子里不存任何东西，桌上没放的纸他就当不存在，桌上放了一堆废纸他就会被干扰。**
 
-## 一张请求桌面上到底摊了哪几摞纸
+## 上下文构成
 
 很多初学者以为上下文就是“用户和 AI 的聊天记录”。其实在真实 Agent 里，最占地方的往往不是聊天，而是下面四块：
 
@@ -33,7 +33,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 算一笔账就明白“滚雪球”有多夸张：假设第 1 轮工具返回了 1 万 token 的日志，你的 Agent 一共跑了 8 步，这 1 万 token 日志就会在第 2、3、4……8 步里被**重复发送 7 遍**。本来一次请求只要 1 万 token，8 步跑完累计输入账单直接变成 `7 万+` token，而且每多一轮响应都会明显变慢。
 
-## 为什么窗口明明有 128k，模型还是会“变笨”
+## 上下文腐烂与中间迷失
 
 现在很多模型号称支持 128k 甚至 1M token 的上下文窗口，既然塞得下，为什么不干脆全塞进去？
 
@@ -46,9 +46,9 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 <AgentDiagram kind="context-rot" caption="图 2-1：失控上下文导致的中间迷失（上）与裁剪清理后的桌面（下）" />
 
-## 4 个立竿见影的 Python 上下文技巧
+## 上下文裁剪技巧
 
-### 1. 工具返回先做“留头留尾”截断
+### 1. 留头留尾截断
 
 查日志、跑单测时，新手常写 `text[:2000]` 暴力截取前 2000 字。这几乎必定翻车——因为程序跑单元测试时，前 2000 字全是通过的绿点点，**真正报错的异常堆栈（Traceback）几乎全在最后 30 行！**
 
@@ -67,7 +67,7 @@ def clip_observation(obs, head=600, tail=1400):
     )
 ```
 
-### 2. 折叠几轮前的“陈旧工具输出”
+### 2. 折叠早期工具输出
 
 第 2 轮模型读了一个 4000 字的配置文件，并已经在第 3 轮的 `Thought` 里总结出“端口是 8080、数据库是 postgres”。到了第 7 轮，那 4000 字原文留着已经毫无意义，只会白白稀释注意力。
 
@@ -88,7 +88,7 @@ def compact_old_observations(messages, keep_recent_msgs=4):
     return cleaned
 ```
 
-### 3. 在工具函数内部消化脏数据
+### 3. 工具层清洗脏数据
 
 千万别把原始网页 HTML、或者数据库里 50 列全字段的 JSON 直接扔给大模型。在 Python 工具函数里先把脏活干完：比如抓网页时用正则或 `BeautifulSoup` 删掉 `<script>`、`<style>` 和导航栏标签，只抽取正文文本；查数据库时只返回问题需要的 3 个字段。让 Python 代码用 1 毫秒消化掉的垃圾，绝不花钱让大模型去读。
 
@@ -102,7 +102,7 @@ def clean_html_for_agent(raw_html):
     return re.sub(r"\s+", " ", text_only).strip()
 ```
 
-### 4. 估算 Token 预算，超限前触发自动摘要
+### 4. 预算超限自动摘要
 
 在发请求前做个粗略字数估算，一旦总预算接近安全阈值（比如 6000 token），就先把较早的对话交给模型总结成几句话摘要，替换掉老旧消息再继续跑：
 
@@ -124,7 +124,7 @@ def trim_or_summarize(messages, max_tokens=6000):
     return head + [{"role": "user", "content": f"[历史进度摘要] {summary}"}] + tail
 ```
 
-## 把上下文管道接进 `run_agent()`
+## 主循环集成
 
 上面这几招不是孤立的函数，在 `run_agent()` 主循环里，它们各卡在两个固定位置：**工具返回进 `messages` 时先裁剪，发请求给 `call_llm` 前再压一次桌面**：
 

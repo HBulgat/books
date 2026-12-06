@@ -33,7 +33,7 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
   ]}
 />
 
-## 1. Coding Agent：最先大规模跑通的赛道
+## 1. Coding Agent
 
 写代码之所以最适合做 Agent，是因为计算机工程在过去几十年里早就建好了全套自动验收工具：编译器、类型检查、单元测试和 Git。
 
@@ -55,7 +55,7 @@ def verify_code_change():
 
 只要有这层硬反馈，哪怕中途某一步改偏了，模型下一轮看到 `FAIL` 也能自己调头，或者用 `git checkout -- .` 退回干净状态重来。
 
-## 2. 办公 Agent：权限隔离与“草稿先行”比模型智商更关键
+## 2. 办公 Agent
 
 企业办公场景的典型需求是：读上周的客户邮件、查一下库存表格、核对 ERP 报价单、起草合同并发送审批。
 
@@ -83,7 +83,7 @@ def execute_office_action(user_role, action, payload, confirmed=False):
 
 这就是为什么成熟的办公 Agent 都会把“写邮件”拆成 `create_draft`（自动）和 `send_message`（弹窗确认）两个动作——宁可多点一次鼠标，也不能让幻觉把报价单发错客户。
 
-## 3. Personal Agent：靠长期记忆与主动唤醒吃饭
+## 3. Personal Agent
 
 个人助理类 Agent 面对的不是代码仓库，也不是严格的 ERP 表单，而是个人生活流：日程、聊天消息、订票习惯、饮食忌口、待办事项。
 
@@ -110,7 +110,7 @@ def morning_heartbeat(now_str, memory_store, calendar_events, unread_emails):
     return "NOTIFIED"
 ```
 
-## 立项前先问自己三个问题
+## 立项架构三要素
 
 以后你要动手做一个新 Agent 产品，不用先纠结换哪个模型，先回答这三个问题就能把架构定下来：
 

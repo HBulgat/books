@@ -21,7 +21,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 <AgentDiagram kind="claude-code-loop" caption="图 10-1：Claude Code 的扁平主循环、分级权限门与自动压缩" />
 
-## 1. 一条扁平的主循环 + 6 个 Unix 原语工具
+## 1. 扁平主循环与 Unix 工具集
 
 Claude Code 的骨架没有任何神秘的多层状态机，就是一条扁平的 `while` 主循环，配上 6 个贴近操作系统的基础工具：
 
@@ -31,7 +31,7 @@ Claude Code 的骨架没有任何神秘的多层状态机，就是一条扁平�
 
 它没有为 Python、Go、React、Docker 各自封装几十个专用工具，而是把最基础的搜索、读写和命令行交给模型。因为大模型在训练时见过海量命令行和代码库，它天然知道先 `Grep` 定位符号，再 `Read` 局部几行，改完立刻跑 `Bash` 看测试报错。
 
-### 看一眼真实修 Bug 的 5 步轨迹
+### 真实排障轨迹
 
 假设项目里登录接口突然报 `TypeError: unsupported operand type(s) for +: 'int' and 'NoneType'`，Claude Code 典型的工作节奏是这样走的：
 
@@ -104,7 +104,7 @@ def tool_bash(cmd):
   ]}
 />
 
-## 2. 为什么 Edit 要用“旧文本精确替换”
+## 2. 精确文本替换
 
 新手自己写改代码工具时，最容易踩的坑是让模型输出“整份新文件”直接覆盖原文件。文件一旦超过 300 行，就会同时出现三个灾难：
 
@@ -127,7 +127,7 @@ def tool_edit(path, old_string, new_string):
     return f"已更新 {path}"
 ```
 
-## 3. CLAUDE.md、自动压缩与分级权限怎么拼成完整循环
+## 3. 规范注入、压缩与权限门
 
 把前面第 2、5、6、7 章的零件全装上来，其实不到 50 行胶水代码就能拼出一个极简版 Claude Code：
 

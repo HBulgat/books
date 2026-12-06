@@ -33,7 +33,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 <McpPlugDiagram />
 
-## 三个角色：Host、Client、Server
+## 三层角色与隔离
 
 零基础刚看 MCP 文档最容易晕的就是这三个词，其实对应到软件结构特别好懂：
 
@@ -45,7 +45,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 
 <AgentDiagram kind="mcp-isolation" caption="图 4-1：Host、Client、Server 的一对一连接与进程隔离" />
 
-## 工具箱能提供哪三种东西
+## 三种能力原语
 
 很多人以为 MCP 只能暴露函数，其实协议里把 Server 能提供的能力分成三种：
 
@@ -53,7 +53,7 @@ import AgentDiagram from "../../components/AgentDiagram.astro";
 2. **Resources（只读资料）**：类似文件或数据地址（比如 `file:///logs/error.log`）。一般由软件界面或用户选好后，直接把内容读出来塞进上下文给模型看，不直接改系统状态。
 3. **Prompts（预置提示词模板）**：工具箱作者提前写好的常用指令（比如 `/review-pr` 代码审查模板），用户在界面里点一下就能直接套用。
 
-## 消息长什么样：JSON-RPC 2.0 报文
+## JSON-RPC 2.0 报文格式
 
 MCP 并没有发明什么神秘的二进制协议，它底层用的就是 **JSON-RPC 2.0**——用标准 JSON 文本来一问一答。
 
@@ -95,7 +95,7 @@ MCP 并没有发明什么神秘的二进制协议，它底层用的就是 **JSON
 {"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": "找到 2 条匹配记录..."}]}}
 ```
 
-## 报文怎么送过去：stdio 本地管道 vs HTTP
+## 传输通道：stdio 与 HTTP
 
 这些 JSON 文本靠什么通道传过去？日常开发最常用的是这两种方式：
 
@@ -106,7 +106,7 @@ MCP 并没有发明什么神秘的二进制协议，它底层用的就是 **JSON
 
 <McpProtocolLab />
 
-## 用 Python 手写一个完整的 MCP Client 并接进 Agent
+## Python MCP 客户端集成
 
 很多教程只讲概念不写 Client，其实用 Python 标准库 `subprocess` 就能写一个真正能用的 MCP Client，并且在启动时自动把 Server 里的工具注册进第 0 章的 `PLUGINS` 字典里：
 
