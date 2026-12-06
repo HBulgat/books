@@ -296,7 +296,7 @@ const CODE_LINES = [
       });
 
       if (!tick) {
-        callout.textContent = "👉 点「单步执行 (Step)」，看黄色高亮行如何在 Python 循环里一行行往下跑，并实时改变右侧的变量状态。";
+        callout.textContent = "点「单步执行 (Step)」，看黄色高亮行如何在 Python 循环里一行行往下跑，并实时改变右侧的变量状态。";
         varStep.textContent = "-";
         varDec.textContent = "-";
         varObs.textContent = "-";
@@ -562,5 +562,59 @@ const CODE_LINES = [
     .acp-wrap {
       padding: 20px 16px 18px;
     }
+  }
+
+/* Editorial Card Polish */
+  .acp-wrap {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .acp-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .acp-chip {
+    border-radius: 999px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .acp-chip[aria-pressed="true"] {
+    background: #26211d;
+    border-color: #26211d;
+    color: #fdfbf7;
+  }
+  .acp-callout {
+    border-radius: 8px;
+    border: 1px solid #e4b5a9;
+    border-left: 4px solid #b23b22;
+    background: #fff7f4;
+  }
+  .acp-code-panel, .acp-watch-panel {
+    border-radius: 10px;
+    border-color: #dfd4c2;
+    background: #fdfbf7;
+    box-shadow: 0 2px 6px rgba(38, 33, 29, 0.04);
+  }
+  .acp-code, .acp-var, .acp-console {
+    border-radius: 8px;
+  }
+  .acp-btn {
+    border-radius: 8px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .acp-btn.primary {
+    background: #b23b22;
+    border-color: #b23b22;
   }
 </style>

@@ -278,4 +278,49 @@ const uid = `mpd-${Math.random().toString(36).slice(2, 8)}`;
       padding: 20px 16px 18px;
     }
   }
+
+/* Editorial Card Polish */
+  .mpd-wrap {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .mpd-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .mpd-chip {
+    border-radius: 999px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .mpd-chip[aria-pressed="true"] {
+    background: #26211d;
+    border-color: #26211d;
+    color: #fdfbf7;
+  }
+  .mpd-callout {
+    border-radius: 8px;
+    border: 1px solid #e4b5a9;
+    border-left: 4px solid #b23b22;
+    background: #fff7f4;
+  }
+  .mpd-stage {
+    border-radius: 10px;
+    border-color: #dfd4c2;
+    background: #fdfbf7;
+    box-shadow: 0 2px 6px rgba(38, 33, 29, 0.04);
+  }
+  .mpd-box, .mpd-hub {
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(38, 33, 29, 0.04);
+  }
 </style>

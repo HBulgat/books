@@ -50,9 +50,9 @@ const uid = `mwl-${Math.random().toString(36).slice(2, 8)}`;
     <div class="mwl-panel">
       <div class="mwl-panel-title">长期记忆库 (MemoryStore) & 回答结果</div>
       <div class="mwl-store">
-        <div class="mwl-store-item is-hit" data-mwl-mem="cilantro">📌 偏好：用户不吃香菜、微辣</div>
-        <div class="mwl-store-item" data-mwl-mem="city">📌 事实：用户常驻杭州</div>
-        <div class="mwl-store-item" data-mwl-mem="py">📌 工程：项目使用 Python 3.11</div>
+        <div class="mwl-store-item is-hit" data-mwl-mem="cilantro">偏好：用户不吃香菜、微辣</div>
+        <div class="mwl-store-item" data-mwl-mem="city">事实：用户常驻杭州</div>
+        <div class="mwl-store-item" data-mwl-mem="py">工程：项目使用 Python 3.11</div>
       </div>
       <div class="mwl-answer" data-mwl-answer>点击「提问：帮我点一份外卖」，看模型在不同记忆策略下能否避开香菜。</div>
     </div>
@@ -408,5 +408,64 @@ const uid = `mwl-${Math.random().toString(36).slice(2, 8)}`;
     .mwl-wrap {
       padding: 20px 16px 18px;
     }
+  }
+
+/* Editorial Card Polish */
+  .mwl-wrap {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .mwl-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .mwl-chip {
+    border-radius: 999px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .mwl-chip[aria-pressed="true"] {
+    background: #26211d;
+    border-color: #26211d;
+    color: #fdfbf7;
+  }
+  .mwl-callout {
+    border-radius: 8px;
+    border: 1px solid #e4b5a9;
+    border-left: 4px solid #b23b22;
+    background: #fff7f4;
+  }
+  .mwl-budget, .mwl-panel {
+    border-radius: 10px;
+    border: 1px solid #dfd4c2;
+    background: #fdfbf7;
+    box-shadow: 0 2px 6px rgba(38, 33, 29, 0.04);
+  }
+  .mwl-bar { border-radius: 999px; overflow: hidden; }
+  .mwl-btn {
+    border-radius: 8px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .mwl-btn.primary {
+    background: #b23b22;
+    border-color: #b23b22;
+    color: #fdfbf7;
+  }
+  .mwl-ctx :global(.mwl-block),
+  .mwl-store :global(.mwl-store-item),
+  .mwl-answer {
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(38, 33, 29, 0.04);
   }
 </style>

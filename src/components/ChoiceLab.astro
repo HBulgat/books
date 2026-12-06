@@ -148,4 +148,40 @@ const uid = `choice-lab-${Math.random().toString(36).slice(2, 8)}`;
       padding: 22px 18px 18px;
     }
   }
+
+/* Editorial Card Polish */
+  .choice-lab {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .cl-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .cl-option {
+    border-radius: 8px;
+    background: #fdfbf7;
+    border-color: #dfd4c2;
+    box-shadow: 0 2px 4px rgba(38, 33, 29, 0.03);
+    transition: all 0.15s ease;
+  }
+  .cl-option.is-active {
+    background: #ffffff;
+    border-color: #b23b22;
+    box-shadow: 0 3px 8px rgba(178, 59, 34, 0.1);
+  }
+  .cl-result {
+    border-radius: 8px;
+    border: 1px solid #b7dccb;
+    border-left: 4px solid #1b6b4c;
+    background: #f3faf6;
+  }
 </style>

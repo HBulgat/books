@@ -167,4 +167,40 @@ const uid = `hcl-${Math.random().toString(36).slice(2, 8)}`;
       padding: 20px 16px 18px;
     }
   }
+
+/* Editorial Card Polish */
+  .hcl-wrap {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .hcl-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .hcl-tab {
+    border-radius: 999px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .hcl-tab[aria-pressed="true"] {
+    background: #26211d;
+    border-color: #26211d;
+    color: #fdfbf7;
+  }
+  .hcl-card {
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(38, 33, 29, 0.04);
+  }
+  .hcl-card-badge {
+    border-radius: 999px;
+  }
 </style>

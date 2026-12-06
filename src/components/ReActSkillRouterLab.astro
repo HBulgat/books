@@ -395,4 +395,61 @@ const uid = `rsr-${Math.random().toString(36).slice(2, 8)}`;
       padding: 20px 16px 18px;
     }
   }
+
+/* Editorial Card Polish */
+  .rsr-wrap {
+    border-radius: 12px;
+    border: 1px solid #dfd4c2;
+    background-color: #faf6ee;
+    background-image: radial-gradient(#dfd5c4 1px, transparent 1px);
+    background-size: 18px 18px;
+    box-shadow: 0 4px 16px rgba(38, 33, 29, 0.06);
+  }
+  .rsr-eyebrow {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f9e5df;
+    color: #b23b22;
+    margin-bottom: 10px;
+  }
+  .rsr-chip {
+    border-radius: 999px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .rsr-input {
+    border-radius: 8px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+  }
+  .rsr-callout {
+    border-radius: 8px;
+    border: 1px solid #e4b5a9;
+    border-left: 4px solid #b23b22;
+    background: #fff7f4;
+  }
+  .rsr-panel {
+    border-radius: 10px;
+    border-color: #dfd4c2;
+    background: #fdfbf7;
+    box-shadow: 0 2px 6px rgba(38, 33, 29, 0.04);
+  }
+  .rsr-skills :global(.rsr-skill),
+  .rsr-trace :global(.rsr-step-card),
+  .rsr-trace :global(.rsr-final-card) {
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(38, 33, 29, 0.04);
+  }
+  .rsr-btn {
+    border-radius: 8px;
+    background: #ffffff;
+    border-color: #d8ccb8;
+    transition: all 0.15s ease;
+  }
+  .rsr-btn.primary {
+    background: #b23b22;
+    border-color: #b23b22;
+  }
 </style>
