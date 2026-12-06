@@ -767,8 +767,9 @@ main,
   font-weight: 500;
 }
 
-.code-block-wrap > pre {
+.prose .code-block-wrap > pre.astro-code {
   margin: 0;
+  padding: 12px 16px;
 }
 
 .code-block-wrap > pre > code {
