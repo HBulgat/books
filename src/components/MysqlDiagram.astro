@@ -19,69 +19,69 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 294" class="mysqlsvg-svg" role="img" aria-label="MySQL Server 层与 InnoDB 存储引擎执行链路图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
         <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="294" rx="10" fill="#faf6ee" />
+      <rect width="800" height="294" rx="10" fill="#f6f2e9" />
       <rect width="800" height="294" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Server Layer Box -->
-      <rect x="20" y="18" width="760" height="128" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
-      <rect x="36" y="30" width="84" height="20" rx="10" fill="#f9e5df" />
-      <text x="78" y="44" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">SERVER 层</text>
-      <text x="132" y="45" font-size="13" font-weight="700" fill="#26211d">跨引擎通用功能（MySQL 8.0 已移除查询缓存）</text>
+      <rect x="20" y="18" width="760" height="128" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <rect x="36" y="30" width="84" height="20" rx="10" fill="#f3e5d8" />
+      <text x="78" y="44" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">SERVER 层</text>
+      <text x="132" y="45" font-size="13" font-weight="700" fill="#2e2a24">跨引擎通用功能（MySQL 8.0 已移除查询缓存）</text>
 
-      <rect x="36" y="64" width="128" height="62" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
-      <text x="100" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">连接器</text>
-      <text x="100" y="110" font-size="11" text-anchor="middle" fill="#75695c">鉴权与连接管理</text>
+      <rect x="36" y="64" width="128" height="62" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="100" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#2e2a24">连接器</text>
+      <text x="100" y="110" font-size="11" text-anchor="middle" fill="#6b6355">鉴权与连接管理</text>
 
-      <path d="M 164 95 L 194 95" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 164 95 L 194 95" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
-      <rect x="200" y="64" width="144" height="62" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
-      <text x="272" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#26211d">解析器 &amp; 预处理</text>
-      <text x="272" y="110" font-size="11" text-anchor="middle" fill="#75695c">AST 语法树 / 语义检查</text>
+      <rect x="200" y="64" width="144" height="62" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="272" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#2e2a24">解析器 &amp; 预处理</text>
+      <text x="272" y="110" font-size="11" text-anchor="middle" fill="#6b6355">AST 语法树 / 语义检查</text>
 
-      <path d="M 344 95 L 374 95" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 344 95 L 374 95" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
-      <rect x="380" y="64" width="144" height="62" rx="8" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
-      <text x="452" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#b23b22">优化器</text>
-      <text x="452" y="110" font-size="11" text-anchor="middle" fill="#75695c">选索引、定 Join 顺序</text>
+      <rect x="380" y="64" width="144" height="62" rx="8" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="452" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#a26850">优化器</text>
+      <text x="452" y="110" font-size="11" text-anchor="middle" fill="#6b6355">选索引、定 Join 顺序</text>
 
-      <path d="M 524 95 L 554 95" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 524 95 L 554 95" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
-      <rect x="560" y="64" width="200" height="62" rx="8" fill="#26211d" filter={`url(#${uid}-sh)`} />
-      <text x="660" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#fdfbf7">执行器</text>
-      <text x="660" y="110" font-size="11" text-anchor="middle" fill="#dfd4c2">校验对象权限 · 调引擎接口</text>
+      <rect x="560" y="64" width="200" height="62" rx="8" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="660" y="90" font-size="13" font-weight="700" text-anchor="middle" fill="#fffdf8">执行器</text>
+      <text x="660" y="110" font-size="11" text-anchor="middle" fill="#e6dfd2">校验对象权限 · 调引擎接口</text>
 
       <!-- Arrow down to Storage Engine -->
-      <path d="M 660 126 L 660 179" fill="none" stroke="#1b6b4c" stroke-width="1.8" marker-end={`url(#${uid}-arr-grn)`} />
-      <rect x="572" y="138" width="176" height="20" rx="10" fill="#ddf1e7" stroke="#b7dccb" />
-      <text x="660" y="152" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">插件式存储引擎接口</text>
+      <path d="M 660 126 L 660 179" fill="none" stroke="#8a6b4f" stroke-width="1.8" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="572" y="138" width="176" height="20" rx="10" fill="#f2e9dd" stroke="#dfd0be" />
+      <text x="660" y="152" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">插件式存储引擎接口</text>
 
       <!-- Storage Engine Box -->
-      <rect x="20" y="186" width="760" height="90" rx="10" fill="#fdfbf7" stroke="#b7dccb" />
-      <rect x="36" y="200" width="104" height="20" rx="10" fill="#ddf1e7" />
-      <text x="88" y="214" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">STORAGE ENGINE</text>
-      <text x="150" y="215" font-size="13" font-weight="700" fill="#26211d">InnoDB（默认，支持事务 / 行锁 / 崩溃恢复）</text>
+      <rect x="20" y="186" width="760" height="90" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+      <rect x="36" y="200" width="104" height="20" rx="10" fill="#f2e9dd" />
+      <text x="88" y="214" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">STORAGE ENGINE</text>
+      <text x="150" y="215" font-size="13" font-weight="700" fill="#2e2a24">InnoDB（默认，支持事务 / 行锁 / 崩溃恢复）</text>
 
-      <rect x="36" y="230" width="224" height="34" rx="6" fill="#ffffff" stroke="#b7dccb" />
-      <text x="148" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#1b6b4c">Buffer Pool（16KB 页缓存）</text>
+      <rect x="36" y="230" width="224" height="34" rx="6" fill="#ffffff" stroke="#dfd0be" />
+      <text x="148" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#8a6b4f">Buffer Pool（16KB 页缓存）</text>
 
-      <rect x="276" y="230" width="236" height="34" rx="6" fill="#ffffff" stroke="#d8ccb8" />
-      <text x="394" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#26211d">B+ 树索引与行数据（.ibd）</text>
+      <rect x="276" y="230" width="236" height="34" rx="6" fill="#ffffff" stroke="#ded6c8" />
+      <text x="394" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#2e2a24">B+ 树索引与行数据（.ibd）</text>
 
-      <rect x="528" y="230" width="232" height="34" rx="6" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="644" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#b23b22">undo log + redo log（WAL）</text>
+      <rect x="528" y="230" width="232" height="34" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="644" y="251" font-size="12" font-weight="600" text-anchor="middle" fill="#a26850">undo log + redo log（WAL）</text>
     </svg>
   )}
 
@@ -89,62 +89,62 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 300" class="mysqlsvg-svg" role="img" aria-label="聚簇索引与二级索引回表、覆盖索引对比图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
         <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="300" rx="10" fill="#faf6ee" />
+      <rect width="800" height="300" rx="10" fill="#f6f2e9" />
       <rect width="800" height="300" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Left: Secondary Index -->
-      <rect x="20" y="18" width="356" height="264" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
-      <rect x="36" y="34" width="84" height="20" rx="10" fill="#f9e5df" />
-      <text x="78" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">二级索引</text>
-      <text x="130" y="49" font-size="13.5" font-weight="700" fill="#26211d">idx_name(name)</text>
+      <rect x="20" y="18" width="356" height="264" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <rect x="36" y="34" width="84" height="20" rx="10" fill="#f3e5d8" />
+      <text x="78" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">二级索引</text>
+      <text x="130" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">idx_name(name)</text>
 
-      <rect x="118" y="70" width="160" height="44" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
-      <text x="198" y="96" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">根节点 / 非叶子页</text>
+      <rect x="118" y="70" width="160" height="44" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="198" y="96" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">根节点 / 非叶子页</text>
 
-      <path d="M 198 114 L 198 144" fill="none" stroke="#b23b22" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 198 114 L 198 144" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
 
-      <rect x="44" y="150" width="308" height="62" rx="8" fill="#fff7f4" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
-      <text x="198" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#b23b22">叶子节点：索引列 + 主键 ID</text>
-      <text x="198" y="196" font-size="11.5" text-anchor="middle" fill="#75695c">("张三", id=105) ↔ ("李四", id=208)</text>
+      <rect x="44" y="150" width="308" height="62" rx="8" fill="#fdf7ef" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="198" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#a26850">叶子节点：索引列 + 主键 ID</text>
+      <text x="198" y="196" font-size="11.5" text-anchor="middle" fill="#6b6355">("张三", id=105) ↔ ("李四", id=208)</text>
 
-      <rect x="44" y="226" width="308" height="40" rx="8" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="198" y="250" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">只查 id, name → 覆盖索引，直接返回</text>
+      <rect x="44" y="226" width="308" height="40" rx="8" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="198" y="250" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">只查 id, name → 覆盖索引，直接返回</text>
 
       <!-- Right: Clustered Index -->
-      <rect x="424" y="18" width="356" height="264" rx="10" fill="#fdfbf7" stroke="#b7dccb" />
-      <rect x="440" y="34" width="84" height="20" rx="10" fill="#ddf1e7" />
-      <text x="482" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">聚簇索引</text>
-      <text x="534" y="49" font-size="13.5" font-weight="700" fill="#26211d">PRIMARY KEY(id)</text>
+      <rect x="424" y="18" width="356" height="264" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+      <rect x="440" y="34" width="84" height="20" rx="10" fill="#f2e9dd" />
+      <text x="482" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">聚簇索引</text>
+      <text x="534" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">PRIMARY KEY(id)</text>
 
-      <rect x="522" y="70" width="160" height="44" rx="8" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
-      <text x="602" y="96" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">根节点 / 非叶子页</text>
+      <rect x="522" y="70" width="160" height="44" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="602" y="96" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">根节点 / 非叶子页</text>
 
-      <path d="M 602 114 L 602 144" fill="none" stroke="#1b6b4c" stroke-width="1.6" marker-end={`url(#${uid}-arr-grn)`} />
+      <path d="M 602 114 L 602 144" fill="none" stroke="#8a6b4f" stroke-width="1.6" marker-end={`url(#${uid}-arr-grn)`} />
 
-      <rect x="448" y="150" width="308" height="62" rx="8" fill="#f3faf6" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
-      <text x="602" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">叶子节点：完整行记录</text>
-      <text x="602" y="196" font-size="11.5" text-anchor="middle" fill="#75695c">(id=105, name="张三", age=28, salary=...)</text>
+      <rect x="448" y="150" width="308" height="62" rx="8" fill="#f7f4ec" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="602" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">叶子节点：完整行记录</text>
+      <text x="602" y="196" font-size="11.5" text-anchor="middle" fill="#6b6355">(id=105, name="张三", age=28, salary=...)</text>
 
-      <rect x="448" y="226" width="308" height="40" rx="8" fill="#26211d" />
-      <text x="602" y="250" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">页间双向链表 · 页内单向链表 + 页目录二分</text>
+      <rect x="448" y="226" width="308" height="40" rx="8" fill="#2e2a24" />
+      <text x="602" y="250" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">页间双向链表 · 页内单向链表 + 页目录二分</text>
 
       <!-- Lookup back arrow -->
-      <path d="M 352 178 C 388 178, 392 92, 516 92" fill="none" stroke="#b23b22" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
-      <rect x="348" y="114" width="108" height="22" rx="11" fill="#f9e5df" stroke="#e4b5a9" />
-      <text x="402" y="129" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">拿 id=105 回表</text>
+      <path d="M 352 178 C 388 178, 392 92, 516 92" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="348" y="114" width="108" height="22" rx="11" fill="#f3e5d8" stroke="#d9bda9" />
+      <text x="402" y="129" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">拿 id=105 回表</text>
     </svg>
   )}
 
@@ -152,65 +152,65 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 280" class="mysqlsvg-svg" role="img" aria-label="MVCC undo log 版本链与 Read View 可见性判断图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
         <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="280" rx="10" fill="#faf6ee" />
+      <rect width="800" height="280" rx="10" fill="#f6f2e9" />
       <rect width="800" height="280" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Left: Read View -->
-      <rect x="20" y="20" width="300" height="240" rx="10" fill="#fdfbf7" stroke="#26211d" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
-      <rect x="36" y="36" width="84" height="20" rx="10" fill="#26211d" />
-      <text x="78" y="50" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">READ VIEW</text>
-      <text x="130" y="51" font-size="13.5" font-weight="700" fill="#26211d">事务快照视图</text>
+      <rect x="20" y="20" width="300" height="240" rx="10" fill="#fffdf8" stroke="#2e2a24" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="36" width="84" height="20" rx="10" fill="#2e2a24" />
+      <text x="78" y="50" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">READ VIEW</text>
+      <text x="130" y="51" font-size="13.5" font-weight="700" fill="#2e2a24">事务快照视图</text>
 
-      <rect x="36" y="70" width="268" height="44" rx="6" fill="#ffffff" stroke="#d8ccb8" />
-      <text x="48" y="89" font-size="11.5" font-weight="700" fill="#26211d">creator_trx_id = 102（当前事务）</text>
-      <text x="48" y="106" font-size="11" fill="#75695c">m_ids = [101, 102] · min=101 · max=103</text>
+      <rect x="36" y="70" width="268" height="44" rx="6" fill="#ffffff" stroke="#ded6c8" />
+      <text x="48" y="89" font-size="11.5" font-weight="700" fill="#2e2a24">creator_trx_id = 102（当前事务）</text>
+      <text x="48" y="106" font-size="11" fill="#6b6355">m_ids = [101, 102] · min=101 · max=103</text>
 
-      <rect x="36" y="124" width="268" height="36" rx="6" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="48" y="146" font-size="11.5" font-weight="600" fill="#1b6b4c">trx_id &lt; 101 或 == 102 → 可见</text>
+      <rect x="36" y="124" width="268" height="36" rx="6" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="48" y="146" font-size="11.5" font-weight="600" fill="#8a6b4f">trx_id &lt; 101 或 == 102 → 可见</text>
 
-      <rect x="36" y="168" width="268" height="36" rx="6" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="48" y="190" font-size="11.5" font-weight="600" fill="#b23b22">trx_id ≥ 103 → 不可见（未分配/后开）</text>
+      <rect x="36" y="168" width="268" height="36" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="48" y="190" font-size="11.5" font-weight="600" fill="#a26850">trx_id ≥ 103 → 不可见（未分配/后开）</text>
 
-      <rect x="36" y="212" width="268" height="36" rx="6" fill="#f7f2e8" stroke="#d8ccb8" />
-      <text x="48" y="234" font-size="11.5" fill="#26211d">101 ≤ trx_id &lt; 103 → 看是否在 m_ids</text>
+      <rect x="36" y="212" width="268" height="36" rx="6" fill="#f5f0e6" stroke="#ded6c8" />
+      <text x="48" y="234" font-size="11.5" fill="#2e2a24">101 ≤ trx_id &lt; 103 → 看是否在 m_ids</text>
 
       <!-- Right: Version Chain -->
-      <rect x="356" y="20" width="424" height="240" rx="10" fill="#fdfbf7" stroke="#dfd4c2" />
-      <text x="374" y="47" font-size="13.5" font-weight="700" fill="#26211d">聚簇索引当前行 + undo log 版本链</text>
+      <rect x="356" y="20" width="424" height="240" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <text x="374" y="47" font-size="13.5" font-weight="700" fill="#2e2a24">聚簇索引当前行 + undo log 版本链</text>
 
       <!-- Version 1 (latest, invisible) -->
-      <rect x="374" y="66" width="388" height="48" rx="8" fill="#fff7f4" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
-      <text x="390" y="88" font-size="12" font-weight="700" fill="#b23b22">当前行：balance = 300 | trx_id = 101</text>
-      <text x="390" y="105" font-size="11" fill="#75695c">101 在 m_ids 中（未提交）→ 不可见，沿 roll_pointer 回溯</text>
+      <rect x="374" y="66" width="388" height="48" rx="8" fill="#fdf7ef" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="390" y="88" font-size="12" font-weight="700" fill="#a26850">当前行：balance = 300 | trx_id = 101</text>
+      <text x="390" y="105" font-size="11" fill="#6b6355">101 在 m_ids 中（未提交）→ 不可见，沿 roll_pointer 回溯</text>
 
-      <path d="M 568 114 L 568 134" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 568 114 L 568 134" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
       <!-- Version 2 (undo, visible) -->
-      <rect x="374" y="138" width="388" height="48" rx="8" fill="#f3faf6" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
-      <text x="390" y="160" font-size="12" font-weight="700" fill="#1b6b4c">undo v1：balance = 200 | trx_id = 98</text>
-      <text x="390" y="177" font-size="11" fill="#1b6b4c">98 &lt; min_trx_id(101) → 已提交，命中返回 200</text>
+      <rect x="374" y="138" width="388" height="48" rx="8" fill="#f7f4ec" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="390" y="160" font-size="12" font-weight="700" fill="#8a6b4f">undo v1：balance = 200 | trx_id = 98</text>
+      <text x="390" y="177" font-size="11" fill="#8a6b4f">98 &lt; min_trx_id(101) → 已提交，命中返回 200</text>
 
-      <path d="M 568 186 L 568 206" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 568 186 L 568 206" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
       <!-- Version 3 (older) -->
-      <rect x="374" y="210" width="388" height="36" rx="8" fill="#ffffff" stroke="#d8ccb8" />
-      <text x="390" y="232" font-size="11.5" fill="#75695c">undo v0：balance = 100 | trx_id = 85（更早历史版本）</text>
+      <rect x="374" y="210" width="388" height="36" rx="8" fill="#ffffff" stroke="#ded6c8" />
+      <text x="390" y="232" font-size="11.5" fill="#6b6355">undo v0：balance = 100 | trx_id = 85（更早历史版本）</text>
 
       <!-- Hit arrow from Read View -->
-      <path d="M 320 142 C 344 142, 346 162, 368 162" fill="none" stroke="#1b6b4c" stroke-width="2" marker-end={`url(#${uid}-arr-grn)`} />
+      <path d="M 320 142 C 344 142, 346 162, 368 162" fill="none" stroke="#8a6b4f" stroke-width="2" marker-end={`url(#${uid}-arr-grn)`} />
     </svg>
   )}
 
@@ -218,60 +218,60 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 265" class="mysqlsvg-svg" role="img" aria-label="MySQL 两阶段提交与崩溃恢复时刻图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="265" rx="10" fill="#faf6ee" />
+      <rect width="800" height="265" rx="10" fill="#f6f2e9" />
       <rect width="800" height="265" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Step 1 -->
-      <rect x="24" y="28" width="212" height="106" rx="10" fill="#ffffff" stroke="#d8ccb8" filter={`url(#${uid}-sh)`} />
-      <rect x="40" y="42" width="76" height="20" rx="10" fill="#f9e5df" />
-      <text x="78" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">STAGE 1</text>
-      <text x="40" y="84" font-size="13.5" font-weight="700" fill="#26211d">redo log 写 prepare</text>
-      <text x="40" y="106" font-size="11.5" fill="#75695c">记录 XID 并按配置刷盘</text>
+      <rect x="24" y="28" width="212" height="106" rx="10" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="40" y="42" width="76" height="20" rx="10" fill="#f3e5d8" />
+      <text x="78" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">STAGE 1</text>
+      <text x="40" y="84" font-size="13.5" font-weight="700" fill="#2e2a24">redo log 写 prepare</text>
+      <text x="40" y="106" font-size="11.5" fill="#6b6355">记录 XID 并按配置刷盘</text>
 
       <!-- Crash Point A -->
-      <path d="M 236 81 L 294 81" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
-      <line x1="265" y1="30" x2="265" y2="152" stroke="#b23b22" stroke-width="1.4" stroke-dasharray="4 3" />
-      <rect x="233" y="156" width="64" height="22" rx="11" fill="#f9e5df" stroke="#e4b5a9" />
-      <text x="265" y="171" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">时刻 A</text>
+      <path d="M 236 81 L 294 81" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
+      <line x1="265" y1="30" x2="265" y2="152" stroke="#a26850" stroke-width="1.4" stroke-dasharray="4 3" />
+      <rect x="233" y="156" width="64" height="22" rx="11" fill="#f3e5d8" stroke="#d9bda9" />
+      <text x="265" y="171" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">时刻 A</text>
 
       <!-- Step 2 -->
-      <rect x="300" y="28" width="206" height="106" rx="10" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
-      <rect x="316" y="42" width="76" height="20" rx="10" fill="#ddf1e7" />
-      <text x="354" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">BINLOG</text>
-      <text x="316" y="84" font-size="13.5" font-weight="700" fill="#26211d">写 binlog 并刷盘</text>
-      <text x="316" y="106" font-size="11.5" fill="#75695c">带相同 XID 落入持久化</text>
+      <rect x="300" y="28" width="206" height="106" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="316" y="42" width="76" height="20" rx="10" fill="#f2e9dd" />
+      <text x="354" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">BINLOG</text>
+      <text x="316" y="84" font-size="13.5" font-weight="700" fill="#2e2a24">写 binlog 并刷盘</text>
+      <text x="316" y="106" font-size="11.5" fill="#6b6355">带相同 XID 落入持久化</text>
 
       <!-- Crash Point B -->
-      <path d="M 506 81 L 564 81" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
-      <line x1="535" y1="30" x2="535" y2="152" stroke="#1b6b4c" stroke-width="1.4" stroke-dasharray="4 3" />
-      <rect x="503" y="156" width="64" height="22" rx="11" fill="#ddf1e7" stroke="#b7dccb" />
-      <text x="535" y="171" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">时刻 B</text>
+      <path d="M 506 81 L 564 81" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
+      <line x1="535" y1="30" x2="535" y2="152" stroke="#8a6b4f" stroke-width="1.4" stroke-dasharray="4 3" />
+      <rect x="503" y="156" width="64" height="22" rx="11" fill="#f2e9dd" stroke="#dfd0be" />
+      <text x="535" y="171" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">时刻 B</text>
 
       <!-- Step 3 -->
-      <rect x="570" y="28" width="206" height="106" rx="10" fill="#26211d" filter={`url(#${uid}-sh)`} />
-      <rect x="586" y="42" width="76" height="20" rx="10" fill="#4a4037" />
-      <text x="624" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">STAGE 2</text>
-      <text x="586" y="84" font-size="13.5" font-weight="700" fill="#fdfbf7">redo 标记 commit</text>
-      <text x="586" y="106" font-size="11.5" fill="#dfd4c2">提交完成，释放行锁</text>
+      <rect x="570" y="28" width="206" height="106" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <rect x="586" y="42" width="76" height="20" rx="10" fill="#4a4038" />
+      <text x="624" y="56" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">STAGE 2</text>
+      <text x="586" y="84" font-size="13.5" font-weight="700" fill="#fffdf8">redo 标记 commit</text>
+      <text x="586" y="106" font-size="11.5" fill="#e6dfd2">提交完成，释放行锁</text>
 
       <!-- Recovery Rules -->
-      <rect x="24" y="192" width="366" height="52" rx="8" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="42" y="214" font-size="12" font-weight="700" fill="#b23b22">时刻 A 崩溃：binlog 中无此 XID → 回滚事务</text>
-      <text x="42" y="232" font-size="11" fill="#75695c">主库与从库均未包含该事务，状态严格一致</text>
+      <rect x="24" y="192" width="366" height="52" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="42" y="214" font-size="12" font-weight="700" fill="#a26850">时刻 A 崩溃：binlog 中无此 XID → 回滚事务</text>
+      <text x="42" y="232" font-size="11" fill="#6b6355">主库与从库均未包含该事务，状态严格一致</text>
 
-      <rect x="410" y="192" width="366" height="52" rx="8" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="428" y="214" font-size="12" font-weight="700" fill="#1b6b4c">时刻 B 崩溃：binlog 中已有完整 XID → 自动提交</text>
-      <text x="428" y="232" font-size="11" fill="#75695c">主库恢复提交，从库也能靠 binlog 同步，绝不丢数</text>
+      <rect x="410" y="192" width="366" height="52" rx="8" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="428" y="214" font-size="12" font-weight="700" fill="#8a6b4f">时刻 B 崩溃：binlog 中已有完整 XID → 自动提交</text>
+      <text x="428" y="232" font-size="11" fill="#6b6355">主库恢复提交，从库也能靠 binlog 同步，绝不丢数</text>
     </svg>
   )}
 
@@ -279,56 +279,56 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 250" class="mysqlsvg-svg" role="img" aria-label="Buffer Pool 改进 LRU Young 与 Old 分区图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr-grn`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#1b6b4c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
         <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#b23b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="250" rx="10" fill="#faf6ee" />
+      <rect width="800" height="250" rx="10" fill="#f6f2e9" />
       <rect width="800" height="250" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Young Zone -->
-      <rect x="20" y="24" width="440" height="132" rx="10" fill="#ffffff" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
-      <rect x="36" y="40" width="96" height="20" rx="10" fill="#ddf1e7" />
-      <text x="84" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">YOUNG 63%</text>
-      <text x="142" y="55" font-size="13.5" font-weight="700" fill="#26211d">热数据区（高频访问页）</text>
+      <rect x="20" y="24" width="440" height="132" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="40" width="96" height="20" rx="10" fill="#f2e9dd" />
+      <text x="84" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">YOUNG 63%</text>
+      <text x="142" y="55" font-size="13.5" font-weight="700" fill="#2e2a24">热数据区（高频访问页）</text>
 
-      <rect x="36" y="76" width="120" height="58" rx="6" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="96" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#1b6b4c">前 1/4 区域</text>
-      <text x="96" y="120" font-size="10.5" text-anchor="middle" fill="#75695c">命中不移动，减锁争</text>
+      <rect x="36" y="76" width="120" height="58" rx="6" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="96" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#8a6b4f">前 1/4 区域</text>
+      <text x="96" y="120" font-size="10.5" text-anchor="middle" fill="#6b6355">命中不移动，减锁争</text>
 
-      <rect x="168" y="76" width="274" height="58" rx="6" fill="#f7f2e8" stroke="#d8ccb8" />
-      <text x="305" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">后 3/4 区域</text>
-      <text x="305" y="120" font-size="10.5" text-anchor="middle" fill="#75695c">再次访问才移到 Young 头部</text>
+      <rect x="168" y="76" width="274" height="58" rx="6" fill="#f5f0e6" stroke="#ded6c8" />
+      <text x="305" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">后 3/4 区域</text>
+      <text x="305" y="120" font-size="10.5" text-anchor="middle" fill="#6b6355">再次访问才移到 Young 头部</text>
 
       <!-- Old Zone -->
-      <rect x="478" y="24" width="302" height="132" rx="10" fill="#ffffff" stroke="#e4b5a9" filter={`url(#${uid}-sh)`} />
-      <rect x="494" y="40" width="84" height="20" rx="10" fill="#f9e5df" />
-      <text x="536" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b23b22">OLD 37%</text>
-      <text x="588" y="55" font-size="13.5" font-weight="700" fill="#26211d">冷数据与新加载页</text>
+      <rect x="478" y="24" width="302" height="132" rx="10" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="494" y="40" width="84" height="20" rx="10" fill="#f3e5d8" />
+      <text x="536" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">OLD 37%</text>
+      <text x="588" y="55" font-size="13.5" font-weight="700" fill="#2e2a24">冷数据与新加载页</text>
 
-      <rect x="494" y="76" width="270" height="58" rx="6" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="629" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#b23b22">新页 / 预读页先插 Old 头部</text>
-      <text x="629" y="120" font-size="10.5" text-anchor="middle" fill="#75695c">全表扫描若只扫一次，从 Old 尾部直接淘汰</text>
+      <rect x="494" y="76" width="270" height="58" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="629" y="101" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">新页 / 预读页先插 Old 头部</text>
+      <text x="629" y="120" font-size="10.5" text-anchor="middle" fill="#6b6355">全表扫描若只扫一次，从 Old 尾部直接淘汰</text>
 
       <!-- Promotion Curve -->
-      <path d="M 494 176 C 460 198, 430 198, 396 162" fill="none" stroke="#1b6b4c" stroke-width="1.8" marker-end={`url(#${uid}-arr-grn)`} />
-      <rect x="20" y="176" width="440" height="52" rx="8" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="240" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#1b6b4c">晋升条件：被再次访问 且 在 Old 区停留超过 1000ms</text>
-      <text x="240" y="216" font-size="11" text-anchor="middle" fill="#75695c">（innodb_old_blocks_time=1000）同时挡住预读失效与全表扫描污染</text>
+      <path d="M 494 176 C 460 198, 430 198, 396 162" fill="none" stroke="#8a6b4f" stroke-width="1.8" marker-end={`url(#${uid}-arr-grn)`} />
+      <rect x="20" y="176" width="440" height="52" rx="8" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="240" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#8a6b4f">晋升条件：被再次访问 且 在 Old 区停留超过 1000ms</text>
+      <text x="240" y="216" font-size="11" text-anchor="middle" fill="#6b6355">（innodb_old_blocks_time=1000）同时挡住预读失效与全表扫描污染</text>
 
       <!-- Eviction note -->
-      <rect x="478" y="176" width="302" height="52" rx="8" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="629" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#b23b22">空间不足 → 从 Old 尾部淘汰</text>
-      <text x="629" y="216" font-size="11" text-anchor="middle" fill="#75695c">若命中脏页，先刷盘再回收至 Free List</text>
+      <rect x="478" y="176" width="302" height="52" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="629" y="198" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">空间不足 → 从 Old 尾部淘汰</text>
+      <text x="629" y="216" font-size="11" text-anchor="middle" fill="#6b6355">若命中脏页，先刷盘再回收至 Free List</text>
     </svg>
   )}
 
@@ -336,59 +336,59 @@ const uid = `mysqlsvg-${Math.random().toString(36).slice(2, 7)}`;
     <svg viewBox="0 0 800 255" class="mysqlsvg-svg" role="img" aria-label="MySQL 主从复制三阶段流程图">
       <defs>
         <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="#dfd5c4" />
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
         </pattern>
         <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
-          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#26211d" flood-opacity="0.06" />
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
         </filter>
         <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4037" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </marker>
       </defs>
 
-      <rect width="800" height="255" rx="10" fill="#faf6ee" />
+      <rect width="800" height="255" rx="10" fill="#f6f2e9" />
       <rect width="800" height="255" rx="10" fill={`url(#${uid}-grid)`} />
 
       <!-- Master -->
-      <rect x="20" y="24" width="234" height="206" rx="10" fill="#fdfbf7" stroke="#26211d" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
-      <rect x="36" y="40" width="76" height="20" rx="10" fill="#26211d" />
-      <text x="74" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fdfbf7">MASTER</text>
-      <text x="122" y="55" font-size="13.5" font-weight="700" fill="#26211d">主库（写库）</text>
+      <rect x="20" y="24" width="234" height="206" rx="10" fill="#fffdf8" stroke="#2e2a24" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="40" width="76" height="20" rx="10" fill="#2e2a24" />
+      <text x="74" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">MASTER</text>
+      <text x="122" y="55" font-size="13.5" font-weight="700" fill="#2e2a24">主库（写库）</text>
 
-      <rect x="36" y="76" width="202" height="58" rx="8" fill="#ffffff" stroke="#d8ccb8" />
-      <text x="137" y="100" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">1. 写入 binlog</text>
-      <text x="137" y="120" font-size="11" text-anchor="middle" fill="#75695c">提交事务时持久化变更</text>
+      <rect x="36" y="76" width="202" height="58" rx="8" fill="#ffffff" stroke="#ded6c8" />
+      <text x="137" y="100" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">1. 写入 binlog</text>
+      <text x="137" y="120" font-size="11" text-anchor="middle" fill="#6b6355">提交事务时持久化变更</text>
 
-      <rect x="36" y="148" width="202" height="62" rx="8" fill="#fff7f4" stroke="#e4b5a9" />
-      <text x="137" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#b23b22">binlog dump 线程</text>
-      <text x="137" y="194" font-size="11" text-anchor="middle" fill="#75695c">向从库推送 binlog 事件</text>
+      <rect x="36" y="148" width="202" height="62" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="137" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">binlog dump 线程</text>
+      <text x="137" y="194" font-size="11" text-anchor="middle" fill="#6b6355">向从库推送 binlog 事件</text>
 
       <!-- Arrow Master -> Slave -->
-      <path d="M 238 179 L 306 179" fill="none" stroke="#4a4037" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
-      <rect x="242" y="152" width="60" height="20" rx="10" fill="#f9e5df" />
-      <text x="272" y="166" font-size="10" font-weight="700" text-anchor="middle" fill="#b23b22">网络同步</text>
+      <path d="M 238 179 L 306 179" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
+      <rect x="242" y="152" width="60" height="20" rx="10" fill="#f3e5d8" />
+      <text x="272" y="166" font-size="10" font-weight="700" text-anchor="middle" fill="#a26850">网络同步</text>
 
       <!-- Slave -->
-      <rect x="312" y="24" width="468" height="206" rx="10" fill="#fdfbf7" stroke="#b7dccb" filter={`url(#${uid}-sh)`} />
-      <rect x="328" y="40" width="76" height="20" rx="10" fill="#ddf1e7" />
-      <text x="366" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#1b6b4c">SLAVE</text>
-      <text x="414" y="55" font-size="13.5" font-weight="700" fill="#26211d">从库（读库）</text>
+      <rect x="312" y="24" width="468" height="206" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="328" y="40" width="76" height="20" rx="10" fill="#f2e9dd" />
+      <text x="366" y="54" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">SLAVE</text>
+      <text x="414" y="55" font-size="13.5" font-weight="700" fill="#2e2a24">从库（读库）</text>
 
-      <rect x="328" y="148" width="134" height="62" rx="8" fill="#ffffff" stroke="#d8ccb8" />
-      <text x="395" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">2. I/O 线程</text>
-      <text x="395" y="194" font-size="11" text-anchor="middle" fill="#75695c">拉取日志顺序追加</text>
+      <rect x="328" y="148" width="134" height="62" rx="8" fill="#ffffff" stroke="#ded6c8" />
+      <text x="395" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">2. I/O 线程</text>
+      <text x="395" y="194" font-size="11" text-anchor="middle" fill="#6b6355">拉取日志顺序追加</text>
 
-      <path d="M 462 179 L 494 179" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 462 179 L 494 179" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
-      <rect x="500" y="148" width="110" height="62" rx="8" fill="#f7f2e8" stroke="#d8ccb8" />
-      <text x="555" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#26211d">relay log</text>
-      <text x="555" y="194" font-size="11" text-anchor="middle" fill="#75695c">本地中继日志</text>
+      <rect x="500" y="148" width="110" height="62" rx="8" fill="#f5f0e6" stroke="#ded6c8" />
+      <text x="555" y="174" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">relay log</text>
+      <text x="555" y="194" font-size="11" text-anchor="middle" fill="#6b6355">本地中继日志</text>
 
-      <path d="M 555 148 L 555 126" fill="none" stroke="#4a4037" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
+      <path d="M 555 148 L 555 126" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr)`} />
 
-      <rect x="462" y="70" width="298" height="52" rx="8" fill="#f3faf6" stroke="#b7dccb" />
-      <text x="611" y="92" font-size="12" font-weight="700" text-anchor="middle" fill="#1b6b4c">3. SQL 线程 / 并行 Worker 回放</text>
-      <text x="611" y="110" font-size="11" text-anchor="middle" fill="#75695c">更新从库数据页（主从延迟主要产生在此处）</text>
+      <rect x="462" y="70" width="298" height="52" rx="8" fill="#f7f4ec" stroke="#dfd0be" />
+      <text x="611" y="92" font-size="12" font-weight="700" text-anchor="middle" fill="#8a6b4f">3. SQL 线程 / 并行 Worker 回放</text>
+      <text x="611" y="110" font-size="11" text-anchor="middle" fill="#6b6355">更新从库数据页（主从延迟主要产生在此处）</text>
     </svg>
   )}
 

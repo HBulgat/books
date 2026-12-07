@@ -64,7 +64,7 @@ const uid = `heatmap-${Math.random().toString(36).slice(2, 8)}`;
         const value = matrix[i]?.[j] ?? 0;
         const label = cell.querySelector<HTMLElement>("[data-cell-value]");
         if (label) label.textContent = value.toFixed(2);
-        cell.style.background = `rgba(156, 63, 43, ${(0.06 + value * 0.75).toFixed(3)})`;
+        cell.style.background = `rgba(168, 95, 62, ${(0.06 + value * 0.75).toFixed(3)})`;
         cell.dataset.value = String(value);
       });
     };

@@ -1,14 +1,14 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { categories } from "../utils/categories";
+import { categories, getCategory } from "../utils/categories";
 import { siteBase } from "../utils/site";
 
 const base = siteBase;
 const articles = (await getCollection("articles", ({ data }) => !data.draft))
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 
-const recentArticles = articles.slice(0, 5);
+const recentArticles = articles.slice(0, 6);
 const countByCategory = (id: string) => articles.filter((article) => article.data.category === id).length;
 
 const formatDate = (date: Date) =>
@@ -19,71 +19,78 @@ const formatDate = (date: Date) =>
   <section class="home-intro">
     <div class="intro-main">
       <p class="intro-eyebrow">Reading Notes · 技术笔记</p>
-      <h1>技术笔记</h1>
-      <p class="intro-lede">把读过的、做过的、想明白的技术问题，慢慢写下来。</p>
-    </div>
-    <div class="intro-stamp" aria-hidden="true">
-      <span class="stamp-number">01</span>
-      <span class="stamp-label">分类 <br /> TOPICS</span>
+      <h1>把想明白的事，<br />慢慢写下来。</h1>
+      <p class="intro-lede">关于 C 语言、大语言模型、Agent 与数据库的阅读笔记。<br />每一篇都尽量写清楚「为什么」，而不只是「怎么做」。</p>
+      <div class="intro-meta">
+        <span class="intro-meta-item"><strong>{articles.length}</strong> 篇文章</span>
+        <span class="intro-meta-dot"></span>
+        <span class="intro-meta-item"><strong>{categories.length}</strong> 个主题</span>
+        <span class="intro-meta-dot"></span>
+        <span class="intro-meta-item">持续更新</span>
+      </div>
     </div>
   </section>
 
   <section class="home-categories" aria-labelledby="categories-heading">
     <div class="archive-heading">
-      <h2 id="categories-heading">分类</h2>
+      <h2 id="categories-heading"><span class="heading-leaf">❧</span> 探索主题</h2>
       <a href={`${base}categories/`}>所有分类 →</a>
     </div>
     <div class="category-list">
       {
         categories.map((category) => (
-          <a class="category-card" href={`${base}categories/${category.id}/`}>
-            <span class="category-card-mark" aria-hidden="true">◆</span>
+          <a
+            class="category-card"
+            href={`${base}categories/${category.id}/`}
+            style={`--cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+          >
+            <span class="category-card-icon" aria-hidden="true">{category.icon}</span>
             <span class="category-card-body">
               <span class="category-card-name">{category.name}</span>
               <span class="category-card-desc">{category.description}</span>
             </span>
-            <span class="category-card-count">{countByCategory(category.id)} 篇 →</span>
+            <span class="category-card-count">{countByCategory(category.id)} 篇 <span aria-hidden="true">→</span></span>
           </a>
         ))
       }
-      <div class="category-card category-card-next">
-        <span class="category-card-mark" aria-hidden="true">＋</span>
-        <span class="category-card-body">
-          <span class="category-card-name">更多分类</span>
-          <span class="category-card-desc">想到就写，写好就放进来。</span>
-        </span>
-        <span class="category-card-count">即将开写</span>
-      </div>
     </div>
   </section>
 
   <section class="home-archive" aria-labelledby="articles-heading">
     <div class="archive-heading">
-      <h2 id="articles-heading">最近更新</h2>
+      <h2 id="articles-heading"><span class="heading-leaf">❧</span> 最近更新</h2>
       <span class="archive-count">{String(articles.length).padStart(2, "0")} 篇</span>
     </div>
 
     {recentArticles.length > 0 ? (
       <ol class="post-list">
-        {recentArticles.map((article, index) => (
-          <li class="post-list-item" style={`--item-index: ${index}`}>
-            <span class="post-number" aria-hidden="true">
-              {String(article.data.order).padStart(2, "0")}
-            </span>
-            <div class="post-content">
-              <p class="post-series">{article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇</p>
-              <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
-                {formatDate(article.data.pubDate)}
-              </time>
-              <h3 class="post-title">
-                <a href={`${base}articles/${article.id}/`}>
-                  {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
-                </a>
-              </h3>
-              <p class="post-description">{article.data.description}</p>
-            </div>
-          </li>
-        ))}
+        {recentArticles.map((article, index) => {
+          const category = getCategory(article.data.category);
+          return (
+            <li
+              class="post-list-item"
+              style={`--item-index: ${index}; --cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+            >
+              <span class="post-number" aria-hidden="true">
+                {String(article.data.order).padStart(2, "0")}
+              </span>
+              <div class="post-content">
+                <div class="post-tags">
+                  <span class="post-category-tag">{category.name}</span>
+                  <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+                    {formatDate(article.data.pubDate)}
+                  </time>
+                </div>
+                <h3 class="post-title">
+                  <a href={`${base}articles/${article.id}/`}>
+                    {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
+                  </a>
+                </h3>
+                <p class="post-description">{article.data.description}</p>
+              </div>
+            </li>
+          );
+        })}
       </ol>
     ) : (
       <div class="archive-empty">

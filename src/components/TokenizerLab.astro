@@ -175,9 +175,9 @@ const uid = `tok-lab-${Math.random().toString(36).slice(2, 8)}`;
         cell.className = "tl-dim";
         const intensity = Math.min(1, Math.abs(v) * (mode === "init" ? 2.2 : 1));
         const bg = v >= 0
-          ? `rgba(156, 63, 43, ${(0.12 + intensity * 0.72).toFixed(2)})`
+          ? `rgba(168, 95, 62, ${(0.12 + intensity * 0.72).toFixed(2)})`
           : `rgba(45, 90, 120, ${(0.12 + intensity * 0.72).toFixed(2)})`;
-        const textColor = intensity > 0.55 ? "#fcf9f2" : "var(--ink)";
+        const textColor = intensity > 0.55 ? "#fffdf8" : "var(--ink)";
         cell.style.background = bg;
         cell.style.color = textColor;
         cell.innerHTML = `<span class="tl-d-idx">第${d}维</span><span class="tl-d-val">${v.toFixed(2)}</span>`;

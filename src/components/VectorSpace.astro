@@ -38,11 +38,11 @@ const uid = `vec-space-${Math.random().toString(36).slice(2, 8)}`;
     if (!ctx) return;
 
     const INITIAL = [
-      { label: "猫", x: 145, y: 85, color: "#9c3f2b" },
-      { label: "狗", x: 195, y: 112, color: "#9c3f2b" },
+      { label: "猫", x: 145, y: 85, color: "#a85f3e" },
+      { label: "狗", x: 195, y: 112, color: "#a85f3e" },
       { label: "国王", x: 390, y: 78, color: "#2d5a78" },
       { label: "女王", x: 435, y: 120, color: "#2d5a78" },
-      { label: "苹果", x: 250, y: 230, color: "#5d574c" },
+      { label: "苹果", x: 250, y: 230, color: "#5c7262" },
     ];
 
     let nodes = INITIAL.map((n) => ({ ...n }));
@@ -65,11 +65,11 @@ const uid = `vec-space-${Math.random().toString(36).slice(2, 8)}`;
     const draw = () => {
       const W = canvas.width;
       const H = canvas.height;
-      const paper = getCSS("--paper-sunk", "#ece5d7");
-      const line = getCSS("--line", "#d8cfbd");
-      const lineStrong = getCSS("--line-strong", "#b8ab92");
-      const ink = getCSS("--ink", "#24231f");
-      const inkSoft = getCSS("--ink-soft", "#5d574c");
+      const paper = getCSS("--paper-sunk", "#f1ece1");
+      const line = getCSS("--line", "#e6dfd2");
+      const lineStrong = getCSS("--line-strong", "#b9cfbc");
+      const ink = getCSS("--ink", "#2e2a24");
+      const inkSoft = getCSS("--ink-soft", "#5c7262");
 
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = paper;

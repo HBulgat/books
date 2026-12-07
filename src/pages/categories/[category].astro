@@ -28,10 +28,13 @@ const formatDate = (date: Date) =>
 ---
 
 <BaseLayout title={category.name} description={category.description}>
-  <section class="page-heading">
+  <section
+    class="page-heading category-heading"
+    style={`--cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+  >
     <a class="back-link" href={`${base}categories/`}>所有分类</a>
-    <p class="page-kicker">分类</p>
-    <h1>{category.name}</h1>
+    <p class="page-kicker"><span class="kicker-leaf">❧</span> 分类专题</p>
+    <h1><span class="category-heading-icon" aria-hidden="true">{category.icon}</span> {category.name}</h1>
     <p class="page-lede">{category.description}</p>
   </section>
 
@@ -45,7 +48,10 @@ const formatDate = (date: Date) =>
           </div>
           <ol class="post-list">
             {articles.map((article, index) => (
-              <li class="post-list-item" style={`--item-index: ${index}`}>
+              <li
+                class="post-list-item"
+                style={`--item-index: ${index}; --cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+              >
                 <span class="post-number" aria-hidden="true">
                   {String(article.data.order).padStart(2, "0")}
                 </span>

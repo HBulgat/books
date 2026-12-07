@@ -16,17 +16,20 @@ const formatDate = (date: Date) =>
 
 <BaseLayout title="文章" description="按分类浏览全部文章。">
   <section class="page-heading">
-    <p class="page-kicker">全部文章</p>
-    <h1>文章</h1>
+    <p class="page-kicker"><span class="kicker-leaf">❧</span> 全部文章</p>
+    <h1>文章存档</h1>
     <p class="page-lede">按分类排列的独立文章。想按主题看，也可以去<a href={`${base}categories/`}>分类页</a>。</p>
   </section>
 
   {
     groups.length > 0 ? (
       groups.map(({ category, items }) => (
-        <section class="category-section">
+        <section
+          class="category-section"
+          style={`--cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+        >
           <div class="archive-heading">
-            <h2>{category.name}</h2>
+            <h2><span class="heading-leaf">{category.icon}</span> {category.name}</h2>
             <span class="archive-count">{items.length} 篇</span>
           </div>
           <ol class="post-list">

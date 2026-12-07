@@ -111,7 +111,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
     H: number,
   ) {
     // 电影感暖黑背景
-    ctx.fillStyle = "#181714";
+    ctx.fillStyle = "#151e18";
     ctx.fillRect(0, 0, W, H);
 
     // 细微网格线
@@ -124,11 +124,11 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
 
-    const accent = "#e07b5d";
-    const cream = "#f5f0e6";
-    const muted = "#9d9587";
-    const blue = "#6ea8cc";
-    const green = "#7eb87a";
+    const accent = "#a26850";
+    const cream = "#f6f2e9";
+    const muted = "#8fa28f";
+    const blue = "#6b7f7a";
+    const green = "#9a9c72";
 
     if (episode === "llm-loop") {
       // 标题角标
@@ -138,8 +138,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
       // 中间大模型黑盒
       const boxX = 235, boxY = 82, boxW = 170, boxH = 110;
-      ctx.fillStyle = "#24231f";
-      ctx.strokeStyle = t > 4.5 && t < 9.5 ? accent : "#5a574c";
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = t > 4.5 && t < 9.5 ? accent : "#584f43";
       ctx.lineWidth = 2;
       roundRect(ctx, boxX, boxY, boxW, boxH, 8);
       ctx.fill();
@@ -164,8 +164,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         const ty = 95 + Math.floor(i / 2) * 44;
         ctx.save();
         ctx.globalAlpha = slide;
-        ctx.fillStyle = i === 3 ? accent : "#2d2b25";
-        ctx.strokeStyle = i === 3 ? accent : "#6d6759";
+        ctx.fillStyle = i === 3 ? accent : "#2e2a24";
+        ctx.strokeStyle = i === 3 ? accent : "#5c7262";
         roundRect(ctx, tx, ty, 74, 34, 5);
         ctx.fill();
         ctx.stroke();
@@ -247,8 +247,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       }
 
       // 底部最终接龙成果条
-      ctx.fillStyle = "#22201b";
-      ctx.strokeStyle = "#48453c";
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = "#4a4038";
       roundRect(ctx, 28, 252, 584, 52, 6);
       ctx.fill();
       ctx.stroke();
@@ -314,8 +314,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         const isFuture = i === 6;
 
         ctx.save();
-        ctx.fillStyle = isQuery ? accent : isCat && t >= 4.5 ? "#352822" : "#262520";
-        ctx.strokeStyle = isQuery || (isCat && t >= 4.5) ? accent : "#5a574c";
+        ctx.fillStyle = isQuery ? accent : isCat && t >= 4.5 ? "#2e2a24" : "#262520";
+        ctx.strokeStyle = isQuery || (isCat && t >= 4.5) ? accent : "#584f43";
         ctx.lineWidth = isQuery ? 2.5 : 1.5;
         if (isFuture && t >= 4.5) ctx.globalAlpha = 0.38;
 
@@ -343,7 +343,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
           ctx.fillText("Key: 动物 ✓", xs[i] + 24, y - 14);
         }
         if (isFuture && t >= 4.5) {
-          ctx.fillStyle = "#c96a56";
+          ctx.fillStyle = "#a26850";
           ctx.font = "12px sans-serif";
           ctx.textAlign = "center";
           ctx.fillText("🔒 屏蔽", xs[i] + 24, y - 14);
@@ -352,7 +352,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
       // 14s 后“它”升级
       if (t >= 14) {
-        ctx.fillStyle = "#22201b";
+        ctx.fillStyle = "#2e2a24";
         ctx.strokeStyle = green;
         roundRect(ctx, 175, 255, 290, 44, 6);
         ctx.fill();
@@ -378,7 +378,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
       // 残差高速路
       ctx.save();
-      ctx.strokeStyle = t >= 4.5 && t < 14 ? green : "#4c4940";
+      ctx.strokeStyle = t >= 4.5 && t < 14 ? green : "#4a4038";
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -398,7 +398,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
       stages.forEach((st, idx) => {
         const isActive = idx === activeStage;
-        ctx.fillStyle = isActive ? "#2f2c25" : "#22201b";
+        ctx.fillStyle = isActive ? "#2e2a24" : "#2e2a24";
         ctx.strokeStyle = isActive ? st.color : "#4d4940";
         ctx.lineWidth = isActive ? 2.5 : 1.5;
         roundRect(ctx, st.x, 120, 124, 78, 7);
@@ -415,7 +415,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         ctx.fillText(st.sub, st.x + 62, 178);
 
         if (idx < 3) {
-          ctx.strokeStyle = "#6d6759";
+          ctx.strokeStyle = "#5c7262";
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(st.x + 126, 159);
@@ -476,8 +476,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
       cols.forEach((cx, i) => {
         const isHi = i === activeCol;
-        ctx.fillStyle = isHi ? "#2d3b46" : "#24231f";
-        ctx.strokeStyle = isHi ? blue : "#5a574c";
+        ctx.fillStyle = isHi ? "#2d3b46" : "#2e2a24";
+        ctx.strokeStyle = isHi ? blue : "#584f43";
         ctx.lineWidth = isHi ? 2.5 : 1.5;
         roundRect(ctx, cx - 44, 64, 88, 38, 6);
         ctx.fill(); ctx.stroke();
@@ -485,8 +485,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         ctx.fillText(wVals[i], cx, 89);
 
         if (t >= 4.5) {
-          ctx.fillStyle = isHi ? "#283a28" : "#24231f";
-          ctx.strokeStyle = isHi ? green : "#5a574c";
+          ctx.fillStyle = isHi ? "#283a28" : "#2e2a24";
+          ctx.strokeStyle = isHi ? green : "#584f43";
           roundRect(ctx, cx - 44, 128, 88, 38, 6);
           ctx.fill(); ctx.stroke();
           ctx.fillStyle = cream;
@@ -498,7 +498,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         if (t >= 9 && (i <= activeCol || t >= 13.5)) {
           ctx.fillStyle = accent; ctx.font = "600 16px sans-serif";
           ctx.fillText("=", cx, 188);
-          ctx.fillStyle = isHi ? "#462820" : "#2a221f";
+          ctx.fillStyle = isHi ? "#4a4038" : "#2e2a24";
           ctx.strokeStyle = accent;
           roundRect(ctx, cx - 44, 200, 88, 40, 6);
           ctx.fill(); ctx.stroke();
@@ -508,7 +508,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       });
 
       if (t >= 13.5) {
-        ctx.fillStyle = "#22201b";
+        ctx.fillStyle = "#2e2a24";
         ctx.strokeStyle = accent;
         roundRect(ctx, 42, 262, 556, 46, 6);
         ctx.fill(); ctx.stroke();
@@ -524,7 +524,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       if (t < 9) {
         ctx.fillStyle = blue; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
         ctx.fillText("输入向量 x", 85, 76);
-        ctx.fillStyle = "#24231f"; ctx.strokeStyle = blue; ctx.lineWidth = 2;
+        ctx.fillStyle = "#2e2a24"; ctx.strokeStyle = blue; ctx.lineWidth = 2;
         roundRect(ctx, 30, 90, 110, 44, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = cream; ctx.font = "600 15px monospace";
@@ -537,8 +537,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         rows.forEach((r, idx) => {
           const ry = 90 + idx * 62;
           const active = idx === rowIdx;
-          ctx.fillStyle = active ? "#3a2720" : "#24231f";
-          ctx.strokeStyle = active ? accent : "#5a574c";
+          ctx.fillStyle = active ? "#2e2a24" : "#2e2a24";
+          ctx.strokeStyle = active ? accent : "#584f43";
           ctx.lineWidth = active ? 2.5 : 1.5;
           roundRect(ctx, 195, ry, 150, 44, 6);
           ctx.fill(); ctx.stroke();
@@ -554,7 +554,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
         ctx.fillStyle = accent; ctx.font = "600 14px sans-serif";
         ctx.fillText("算出的 Q", 495, 76);
-        ctx.fillStyle = "#2a221f"; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+        ctx.fillStyle = "#2e2a24"; ctx.strokeStyle = accent; ctx.lineWidth = 2;
         roundRect(ctx, 415, 90, 165, 106, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = cream; ctx.font = "600 15px monospace";
@@ -564,7 +564,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
           ctx.fillText("Q[1] = 0.6", 497, 168);
         }
 
-        ctx.fillStyle = "#22201b"; ctx.strokeStyle = "#4d4940";
+        ctx.fillStyle = "#2e2a24"; ctx.strokeStyle = "#4d4940";
         roundRect(ctx, 30, 232, 550, 62, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = cream; ctx.font = "600 15px monospace";
@@ -585,7 +585,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         cards.forEach((c, idx) => {
           ctx.save();
           ctx.globalAlpha = c.show ? 1 : 0.25;
-          ctx.fillStyle = "#24231f"; ctx.strokeStyle = c.color; ctx.lineWidth = 2;
+          ctx.fillStyle = "#2e2a24"; ctx.strokeStyle = c.color; ctx.lineWidth = 2;
           roundRect(ctx, c.x, 95, 122, 92, 7);
           ctx.fill(); ctx.stroke();
           ctx.fillStyle = c.color; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
@@ -598,7 +598,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
           }
           ctx.restore();
         });
-        ctx.fillStyle = "#22201b"; ctx.strokeStyle = green;
+        ctx.fillStyle = "#2e2a24"; ctx.strokeStyle = green;
         roundRect(ctx, 32, 232, 578, 54, 6);
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = green; ctx.font = "600 14px sans-serif"; ctx.textAlign = "center";
@@ -610,8 +610,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       ctx.textAlign = "left";
       ctx.fillText("AGENT = LLM + LOOP + PLUGIN", 22, 26);
 
-      ctx.fillStyle = "#24231f";
-      ctx.strokeStyle = t < 4.5 ? blue : "#5a574c";
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = t < 4.5 ? blue : "#584f43";
       ctx.lineWidth = t < 4.5 ? 2.5 : 1.5;
       roundRect(ctx, 26, 78, 152, 134, 8);
       ctx.fill(); ctx.stroke();
@@ -626,7 +626,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       ctxItems.forEach((it, idx) => {
         if (!it.show) return;
         const ry = 118 + idx * 28;
-        ctx.fillStyle = "#2e2c26";
+        ctx.fillStyle = "#2e2a24";
         roundRect(ctx, 36, ry, 132, 22, 4);
         ctx.fill();
         ctx.fillStyle = it.c; ctx.font = "11px sans-serif"; ctx.textAlign = "left";
@@ -634,7 +634,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       });
 
       const loopActive = t >= 1.0 && t < 14.5;
-      ctx.fillStyle = "#24231f";
+      ctx.fillStyle = "#2e2a24";
       ctx.strokeStyle = loopActive ? accent : green;
       ctx.lineWidth = 2.5;
       roundRect(ctx, 226, 72, 184, 146, 10);
@@ -649,7 +649,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
       ctx.fillText(statusTxt, 318, 162);
 
       const stepNum = t < 8.5 ? 1 : t < 14.0 ? 2 : 3;
-      ctx.fillStyle = "#333028";
+      ctx.fillStyle = "#2e2a24";
       roundRect(ctx, 256, 180, 124, 22, 4);
       ctx.fill();
       ctx.fillStyle = cream; ctx.font = "11px monospace";
@@ -669,8 +669,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         { y: 186, name: "更多 Plugin", sub: "记忆 / 技能等扩展", active: false, color: blue },
       ];
       plugins.forEach((pl) => {
-        ctx.fillStyle = pl.active ? "#332924" : "#22201b";
-        ctx.strokeStyle = pl.active ? pl.color : "#5a574c";
+        ctx.fillStyle = pl.active ? "#2e2a24" : "#2e2a24";
+        ctx.strokeStyle = pl.active ? pl.color : "#584f43";
         ctx.lineWidth = pl.active ? 2.5 : 1.5;
         roundRect(ctx, 456, pl.y, 156, 48, 7);
         ctx.fill(); ctx.stroke();
@@ -705,8 +705,8 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         ctx.beginPath(); ctx.arc(fx, fy, 6, 0, Math.PI * 2); ctx.fill();
       }
 
-      ctx.fillStyle = "#22201b";
-      ctx.strokeStyle = t >= 14.0 ? green : "#48453c";
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = t >= 14.0 ? green : "#4a4038";
       roundRect(ctx, 26, 266, 586, 46, 6);
       ctx.fill(); ctx.stroke();
       ctx.textAlign = "left"; ctx.fillStyle = muted; ctx.font = "12px sans-serif";
@@ -830,7 +830,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
 
   .ev-screen-wrap {
     position: relative;
-    background: #181714;
+    background: #151e18;
   }
 
   .ev-canvas {
@@ -847,9 +847,9 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    background: rgba(24, 23, 20, 0.58);
+    background: rgba(21, 30, 24, 0.58);
     border: 0;
-    color: #f5f0e6;
+    color: #f6f2e9;
     font-family: var(--sans);
     font-size: 15px;
     font-weight: 600;
@@ -862,7 +862,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   .ev-overlay-play:hover {
-    background: rgba(24, 23, 20, 0.35);
+    background: rgba(21, 30, 24, 0.35);
   }
 
   .ev-play-icon {
@@ -873,7 +873,7 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
     height: 54px;
     border-radius: 50%;
     background: var(--accent);
-    color: #fcf9f2;
+    color: #fffdf8;
     font-size: 20px;
     padding-left: 3px;
   }

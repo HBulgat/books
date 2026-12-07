@@ -11,16 +11,20 @@ const countByCategory = (id: string) => articles.filter((article) => article.dat
 
 <BaseLayout title="分类" description="按主题浏览技术笔记。">
   <section class="page-heading">
-    <p class="page-kicker">Browse by topic</p>
-    <h1>分类</h1>
-    <p class="page-lede">现在主要写 C 语言程序设计，也写一点大模型和 Agent。其他内容想到再补。</p>
+    <p class="page-kicker"><span class="kicker-leaf">❧</span> Browse by topic</p>
+    <h1>按主题探索</h1>
+    <p class="page-lede">从 C 语言到大模型，再到 Agent 与数据库——每个主题都有自己的颜色，像花园里不同的花。</p>
   </section>
 
   <div class="category-list">
     {
       categories.map((category) => (
-        <a class="category-card" href={`${base}categories/${category.id}/`}>
-          <span class="category-card-mark" aria-hidden="true">◆</span>
+        <a
+          class="category-card"
+          href={`${base}categories/${category.id}/`}
+          style={`--cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
+        >
+          <span class="category-card-icon" aria-hidden="true">{category.icon}</span>
           <span class="category-card-body">
             <span class="category-card-name">{category.name}</span>
             <span class="category-card-desc">{category.description}</span>
@@ -31,7 +35,7 @@ const countByCategory = (id: string) => articles.filter((article) => article.dat
     }
 
     <div class="category-card category-card-next">
-      <span class="category-card-mark" aria-hidden="true">＋</span>
+      <span class="category-card-icon" aria-hidden="true">＋</span>
       <span class="category-card-body">
         <span class="category-card-name">更多分类</span>
         <span class="category-card-desc">算法、工具、读书笔记……想到就写，写好就放进来。</span>
