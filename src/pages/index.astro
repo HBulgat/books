@@ -17,17 +17,39 @@ const formatDate = (date: Date) =>
 
 <BaseLayout>
   <section class="home-intro">
-    <div class="intro-main">
-      <p class="intro-eyebrow">Reading Notes · 技术笔记</p>
-      <h1>把想明白的事，<br />慢慢写下来。</h1>
-      <p class="intro-lede">关于 C 语言、大语言模型、Agent 与数据库的阅读笔记。<br />每一篇都尽量写清楚「为什么」，而不只是「怎么做」。</p>
-      <div class="intro-meta">
-        <span class="intro-meta-item"><strong>{articles.length}</strong> 篇文章</span>
-        <span class="intro-meta-dot"></span>
-        <span class="intro-meta-item"><strong>{categories.length}</strong> 个主题</span>
-        <span class="intro-meta-dot"></span>
-        <span class="intro-meta-item">持续更新</span>
+    <div class="intro-cover">
+      <div class="cover-top">
+        <span class="cover-kicker">技术笔记 · 2026</span>
+        <span class="cover-issue">ISSUE № 01</span>
       </div>
+      <div class="cover-body">
+        <p class="intro-eyebrow">Reading Notes</p>
+        <h1>把想明白的事，<br />慢慢写下来。</h1>
+        <p class="intro-lede">关于 C 语言、大语言模型、Agent 与数据库的阅读笔记。<br />每一篇都尽量写清楚「为什么」。</p>
+      </div>
+      <div class="cover-bottom">
+        <div class="cover-stat"><strong>{articles.length}</strong><span>篇文章</span></div>
+        <div class="cover-stat"><strong>{categories.length}</strong><span>个主题</span></div>
+        <div class="cover-stat"><strong>∞</strong><span>持续更新</span></div>
+      </div>
+      <span class="cover-deco" aria-hidden="true">❧</span>
+    </div>
+    <div class="intro-side">
+      <p class="side-label">本期目录 / CONTENTS</p>
+      <ol class="side-list">
+        {
+          categories.map((category, i) => (
+            <li style={`--cat-color: ${category.color}; --cat-soft: ${category.soft};`}>
+              <a href={`${base}categories/${category.id}/`}>
+                <span class="side-num">{String(i + 1).padStart(2, "0")}</span>
+                <span class="side-name">{category.name}</span>
+                <span class="side-count">{countByCategory(category.id)} 篇</span>
+              </a>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="side-note">慢慢写，慢慢读。<br />每一篇都值得被认真对待。</p>
     </div>
   </section>
 
