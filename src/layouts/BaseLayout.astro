@@ -217,7 +217,7 @@ const base = siteBase;
 
         actions.append(langLabel, sep1, lineBtn, sep2, copyBtn);
 
-        if (rawLang === "c") {
+        if (rawLang === "c" || rawLang === "python" || rawLang === "py") {
           const sepRun = document.createElement("span");
           sepRun.className = "code-sep";
           sepRun.setAttribute("aria-hidden", "true");
@@ -228,8 +228,9 @@ const base = siteBase;
           runBtn.textContent = "在终端运行";
           runBtn.addEventListener("click", () => {
             const text = codeEl?.textContent ?? pre.textContent ?? "";
+            const defaultName = rawLang === "c" ? "main.c" : "main.py";
             (window as any).openVirtualOs?.({
-              filename: downloadFilename || "main.c",
+              filename: downloadFilename || defaultName,
               code: text,
             });
           });

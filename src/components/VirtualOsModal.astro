@@ -1,11 +1,11 @@
-<dialog class="vos-dialog" id="vos-dialog" aria-label="虚拟操作系统与 C 编译终端">
+<dialog class="vos-dialog" id="vos-dialog" aria-label="虚拟操作系统与 C / Python 终端">
   <div class="vos-modal-head">
     <div class="vos-modal-title-wrap">
       <span class="vos-modal-badge">Virtual OS</span>
-      <span class="vos-modal-title">浏览器 Linux Shell &amp; C 编译终端</span>
+      <span class="vos-modal-title">浏览器 Linux Shell &amp; C / Python 终端</span>
       <div class="term-status-pill" id="compiler-status" data-state="idle">
         <span class="status-dot"></span>
-        <span class="status-text">编译器待命（首次编译自动加载 Clang WASM）</span>
+        <span class="status-text">运行时待命（按需加载 Clang / Pyodide WASM）</span>
       </div>
     </div>
     <button type="button" class="vos-close-btn" id="vos-close-btn">关闭 (ESC)</button>
@@ -23,7 +23,7 @@
             <div class="os-pane-actions">
               <button type="button" class="os-btn-ghost" id="btn-new-file" title="新建文件">+ 新建</button>
               <button type="button" class="os-btn-ghost" id="btn-save-file" title="保存当前文件 (Ctrl/Cmd+S)">保存</button>
-              <button type="button" class="os-btn-primary" id="btn-run-c" title="编译并运行当前 C 文件">编译运行</button>
+              <button type="button" class="os-btn-primary" id="btn-run-c" title="编译并运行当前文件">编译运行</button>
             </div>
           </div>
 
@@ -46,7 +46,7 @@
           </div>
 
           <div class="os-stdin-box">
-            <label for="stdin-input">标准输入（stdin，供 <code>scanf</code> / <code>fgets</code> 读取，运行前填写）</label>
+            <label for="stdin-input">标准输入（stdin，供 <code>scanf</code> / <code>input()</code> 读取，运行前填写）</label>
             <textarea
               id="stdin-input"
               rows="2"
@@ -80,7 +80,7 @@
               type="text"
               id="term-input"
               class="os-term-input"
-              placeholder="输入命令，例如 ls、cat hello.c、gcc hello.c -o hello && ./hello"
+              placeholder="输入命令，例如 ls、gcc hello.c -o hello && ./hello、python3 hello.py"
               spellcheck="false"
               autocomplete="off"
               autocorrect="off"
@@ -136,6 +136,14 @@ int main(void) {
     return 0;
 }
 `,
+      "/home/bulgat/workspace/hello.py": `def main():
+    print("Hello from Virtual OS + Pyodide WASM!")
+    for i in range(1, 6):
+        print(f"  step {i} -> square = {i * i}")
+
+if __name__ == "__main__":
+    main()
+`,
       "/home/bulgat/workspace/README.md": `# 虚拟工作区
 
 常用命令：
@@ -146,6 +154,7 @@ int main(void) {
   echo "hi" > a.txt       写入或追加 (>>) 文件
   gcc hello.c -o hello    使用 Clang WASM 编译 C 程序
   ./hello                 运行编译产物
+  python3 hello.py        使用 Pyodide WASM 运行 Python 脚本
   clear / help / reset    清屏 / 帮助 / 重置工作区
 `,
     };
@@ -229,6 +238,7 @@ int main(void) {
     let historyCursor = -1;
     let isBusy = false;
     let activeWorker: Worker | null = null;
+    let pyWorker: Worker | null = null;
 
     // 检查是否有从文章代码块跳转传入的代码
     try {
@@ -339,6 +349,16 @@ int main(void) {
         editorEl.value = "";
         editorEl.disabled = true;
       }
+      const runBtn = document.getElementById("btn-run-c") as HTMLButtonElement | null;
+      if (runBtn) {
+        if (activeFile.endsWith(".py")) {
+          runBtn.textContent = "运行 Python";
+          runBtn.title = "运行当前 Python 脚本";
+        } else {
+          runBtn.textContent = "编译运行";
+          runBtn.title = "编译并运行当前 C 文件";
+        }
+      }
       saveIndicatorEl.textContent = "已同步";
     }
 
@@ -379,7 +399,7 @@ int main(void) {
     document.getElementById("btn-save-file")?.addEventListener("click", saveCurrentEditorFile);
 
     document.getElementById("btn-new-file")?.addEventListener("click", () => {
-      const name = prompt("输入新建文件名（例如 test.c）：", "main.c");
+      const name = prompt("输入新建文件名（例如 test.c 或 app.py）：", "main.c");
       if (!name) return;
       const target = normalizePath(name, cwd);
       if (vfs[target]?.type === "dir") {
@@ -389,7 +409,9 @@ int main(void) {
       if (!vfs[target]) {
         const template = target.endsWith(".c")
           ? `#include <stdio.h>\n\nint main(void) {\n    printf("Hello!\\n");\n    return 0;\n}\n`
-          : "";
+          : target.endsWith(".py")
+            ? `def main():\n    print("Hello from Python!")\n\nif __name__ == "__main__":\n    main()\n`
+            : "";
         vfs[target] = { type: "file", content: template, updatedAt: Date.now() };
         saveVfs(vfs);
       }
@@ -399,11 +421,15 @@ int main(void) {
 
     document.getElementById("btn-run-c")?.addEventListener("click", async () => {
       saveCurrentEditorFile();
-      if (!activeFile.endsWith(".c")) {
-        appendOutput("提示：当前打开的不是 .c 源文件，请在左侧选择或新建 .c 文件。", "term-line term-warn");
+      const rel = baseName(activeFile);
+      if (activeFile.endsWith(".py")) {
+        await executeCommandLine(`python3 ${rel}`);
         return;
       }
-      const rel = baseName(activeFile);
+      if (!activeFile.endsWith(".c")) {
+        appendOutput("提示：当前打开的文件不支持直接运行，请在左侧选择或新建 .c 或 .py 文件。", "term-line term-warn");
+        return;
+      }
       const outName = rel.replace(/\.c$/, "");
       await executeCommandLine(`gcc ${rel} -o ${outName} && ./${outName}`);
     });
@@ -670,6 +696,133 @@ int main(void) {
       });
     }
 
+    const PY_WORKER_CODE = `
+      let pyodideInstance = null;
+
+      async function getPyodide() {
+        if (!pyodideInstance) {
+          postMessage({ type: "status", state: "loading", text: "正在加载 Python (Pyodide WASM，首次约 10MB，浏览器会自动缓存)..." });
+          const { loadPyodide } = await import("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.mjs");
+          pyodideInstance = await loadPyodide({
+            indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
+          });
+          postMessage({ type: "status", state: "ready", text: "Python (Pyodide) 已就绪" });
+        }
+        return pyodideInstance;
+      }
+
+      const RUNNER_PY = [
+        "import sys, io, traceback",
+        "if '/workspace' not in sys.path:",
+        "    sys.path.insert(0, '/workspace')",
+        "sys.argv = list(__vos_argv__)",
+        "sys.stdin = io.StringIO(__vos_stdin__)",
+        "_exit_code = 0",
+        "try:",
+        "    _ns = {'__name__': '__main__', '__file__': __vos_filename__}",
+        "    exec(compile(__vos_code__, __vos_filename__, 'exec'), _ns)",
+        "except SystemExit as e:",
+        "    if e.code is None:",
+        "        _exit_code = 0",
+        "    elif isinstance(e.code, int):",
+        "        _exit_code = e.code",
+        "    else:",
+        "        print(e.code, file=sys.stderr)",
+        "        _exit_code = 1",
+        "except BaseException:",
+        "    traceback.print_exc()",
+        "    _exit_code = 1",
+        "_exit_code",
+      ].join("\\n");
+
+      self.onmessage = async (e) => {
+        const msg = e.data;
+        if (msg.type !== "run-python") return;
+        let stdoutBuf = "";
+        let stderrBuf = "";
+        try {
+          const py = await getPyodide();
+          try { py.FS.mkdirTree("/workspace"); } catch {}
+          for (const entry of py.FS.readdir("/workspace")) {
+            if (entry === "." || entry === "..") continue;
+            const p = "/workspace/" + entry;
+            try {
+              const st = py.FS.stat(p);
+              if (py.FS.isFile(st.mode)) py.FS.unlink(p);
+            } catch {}
+          }
+          for (const [name, content] of Object.entries(msg.files || {})) {
+            py.FS.writeFile("/workspace/" + name, content, { encoding: "utf8" });
+          }
+          py.FS.chdir("/workspace");
+
+          py.setStdout({ batched: (line) => { stdoutBuf += line + "\\n"; } });
+          py.setStderr({ batched: (line) => { stderrBuf += line + "\\n"; } });
+
+          py.globals.set("__vos_code__", msg.code);
+          py.globals.set("__vos_filename__", msg.filename || "<string>");
+          py.globals.set("__vos_argv__", py.toPy(msg.argv || ["python3"]));
+          py.globals.set("__vos_stdin__", msg.stdin || "");
+
+          const exitCode = await py.runPythonAsync(RUNNER_PY);
+          const syncedFiles = {};
+          for (const entry of py.FS.readdir("/workspace")) {
+            if (entry === "." || entry === "..") continue;
+            const p = "/workspace/" + entry;
+            try {
+              const st = py.FS.stat(p);
+              if (py.FS.isFile(st.mode) && st.size <= 262144) {
+                syncedFiles[entry] = py.FS.readFile(p, { encoding: "utf8" });
+              }
+            } catch {}
+          }
+          postMessage({ type: "py-done", ok: true, exitCode: Number(exitCode) || 0, stdout: stdoutBuf, stderr: stderrBuf, syncedFiles });
+        } catch (err) {
+          postMessage({ type: "py-done", ok: false, exitCode: 1, stdout: stdoutBuf, stderr: stderrBuf || (err?.message || String(err)) });
+        }
+      };
+    `;
+
+    function getPyWorker(): Worker {
+      if (pyWorker) return pyWorker;
+      const blob = new Blob([PY_WORKER_CODE], { type: "application/javascript" });
+      const url = URL.createObjectURL(blob);
+      pyWorker = new Worker(url, { type: "module" });
+      pyWorker.addEventListener("message", (e) => {
+        if (e.data?.type === "status") {
+          setCompilerStatus(e.data.state, e.data.text);
+        }
+      });
+      return pyWorker;
+    }
+
+    function runPythonInWorker(code: string, filename: string, argv: string[], files: Record<string, string>, stdin: string): Promise<{ ok: boolean; exitCode: number; stdout: string; stderr: string; syncedFiles?: Record<string, string> }> {
+      return new Promise((resolve) => {
+        const w = getPyWorker();
+        let finished = false;
+        const timer = setTimeout(() => {
+          if (finished) return;
+          finished = true;
+          w.terminate();
+          pyWorker = null;
+          setCompilerStatus("idle", "Python 运行超时（已安全终止死循环 Worker）");
+          resolve({ ok: false, exitCode: 124, stdout: "", stderr: "Timed out: Python 程序运行超过 5 秒，已强制终止（可能存在死循环）。" });
+        }, 5000);
+
+        const handler = (e: MessageEvent) => {
+          if (e.data?.type === "py-done") {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timer);
+            w.removeEventListener("message", handler);
+            resolve(e.data);
+          }
+        };
+        w.addEventListener("message", handler);
+        w.postMessage({ type: "run-python", code, filename, argv, files, stdin });
+      });
+    }
+
     function tokenizeShell(line: string): string[] {
       const tokens: string[] = [];
       let current = "";
@@ -776,6 +929,7 @@ int main(void) {
             "  echo <text> [> file]    输出文本或写入文件",
             "  gcc <src.c> [-o out]    编译 C 程序为 WebAssembly（支持 clang / cc）",
             "  ./<program> [args...]   运行编译后的程序",
+            "  python3 <file.py>       运行 Python 脚本（支持 python / -c / --version）",
             "  clear / history / date  清屏 / 历史命令 / 当前时间",
             "  reset                   恢复默认示例文件",
           ].join("\n");
@@ -1074,6 +1228,80 @@ int main(void) {
           break;
         }
 
+        case "python":
+        case "python3": {
+          if (args.length === 0) {
+            outText = `用法：${cmd} <script.py> [args...] 或 ${cmd} -c "print('hello')"`;
+            break;
+          }
+          if (args[0] === "--version" || args[0] === "-V") {
+            outText = "Python 3.12.1 (Pyodide WebAssembly)";
+            break;
+          }
+          saveCurrentEditorFile();
+          const workspaceFiles: Record<string, string> = {};
+          for (const child of listDirChildren(cwd)) {
+            if (child.node.type === "file" && !child.node.binary) {
+              workspaceFiles[child.name] = child.node.content ?? "";
+            }
+          }
+          let pyCode = "";
+          let pyFilename = "<string>";
+          let pyArgv: string[] = [];
+          if (args[0] === "-c") {
+            if (args.length < 2) {
+              errText = `${cmd}: Argument expected for the -c option`;
+              exitCode = 2;
+              break;
+            }
+            pyCode = args[1];
+            pyArgv = ["-c", ...args.slice(2)];
+          } else {
+            const target = normalizePath(args[0], cwd);
+            const node = vfs[target];
+            if (!node) {
+              errText = `${cmd}: can't open file '${args[0]}': [Errno 2] No such file or directory`;
+              exitCode = 2;
+              break;
+            }
+            if (node.type === "dir") {
+              errText = `${cmd}: '${args[0]}' is a directory`;
+              exitCode = 2;
+              break;
+            }
+            if (node.binary) {
+              errText = `${cmd}: '${args[0]}' is a binary file`;
+              exitCode = 2;
+              break;
+            }
+            pyCode = node.content ?? "";
+            pyFilename = baseName(target);
+            pyArgv = [pyFilename, ...args.slice(1)];
+          }
+          const pyRes = await runPythonInWorker(pyCode, pyFilename, pyArgv, workspaceFiles, stdinEl.value);
+          if (pyRes.stdout) emit(pyRes.stdout, "term-line");
+          if (pyRes.stderr) emit(pyRes.stderr, "term-line term-err");
+          if (pyRes.syncedFiles) {
+            let changed = false;
+            for (const [name, content] of Object.entries(pyRes.syncedFiles)) {
+              const full = normalizePath(name, cwd);
+              if (!vfs[full] || (vfs[full].type === "file" && !vfs[full].binary && vfs[full].content !== content)) {
+                vfs[full] = { type: "file", content, updatedAt: Date.now() };
+                changed = true;
+              }
+            }
+            if (changed) {
+              saveVfs(vfs);
+              renderEditorAndTabs();
+            }
+          }
+          exitCode = pyRes.exitCode;
+          if (exitCode !== 0) {
+            emit(`[进程退出码: ${exitCode}]`, "term-line term-meta");
+          }
+          break;
+        }
+
         default: {
           // 尝试作为可执行文件运行 (如 ./hello 或 /home/bulgat/workspace/hello)
           if (cmd.startsWith("./") || cmd.startsWith("/")) {
@@ -1163,7 +1391,7 @@ int main(void) {
         const val = termInputEl.value;
         const parts = val.split(/\s+/);
         const last = parts[parts.length - 1] || "";
-        const baseCmds = ["ls", "ll", "cd", "pwd", "cat", "mkdir", "touch", "rm", "cp", "mv", "edit", "gcc", "clang", "clear", "help", "reset"];
+        const baseCmds = ["ls", "ll", "cd", "pwd", "cat", "mkdir", "touch", "rm", "cp", "mv", "edit", "gcc", "clang", "python", "python3", "clear", "help", "reset"];
         if (parts.length <= 1 && !last.startsWith("./")) {
           const match = baseCmds.find((c) => c.startsWith(last));
           if (match) termInputEl.value = match + " ";
@@ -1201,8 +1429,8 @@ int main(void) {
       if (vosInitialized) return;
       vosInitialized = true;
       renderEditorAndTabs();
-      appendOutput("BooksOS 1.0 (WebAssembly Clang + 内存文件系统) 已就绪。", "term-line term-ok");
-      appendOutput("输入 help 查看命令，或直接点击左侧「编译运行」体验 hello.c。", "term-line term-meta");
+      appendOutput("BooksOS 1.0 (WebAssembly Clang + Pyodide + 内存文件系统) 已就绪。", "term-line term-ok");
+      appendOutput("输入 help 查看命令，或直接点击左侧「编译运行」/「运行 Python」体验。", "term-line term-meta");
     }
 
     (window as any).openVirtualOs = (preload?: { filename?: string; code?: string }) => {
@@ -1215,7 +1443,8 @@ int main(void) {
         saveVfs(vfs);
         activeFile = target;
         renderEditorAndTabs();
-        appendOutput(`已载入代码到 ${formatPromptPath(target)}，可直接点击「编译运行」。`, "term-line term-ok");
+        const actionHint = target.endsWith(".py") ? "运行 Python" : "编译运行";
+        appendOutput(`已载入代码到 ${formatPromptPath(target)}，可直接点击「${actionHint}」。`, "term-line term-ok");
       }
       if (vosDialog && !vosDialog.open) {
         vosDialog.showModal();
