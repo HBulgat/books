@@ -1,0 +1,974 @@
+---
+interface TocHeading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  title: string;
+  description: string;
+  categoryName: string;
+  categoryIcon: string;
+  categoryColor: string;
+  categorySoft: string;
+  categoryTint: string;
+  series?: string;
+  order: number;
+  pubDateText: string;
+  tags: string[];
+  tocHeadings: TocHeading[];
+}
+
+const {
+  title,
+  description,
+  categoryName,
+  categoryIcon,
+  categoryColor,
+  categorySoft,
+  categoryTint,
+  series,
+  order,
+  pubDateText,
+  tags,
+  tocHeadings,
+} = Astro.props;
+
+const seriesLine = series ? `${series} · 第 ${order} 篇` : `第 ${order} 篇`;
+---
+
+<dialog
+  class="pdf-dialog"
+  id="pdf-export-dialog"
+  aria-labelledby="pdf-dialog-title"
+  data-pdf-title={title}
+  data-pdf-desc={description}
+  data-pdf-cat-name={categoryName}
+  data-pdf-cat-icon={categoryIcon}
+  data-pdf-cat-color={categoryColor}
+  data-pdf-cat-soft={categorySoft}
+  data-pdf-cat-tint={categoryTint}
+  data-pdf-series={seriesLine}
+  data-pdf-date={pubDateText}
+  data-pdf-tags={JSON.stringify(tags)}
+  data-pdf-toc={JSON.stringify(tocHeadings)}
+>
+  <div class="pdf-modal-shell">
+    <header class="pdf-modal-head">
+      <div class="pdf-modal-title-wrap">
+        <span class="pdf-modal-kicker">EDITORIAL PDF COMPOSER</span>
+        <h2 id="pdf-dialog-title">导出精排书籍版 PDF</h2>
+      </div>
+      <button type="button" class="pdf-modal-close" data-pdf-close aria-label="关闭导出弹窗">
+        ✕
+      </button>
+    </header>
+
+    <div class="pdf-modal-body">
+      <section class="pdf-controls-col" aria-label="排版设置">
+        <div class="pdf-field">
+          <span class="pdf-field-label">版式纸张</span>
+          <div class="pdf-seg-group" role="radiogroup" aria-label="版式纸张">
+            <label class="pdf-seg-item">
+              <input type="radio" name="pdf-theme" value="warm" checked />
+              <span>典藏暖白</span>
+            </label>
+            <label class="pdf-seg-item">
+              <input type="radio" name="pdf-theme" value="pure" />
+              <span>纯净印刷白</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pdf-field">
+          <span class="pdf-field-label">页面规格</span>
+          <div class="pdf-seg-group" role="radiogroup" aria-label="页面规格">
+            <label class="pdf-seg-item">
+              <input type="radio" name="pdf-size" value="A4" checked />
+              <span>A4 (210×297mm)</span>
+            </label>
+            <label class="pdf-seg-item">
+              <input type="radio" name="pdf-size" value="Letter" />
+              <span>Letter</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pdf-field">
+          <span class="pdf-field-label">书籍结构与细节</span>
+          <div class="pdf-check-list">
+            <label class="pdf-check-item">
+              <input type="checkbox" id="pdf-opt-cover" checked />
+              <span>生成独立封面扉页（含摘要、字数与标签）</span>
+            </label>
+            <label class="pdf-check-item">
+              <input type="checkbox" id="pdf-opt-toc" checked={tocHeadings.length > 0} disabled={tocHeadings.length === 0} />
+              <span>生成章节目录页{tocHeadings.length > 0 ? `（${tocHeadings.length} 节）` : "（本文无目录）"}</span>
+            </label>
+            <label class="pdf-check-item">
+              <input type="checkbox" id="pdf-opt-expand-code" checked />
+              <span>自动展开全部折叠代码块与附录</span>
+            </label>
+            <label class="pdf-check-item">
+              <input type="checkbox" id="pdf-opt-running" checked />
+              <span>显示天头页眉与页脚页码</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pdf-tip-box">
+          <strong>导出小贴士</strong>
+          <p>
+            已自动剔除导航栏与交互按钮、定格流程动画画面、强制亮色代码高亮。在弹出的系统打印窗口中选择<strong>「另存为 PDF」</strong>，并勾选<strong>「背景图形」</strong>即可保留书页底纹与表格色块。
+          </p>
+        </div>
+
+        <div class="pdf-actions">
+          <button type="button" class="pdf-btn-secondary" data-pdf-close>取消</button>
+          <button type="button" class="pdf-btn-primary" id="pdf-generate-btn">
+            生成并导出 PDF
+          </button>
+        </div>
+      </section>
+
+      <aside class="pdf-preview-col" aria-label="版式预览">
+        <div class="pdf-preview-caption">
+          <span>扉页与正文版式预览</span>
+          <span class="pdf-preview-stats" id="pdf-preview-stats">统计字数中…</span>
+        </div>
+        <div class="pdf-preview-stage">
+          <div class="pdf-mini-sheet" id="pdf-mini-sheet" data-theme="warm">
+            <div class="pdf-mini-topbar" id="pdf-mini-topbar">
+              <span>{seriesLine}</span>
+              <span>{categoryName}</span>
+            </div>
+            <div class="pdf-mini-cover" id="pdf-mini-cover">
+              <div class="pdf-mini-badge" style={`color: ${categoryColor}; background: ${categorySoft};`}>
+                {categoryIcon} {categoryName}
+              </div>
+              <div class="pdf-mini-series">{seriesLine}</div>
+              <div class="pdf-mini-title">{title}</div>
+              <div class="pdf-mini-desc">{description}</div>
+              <div class="pdf-mini-ornament" style={`color: ${categoryColor};`}>❧</div>
+              <div class="pdf-mini-meta">
+                <span>{pubDateText}</span>
+                <span id="pdf-mini-words">— 字</span>
+              </div>
+            </div>
+            <div class="pdf-mini-body-sample">
+              <div class="pdf-mini-h2" style={`border-color: ${categoryColor};`}>
+                <span style={`color: ${categoryColor};`}>❧</span> {tocHeadings[0]?.text || "正文排版示例"}
+              </div>
+              <div class="pdf-mini-lines">
+                <span></span><span></span><span style="width: 72%;"></span>
+              </div>
+              <div class="pdf-mini-code">
+                <div class="pdf-mini-code-head">CODE · VECTOR</div>
+                <div class="pdf-mini-code-lines">
+                  <span style="width: 65%;"></span>
+                  <span style="width: 82%;"></span>
+                </div>
+              </div>
+            </div>
+            <div class="pdf-mini-footer" id="pdf-mini-footer">第 1 页 · 技术笔记 Books</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.getElementById("pdf-export-dialog") as HTMLDialogElement | null;
+  const openBtns = document.querySelectorAll<HTMLElement>("[data-pdf-export-open]");
+
+  if (dialog && openBtns.length > 0) {
+    const closeBtns = dialog.querySelectorAll<HTMLElement>("[data-pdf-close]");
+    const generateBtn = document.getElementById("pdf-generate-btn") as HTMLButtonElement | null;
+    const miniSheet = document.getElementById("pdf-mini-sheet");
+    const miniCover = document.getElementById("pdf-mini-cover");
+    const miniTopbar = document.getElementById("pdf-mini-topbar");
+    const miniFooter = document.getElementById("pdf-mini-footer");
+    const previewStatsEl = document.getElementById("pdf-preview-stats");
+    const miniWordsEl = document.getElementById("pdf-mini-words");
+
+    const optCover = document.getElementById("pdf-opt-cover") as HTMLInputElement | null;
+    const optToc = document.getElementById("pdf-opt-toc") as HTMLInputElement | null;
+    const optExpandCode = document.getElementById("pdf-opt-expand-code") as HTMLInputElement | null;
+    const optRunning = document.getElementById("pdf-opt-running") as HTMLInputElement | null;
+
+    const getSelectedTheme = () =>
+      (dialog.querySelector<HTMLInputElement>('input[name="pdf-theme"]:checked')?.value as "warm" | "pure") || "warm";
+    const getSelectedSize = () =>
+      (dialog.querySelector<HTMLInputElement>('input[name="pdf-size"]:checked')?.value as "A4" | "Letter") || "A4";
+
+    const computeArticleStats = () => {
+      const prose = document.querySelector(".article-page .prose");
+      const text = (prose?.textContent || "").replace(/\s+/g, " ").trim();
+      const cnChars = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+      const enWords = (text.replace(/[\u4e00-\u9fff]/g, " ").match(/[A-Za-z0-9_]+/g) || []).length;
+      const totalWords = cnChars + enWords;
+      const readMins = Math.max(1, Math.round(totalWords / 360));
+      return { totalWords, readMins };
+    };
+
+    const syncPreview = () => {
+      const theme = getSelectedTheme();
+      if (miniSheet) miniSheet.dataset.theme = theme;
+      if (miniCover) miniCover.hidden = !(optCover?.checked ?? true);
+      const showRunning = optRunning?.checked ?? true;
+      if (miniTopbar) miniTopbar.style.opacity = showRunning ? "1" : "0.18";
+      if (miniFooter) miniFooter.style.opacity = showRunning ? "1" : "0.18";
+    };
+
+    const openDialog = () => {
+      const { totalWords, readMins } = computeArticleStats();
+      if (previewStatsEl) {
+        previewStatsEl.textContent = `约 ${totalWords.toLocaleString("zh-CN")} 字 · 预计阅读 ${readMins} 分钟`;
+      }
+      if (miniWordsEl) {
+        miniWordsEl.textContent = `约 ${totalWords.toLocaleString("zh-CN")} 字`;
+      }
+      syncPreview();
+      dialog.showModal();
+    };
+
+    openBtns.forEach((btn) => btn.addEventListener("click", openDialog));
+    closeBtns.forEach((btn) => btn.addEventListener("click", () => dialog.close()));
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    dialog.querySelectorAll("input").forEach((input) => {
+      input.addEventListener("change", syncPreview);
+    });
+
+    const escapeCssString = (str: string) =>
+      str.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ");
+
+    const buildBookletAndPrint = () => {
+      const articleEl = document.querySelector(".article-page");
+      const proseEl = articleEl?.querySelector(".prose");
+      if (!articleEl || !proseEl) return;
+
+      const theme = getSelectedTheme();
+      const pageSize = getSelectedSize();
+      const withCover = optCover?.checked ?? true;
+      const withToc = optToc?.checked ?? true;
+      const expandCode = optExpandCode?.checked ?? true;
+      const withRunning = optRunning?.checked ?? true;
+
+      const title = dialog.dataset.pdfTitle || document.title;
+      const desc = dialog.dataset.pdfDesc || "";
+      const catName = dialog.dataset.pdfCatName || "";
+      const catIcon = dialog.dataset.pdfCatIcon || "";
+      const catColor = dialog.dataset.pdfCatColor || "#a85f3e";
+      const catSoft = dialog.dataset.pdfCatSoft || "#f1ece1";
+      const catTint = dialog.dataset.pdfCatTint || "rgba(168, 95, 62, 0.07)";
+      const series = dialog.dataset.pdfSeries || "";
+      const pubDate = dialog.dataset.pdfDate || "";
+      const tags: string[] = JSON.parse(dialog.dataset.pdfTags || "[]");
+      const tocHeadings: Array<{ depth: number; slug: string; text: string }> = JSON.parse(
+        dialog.dataset.pdfToc || "[]"
+      );
+      const { totalWords, readMins } = computeArticleStats();
+
+      // 1. 提前从原页面捕获所有 ExplainerVideo canvas 为高清 PNG DataURL
+      const canvasSnapshots = new Map<number, string>();
+      const origCanvases = Array.from(proseEl.querySelectorAll<HTMLCanvasElement>("[data-ev-canvas]"));
+      origCanvases.forEach((canvas, idx) => {
+        try {
+          canvasSnapshots.set(idx, canvas.toDataURL("image/png"));
+        } catch {
+          // ignore tainted canvas if any
+        }
+      });
+
+      // 2. 清理旧的打印容器
+      document.getElementById("pdf-booklet-root")?.remove();
+      document.getElementById("pdf-dynamic-page-style")?.remove();
+
+      const root = document.createElement("div");
+      root.id = "pdf-booklet-root";
+      root.dataset.theme = theme;
+      root.style.setProperty("--cat-color", catColor);
+      root.style.setProperty("--cat-soft", catSoft);
+      root.style.setProperty("--cat-tint", catTint);
+
+      // 3. 封面扉页 或 紧凑刊头
+      if (withCover) {
+        const cover = document.createElement("section");
+        cover.className = "pdf-cover-page";
+        cover.innerHTML = `
+          <div class="pdf-cover-top">
+            <span class="pdf-cover-brand">❧ 技术笔记 · BOOKS</span>
+            <span class="pdf-cover-series">${escapeHtml(series)}</span>
+          </div>
+          <div class="pdf-cover-center">
+            <div class="pdf-cover-badge"><span>${escapeHtml(catIcon)}</span> ${escapeHtml(catName)}</div>
+            <h1 class="pdf-cover-title">${escapeHtml(title)}</h1>
+            <p class="pdf-cover-lede">${escapeHtml(desc)}</p>
+            <div class="pdf-cover-ornament">❧</div>
+          </div>
+          <div class="pdf-cover-bottom">
+            <div class="pdf-cover-meta-grid">
+              <div><span class="meta-k">发布日期</span><span class="meta-v">${escapeHtml(pubDate)}</span></div>
+              <div><span class="meta-k">篇幅统计</span><span class="meta-v">约 ${totalWords.toLocaleString("zh-CN")} 字 · ${readMins} 分钟</span></div>
+              <div><span class="meta-k">所属分类</span><span class="meta-v">${escapeHtml(catName)}</span></div>
+              <div><span class="meta-k">原文地址</span><span class="meta-v meta-url">${escapeHtml(window.location.href.split("#")[0])}</span></div>
+            </div>
+            ${
+              tags.length > 0
+                ? `<div class="pdf-cover-tags">${tags.map((t) => `<span>#${escapeHtml(t)}</span>`).join("")}</div>`
+                : ""
+            }
+          </div>
+        `;
+        root.appendChild(cover);
+      } else {
+        const compactHead = document.createElement("header");
+        compactHead.className = "pdf-compact-header";
+        compactHead.innerHTML = `
+          <div class="pdf-compact-kicker">${escapeHtml(catIcon)} ${escapeHtml(catName)} · ${escapeHtml(series)} · ${escapeHtml(pubDate)}</div>
+          <h1>${escapeHtml(title)}</h1>
+          <p class="pdf-compact-lede">${escapeHtml(desc)}</p>
+        `;
+        root.appendChild(compactHead);
+      }
+
+      // 4. 目录页
+      if (withToc && tocHeadings.length > 0) {
+        const tocSec = document.createElement("section");
+        tocSec.className = "pdf-toc-page";
+        let h2Counter = 0;
+        const itemsHtml = tocHeadings
+          .map((h) => {
+            if (h.depth === 2) {
+              h2Counter += 1;
+              return `<li class="pdf-toc-item depth-2"><span class="pdf-toc-num">${String(h2Counter).padStart(2, "0")}</span><span class="pdf-toc-text">${escapeHtml(h.text)}</span><span class="pdf-toc-dots"></span></li>`;
+            }
+            return `<li class="pdf-toc-item depth-3"><span class="pdf-toc-bullet">·</span><span class="pdf-toc-text">${escapeHtml(h.text)}</span><span class="pdf-toc-dots"></span></li>`;
+          })
+          .join("");
+        tocSec.innerHTML = `
+          <div class="pdf-toc-head">
+            <span class="pdf-toc-kicker">CONTENTS</span>
+            <h2>本文目录</h2>
+          </div>
+          <ol class="pdf-toc-list">${itemsHtml}</ol>
+        `;
+        root.appendChild(tocSec);
+      }
+
+      // 5. 克隆并精修正文
+      const proseClone = proseEl.cloneNode(true) as HTMLElement;
+
+      // 5a. 强制亮色代码高亮 + 展开折叠代码块 + 替换交互工具栏
+      proseClone.querySelectorAll<HTMLElement>(".code-block-wrap").forEach((wrap) => {
+        if (expandCode) {
+          wrap.classList.remove("is-collapsed");
+        }
+        const pre = wrap.querySelector("pre");
+        const lang =
+          wrap.querySelector(".code-lang-label")?.textContent?.trim() ||
+          wrap.querySelector(".code-fold-btn")?.textContent?.replace(/[▾▸]/g, "").trim() ||
+          pre?.getAttribute("data-language") ||
+          "CODE";
+        const lineCount = wrap.querySelectorAll(".line").length || (pre?.textContent?.split("\n").length ?? 0);
+
+        if (lineCount > 0 && lineCount <= 26) {
+          wrap.classList.add("pdf-keep-together");
+        }
+
+        const oldToolbar = wrap.querySelector(".code-toolbar");
+        if (oldToolbar) {
+          const cleanBar = document.createElement("div");
+          cleanBar.className = "pdf-code-header";
+          cleanBar.innerHTML = `
+            <span class="pdf-code-lang">${escapeHtml(lang)}</span>
+            <span class="pdf-code-lines">${lineCount > 0 ? `${lineCount} 行` : ""}</span>
+          `;
+          oldToolbar.replaceWith(cleanBar);
+        }
+
+        // 锁定内联亮色语法高亮，避免 macOS 暗色模式覆盖
+        wrap.querySelectorAll<HTMLElement>(".astro-code span").forEach((span) => {
+          const inlineColor = span.style.color;
+          if (inlineColor) {
+            span.style.setProperty("color", inlineColor, "important");
+          }
+        });
+      });
+
+      // 5b. 展开普通 <details>
+      if (expandCode) {
+        proseClone.querySelectorAll<HTMLDetailsElement>("details").forEach((det) => {
+          det.open = true;
+        });
+      }
+
+      // 5c. 将 ExplainerVideo 的 canvas 替换为高清 PNG 静态定格图，隐藏播放控件
+      const clonedCanvases = Array.from(proseClone.querySelectorAll<HTMLCanvasElement>("[data-ev-canvas]"));
+      clonedCanvases.forEach((canvas, idx) => {
+        const snap = canvasSnapshots.get(idx);
+        if (snap) {
+          const img = document.createElement("img");
+          img.src = snap;
+          img.alt = "流程动画定格图";
+          img.className = "pdf-ev-snapshot";
+          canvas.replaceWith(img);
+        }
+      });
+      proseClone.querySelectorAll(".ev-overlay-play, .ev-controls").forEach((el) => el.remove());
+
+      // 5d. 表格：大表格允许跨页并重复表头，小表格保持整块不拆页
+      proseClone.querySelectorAll<HTMLElement>(".table-card-wrap").forEach((tw) => {
+        const rows = tw.querySelectorAll("tbody tr").length;
+        if (rows <= 10) {
+          tw.classList.add("pdf-keep-together");
+        }
+      });
+
+      // 5e. 移除仅用于网页交互的按钮/提示
+      proseClone.querySelectorAll("[data-vos-run], .agsvg-fig::after").forEach((el) => el.remove());
+
+      const bodyWrap = document.createElement("section");
+      bodyWrap.className = "pdf-article-body prose";
+      bodyWrap.appendChild(proseClone);
+      root.appendChild(bodyWrap);
+
+      // 6. 参考资料
+      const refsEl = articleEl.querySelector(".article-references");
+      if (refsEl) {
+        const refsClone = refsEl.cloneNode(true) as HTMLElement;
+        refsClone.classList.add("pdf-references");
+        root.appendChild(refsClone);
+      }
+
+      // 7. 出版尾注 Colophon
+      const colophon = document.createElement("footer");
+      colophon.className = "pdf-colophon";
+      const exportedAt = new Date().toLocaleDateString("zh-CN", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+      colophon.innerHTML = `
+        <div class="pdf-colophon-mark">❧</div>
+        <div class="pdf-colophon-text">
+          <strong>技术笔记 · Books</strong> 精排导出版本 · 导出于 ${escapeHtml(exportedAt)}<br />
+          在线阅读交互动画与虚拟操作系统实验：<span>${escapeHtml(window.location.href.split("#")[0])}</span>
+        </div>
+      `;
+      root.appendChild(colophon);
+
+      // 8. 注入动态 @page 规则（纸张大小 + 天头页眉与页脚页码）
+      const pageStyle = document.createElement("style");
+      pageStyle.id = "pdf-dynamic-page-style";
+      const bgHex = theme === "warm" ? "#fffdf8" : "#ffffff";
+      const runningCss = withRunning
+        ? `
+          @top-left {
+            content: "${escapeCssString(title)}";
+            font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+            font-size: 8pt;
+            color: #8a8072;
+            border-bottom: 0.5pt solid #e4dccd;
+            padding-bottom: 4pt;
+            margin-bottom: 8pt;
+          }
+          @top-right {
+            content: "${escapeCssString(catName)}";
+            font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+            font-size: 8pt;
+            color: #8a8072;
+            border-bottom: 0.5pt solid #e4dccd;
+            padding-bottom: 4pt;
+            margin-bottom: 8pt;
+          }
+          @bottom-center {
+            content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+            font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+            font-size: 8pt;
+            color: #8a8072;
+          }
+        `
+        : "";
+      const firstPageSuppress = withCover
+        ? `
+          @page :first {
+            @top-left { content: none; border: none; }
+            @top-right { content: none; border: none; }
+            @bottom-center { content: none; }
+          }
+        `
+        : "";
+
+      pageStyle.textContent = `
+        @media print {
+          @page {
+            size: ${pageSize};
+            margin: 20mm 18mm 20mm 18mm;
+            background: ${bgHex};
+            ${runningCss}
+          }
+          ${firstPageSuppress}
+        }
+      `;
+
+      document.head.appendChild(pageStyle);
+      document.body.appendChild(root);
+      document.documentElement.dataset.pdfExporting = "1";
+
+      dialog.close();
+
+      const cleanup = () => {
+        delete document.documentElement.dataset.pdfExporting;
+        document.getElementById("pdf-booklet-root")?.remove();
+        document.getElementById("pdf-dynamic-page-style")?.remove();
+        window.removeEventListener("afterprint", cleanup);
+      };
+
+      window.addEventListener("afterprint", cleanup);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.print();
+        });
+      });
+    };
+
+    const escapeHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    generateBtn?.addEventListener("click", buildBookletAndPrint);
+  }
+</script>
+
+<style>
+  .pdf-dialog {
+    width: min(94vw, 860px);
+    max-width: 860px;
+    max-height: 92vh;
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 16px;
+    background: var(--paper-bright);
+    color: var(--ink);
+    box-shadow: 0 24px 68px rgba(30, 24, 18, 0.34);
+    overflow: hidden;
+  }
+
+  .pdf-dialog::backdrop {
+    background: rgba(24, 21, 17, 0.62);
+    backdrop-filter: blur(5px);
+  }
+
+  .pdf-modal-shell {
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+  }
+
+  .pdf-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .pdf-modal-kicker {
+    display: block;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+  }
+
+  .pdf-modal-head h2 {
+    margin: 2px 0 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .pdf-modal-close {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+    background: var(--paper-bright);
+    color: var(--ink-soft);
+    font-size: 14px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .pdf-modal-close:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .pdf-modal-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(240px, 0.88fr);
+    gap: 0;
+    overflow-y: auto;
+  }
+
+  .pdf-controls-col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px 24px;
+  }
+
+  .pdf-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pdf-field-label {
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  .pdf-seg-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .pdf-seg-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .pdf-seg-item input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .pdf-seg-item:has(input:checked) {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .pdf-check-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .pdf-check-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .pdf-check-item input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .pdf-check-item:has(input:disabled) {
+    color: var(--ink-faint);
+    cursor: not-allowed;
+  }
+
+  .pdf-tip-box {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    background: var(--paper);
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--ink-soft);
+  }
+
+  .pdf-tip-box strong {
+    color: var(--ink);
+  }
+
+  .pdf-tip-box p {
+    margin: 4px 0 0;
+  }
+
+  .pdf-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 6px;
+  }
+
+  .pdf-btn-secondary,
+  .pdf-btn-primary {
+    padding: 9px 18px;
+    border-radius: 8px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .pdf-btn-secondary {
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink-soft);
+  }
+
+  .pdf-btn-secondary:hover {
+    border-color: var(--ink-soft);
+    color: var(--ink);
+  }
+
+  .pdf-btn-primary {
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fffdf8;
+  }
+
+  .pdf-btn-primary:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px);
+  }
+
+  /* 右侧预览区 */
+  .pdf-preview-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px 22px;
+    border-left: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .pdf-preview-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+
+  .pdf-preview-stats {
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pdf-preview-stage {
+    display: grid;
+    place-items: center;
+    flex: 1;
+  }
+
+  .pdf-mini-sheet {
+    width: 100%;
+    max-width: 260px;
+    aspect-ratio: 210 / 297;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px 12px;
+    border-radius: 6px;
+    border: 1px solid #d5ccbc;
+    background: #fffdf8;
+    color: #24211c;
+    box-shadow: 0 12px 28px rgba(35, 28, 20, 0.16);
+    transition: background-color 0.2s ease;
+    overflow: hidden;
+  }
+
+  .pdf-mini-sheet[data-theme="pure"] {
+    background: #ffffff;
+    border-color: #d6d6d2;
+  }
+
+  .pdf-mini-topbar {
+    display: flex;
+    justify-content: space-between;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #e6dfd2;
+    font-size: 7px;
+    color: #8a8072;
+    transition: opacity 0.2s ease;
+  }
+
+  .pdf-mini-cover {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 12px 0 10px;
+    border-bottom: 1px dashed #dcd4c5;
+  }
+
+  .pdf-mini-cover[hidden] {
+    display: none;
+  }
+
+  .pdf-mini-badge {
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 7.5px;
+    font-weight: 600;
+  }
+
+  .pdf-mini-series {
+    font-size: 7px;
+    color: #8a8072;
+    letter-spacing: 0.06em;
+  }
+
+  .pdf-mini-title {
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .pdf-mini-desc {
+    font-size: 8px;
+    line-height: 1.5;
+    color: #5c5448;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .pdf-mini-ornament {
+    font-size: 11px;
+    line-height: 1;
+    margin-top: 2px;
+  }
+
+  .pdf-mini-meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 7px;
+    color: #8a8072;
+  }
+
+  .pdf-mini-body-sample {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-top: 10px;
+  }
+
+  .pdf-mini-h2 {
+    padding: 3px 6px;
+    border-left: 2.5px solid #a85f3e;
+    background: rgba(168, 95, 62, 0.06);
+    font-family: var(--serif);
+    font-size: 9px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pdf-mini-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pdf-mini-lines span {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: #e9e2d4;
+  }
+
+  .pdf-mini-code {
+    border: 1px solid #e6dfd2;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #ffffff;
+  }
+
+  .pdf-mini-code-head {
+    padding: 2px 6px;
+    background: #f6f2e9;
+    border-bottom: 1px solid #ebe4d6;
+    font-size: 6.5px;
+    color: #6b6355;
+    font-family: var(--mono);
+  }
+
+  .pdf-mini-code-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .pdf-mini-code-lines span {
+    display: block;
+    height: 3.5px;
+    border-radius: 2px;
+    background: #d7e0db;
+  }
+
+  .pdf-mini-footer {
+    margin-top: auto;
+    padding-top: 6px;
+    text-align: center;
+    font-size: 7px;
+    color: #8a8072;
+    transition: opacity 0.2s ease;
+  }
+
+  @media (max-width: 720px) {
+    .pdf-modal-body {
+      grid-template-columns: 1fr;
+    }
+
+    .pdf-preview-col {
+      display: none;
+    }
+  }
+</style>
