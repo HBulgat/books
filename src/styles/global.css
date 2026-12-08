@@ -2043,498 +2043,538 @@ main,
   transform: translateY(-1px);
 }
 
-/* 精排 PDF 书籍容器（屏幕隐藏，打印时独享版面） */
+/* 精排 PDF 离屏页面舞台（直接渲染为高清 PDF 文件，非浏览器打印） */
 
-#pdf-booklet-root {
-  display: none;
+#pdf-render-stage {
+  --paper: #faf7f0;
+  --paper-bright: #fffdf8;
+  --paper-sunk: #f1ece1;
+  --ink: #24211c;
+  --ink-soft: #5c5448;
+  --ink-faint: #8a8072;
+  --line: #e4dccd;
+  --line-strong: #c8beac;
+  --accent: #a85f3e;
+  --accent-wash: rgba(168, 95, 62, 0.07);
+  --shadow: none;
+  font-family: var(--sans);
+  color: var(--ink);
 }
 
-@media print {
-  html[data-pdf-exporting="1"],
-  html[data-pdf-exporting="1"] body {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    background-image: none !important;
-    color: #24211c !important;
-  }
-
-  html[data-pdf-exporting="1"] body > *:not(#pdf-booklet-root) {
-    display: none !important;
-  }
-
-  html[data-pdf-exporting="1"] #pdf-booklet-root {
-    display: block !important;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    color: #24211c;
-    font-family: var(--sans);
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-
-    --paper: #faf7f0;
-    --paper-bright: #fffdf8;
-    --paper-sunk: #f1ece1;
-    --ink: #24211c;
-    --ink-soft: #5c5448;
-    --ink-faint: #8a8072;
-    --line: #e4dccd;
-    --line-strong: #c8beac;
-    --accent: #a85f3e;
-    --accent-wash: rgba(168, 95, 62, 0.07);
-    --shadow: none;
-  }
-
-  html[data-pdf-exporting="1"] #pdf-booklet-root[data-theme="pure"] {
-    --paper: #ffffff;
-    --paper-bright: #ffffff;
-    --paper-sunk: #f6f6f4;
-    --ink: #181818;
-    --ink-soft: #4e4e4e;
-    --ink-faint: #787878;
-    --line: #e2e2e0;
-    --line-strong: #c4c4c0;
-  }
-
-  /* 封面扉页 */
-  .pdf-cover-page {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    min-height: 242mm;
-    padding: 10mm 4mm 6mm;
-    border-top: 3pt solid var(--cat-color, var(--accent));
-    border-bottom: 1pt solid var(--line-strong);
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .pdf-cover-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 6mm;
-    border-bottom: 0.75pt solid var(--line);
-    font-size: 9pt;
-    letter-spacing: 0.14em;
-    color: var(--ink-faint);
-  }
-
-  .pdf-cover-brand {
-    font-family: var(--serif);
-    font-weight: 700;
-    color: var(--ink);
-  }
-
-  .pdf-cover-center {
-    margin-block: auto;
-    padding-block: 14mm;
-  }
-
-  .pdf-cover-badge {
-    display: inline-block;
-    margin-bottom: 6mm;
-    padding: 4pt 11pt;
-    border-radius: 999px;
-    border: 0.75pt solid var(--cat-soft, var(--line-strong));
-    background: var(--cat-soft, var(--paper-sunk));
-    color: var(--cat-color, var(--accent));
-    font-size: 9.5pt;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-  }
-
-  .pdf-cover-title {
-    margin: 0;
-    font-family: var(--serif);
-    font-size: 26pt;
-    font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: 0.02em;
-    color: var(--ink);
-  }
-
-  .pdf-cover-lede {
-    margin: 7mm 0 0;
-    max-width: 92%;
-    font-family: var(--serif);
-    font-size: 12pt;
-    line-height: 1.85;
-    color: var(--ink-soft);
-  }
-
-  .pdf-cover-ornament {
-    margin-top: 10mm;
-    color: var(--cat-color, var(--accent));
-    font-size: 18pt;
-    line-height: 1;
-  }
-
-  .pdf-cover-bottom {
-    padding-top: 6mm;
-    border-top: 0.75pt solid var(--line-strong);
-  }
-
-  .pdf-cover-meta-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4mm 8mm;
-    font-size: 9pt;
-  }
-
-  .pdf-cover-meta-grid > div {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5pt;
-  }
-
-  .pdf-cover-meta-grid .meta-k {
-    font-size: 7.5pt;
-    letter-spacing: 0.1em;
-    color: var(--ink-faint);
-  }
-
-  .pdf-cover-meta-grid .meta-v {
-    color: var(--ink);
-    font-weight: 500;
-    word-break: break-all;
-  }
-
-  .pdf-cover-meta-grid .meta-url {
-    font-family: var(--mono);
-    font-size: 8pt;
-    color: var(--ink-soft);
-  }
-
-  .pdf-cover-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5pt;
-    margin-top: 5mm;
-  }
-
-  .pdf-cover-tags span {
-    padding: 2pt 8pt;
-    border: 0.6pt solid var(--line);
-    border-radius: 999px;
-    background: var(--paper-sunk);
-    color: var(--ink-soft);
-    font-size: 8.5pt;
-  }
-
-  /* 无封面时的紧凑刊头 */
-  .pdf-compact-header {
-    margin-bottom: 8mm;
-    padding-bottom: 5mm;
-    border-bottom: 1.5pt solid var(--cat-color, var(--accent));
-  }
-
-  .pdf-compact-kicker {
-    margin-bottom: 3mm;
-    font-size: 8.5pt;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    color: var(--cat-color, var(--accent));
-  }
-
-  .pdf-compact-header h1 {
-    margin: 0;
-    font-family: var(--serif);
-    font-size: 20pt;
-    line-height: 1.3;
-    color: var(--ink);
-  }
-
-  .pdf-compact-lede {
-    margin: 3mm 0 0;
-    font-size: 10pt;
-    line-height: 1.7;
-    color: var(--ink-soft);
-  }
-
-  /* 目录页 */
-  .pdf-toc-page {
-    padding: 4mm 2mm;
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .pdf-toc-head {
-    margin-bottom: 7mm;
-    padding-bottom: 4mm;
-    border-bottom: 1.25pt solid var(--ink);
-  }
-
-  .pdf-toc-kicker {
-    display: block;
-    font-size: 8pt;
-    font-weight: 700;
-    letter-spacing: 0.2em;
-    color: var(--cat-color, var(--accent));
-  }
-
-  .pdf-toc-head h2 {
-    margin: 2pt 0 0;
-    font-family: var(--serif);
-    font-size: 17pt;
-    color: var(--ink);
-  }
-
-  .pdf-toc-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .pdf-toc-item {
-    display: flex;
-    align-items: baseline;
-    gap: 8pt;
-    padding-block: 3.5pt;
-    font-size: 10pt;
-    line-height: 1.55;
-    color: var(--ink);
-  }
-
-  .pdf-toc-item.depth-2 {
-    margin-top: 3pt;
-    font-weight: 600;
-  }
-
-  .pdf-toc-item.depth-3 {
-    padding-left: 18pt;
-    font-size: 9pt;
-    color: var(--ink-soft);
-  }
-
-  .pdf-toc-num {
-    font-family: var(--serif);
-    font-size: 9.5pt;
-    font-weight: 700;
-    color: var(--cat-color, var(--accent));
-    min-width: 16pt;
-  }
-
-  .pdf-toc-bullet {
-    color: var(--ink-faint);
-  }
-
-  .pdf-toc-dots {
-    flex: 1;
-    border-bottom: 0.75pt dotted var(--line-strong);
-    margin-bottom: 3pt;
-  }
-
-  /* 正文精细排版 */
-  #pdf-booklet-root .prose {
-    padding-top: 0;
-    font-size: 10pt;
-    line-height: 1.82;
-    color: var(--ink);
-  }
-
-  #pdf-booklet-root .prose h2 {
-    margin-top: 1.6em;
-    margin-bottom: 0.6em;
-    padding: 5pt 10pt;
-    font-size: 13.5pt;
-    border-left: 3pt solid var(--cat-color, var(--accent));
-    background: var(--cat-tint, var(--accent-wash));
-    break-after: avoid;
-    page-break-after: avoid;
-  }
-
-  #pdf-booklet-root .prose h3 {
-    margin-top: 1.3em;
-    margin-bottom: 0.45em;
-    font-size: 11.5pt;
-    break-after: avoid;
-    page-break-after: avoid;
-  }
-
-  #pdf-booklet-root .prose p {
-    orphans: 3;
-    widows: 3;
-  }
-
-  #pdf-booklet-root .prose blockquote {
-    padding: 9pt 13pt;
-    border-left: 2.5pt solid var(--cat-color, var(--accent));
-    background: var(--paper-sunk);
-    break-inside: avoid;
-  }
-
-  #pdf-booklet-root .prose .tex-block {
-    padding: 9pt 12pt;
-    border: 0.75pt solid var(--line);
-    background: var(--paper-bright);
-    break-inside: avoid;
-  }
-
-  /* 代码块：极简标题条 + 允许长代码自然跨页 + 短代码不拆页 */
-  #pdf-booklet-root .code-block-wrap {
-    margin: 1.1em 0;
-    border: 0.75pt solid var(--line-strong);
-    border-radius: 6pt;
-    background: #ffffff;
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  #pdf-booklet-root .code-block-wrap.pdf-keep-together {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  #pdf-booklet-root .code-drawer-host .code-block-wrap > pre {
-    max-height: none !important;
-  }
-
-  #pdf-booklet-root .pdf-code-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4pt 10pt;
-    border-bottom: 0.6pt solid var(--line);
-    border-radius: 6pt 6pt 0 0;
-    background: var(--paper-sunk);
-    color: var(--ink-soft);
-    font-size: 8pt;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-  }
-
-  #pdf-booklet-root .pdf-code-lines {
-    font-weight: 400;
-    color: var(--ink-faint);
-  }
-
-  #pdf-booklet-root .prose .code-block-wrap > pre.astro-code {
-    padding: 8pt 11pt;
-    font-size: 8.2pt;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    word-break: break-word;
-    overflow-x: visible;
-    max-height: none !important;
-  }
-
-  #pdf-booklet-root .code-block-wrap > pre > code {
-    min-width: 0;
-    white-space: pre-wrap;
-  }
-
-  /* 表格卡片 */
-  #pdf-booklet-root .table-card-wrap {
-    padding: 7pt;
-    border: 0.75pt solid var(--line-strong);
-    border-radius: 8pt;
-    background: var(--paper-sunk);
-    background-image: none;
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  #pdf-booklet-root .table-card-wrap.pdf-keep-together {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  #pdf-booklet-root .prose table {
-    font-size: 8.5pt;
-    line-height: 1.5;
-    border: 0.6pt solid var(--line);
-    background: #ffffff;
-  }
-
-  #pdf-booklet-root .prose thead {
-    display: table-header-group;
-  }
-
-  #pdf-booklet-root .prose tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  /* SVG 图表与动画定格卡片 */
-  #pdf-booklet-root figure,
-  #pdf-booklet-root .agsvg-fig,
-  #pdf-booklet-root .mysqlsvg-fig,
-  #pdf-booklet-root .ev-player {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    box-shadow: none !important;
-  }
-
-  #pdf-booklet-root .agsvg-fig::after,
-  #pdf-booklet-root .mysqlsvg-fig::after {
-    display: none !important;
-  }
-
-  #pdf-booklet-root svg {
-    max-width: 100% !important;
-    height: auto !important;
-  }
-
-  #pdf-booklet-root svg * {
-    animation: none !important;
-  }
-
-  #pdf-booklet-root .pdf-ev-snapshot {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-
-  #pdf-booklet-root .ev-subtitle-bar {
-    padding: 8pt 12pt;
-    background: var(--paper-sunk);
-  }
-
-  #pdf-booklet-root .ev-subtitle {
-    font-size: 9.5pt;
-    color: var(--ink);
-  }
-
-  /* 参考资料与出版尾注 */
-  #pdf-booklet-root .pdf-references {
-    margin-top: 10mm;
-    padding-top: 5mm;
-    border-top: 1pt solid var(--line-strong);
-    break-inside: avoid;
-  }
-
-  #pdf-booklet-root .pdf-references h2 {
-    font-size: 13pt;
-  }
-
-  #pdf-booklet-root .pdf-references li {
-    font-size: 8.8pt;
-    line-height: 1.65;
-  }
-
-  .pdf-colophon {
-    display: flex;
-    align-items: center;
-    gap: 10pt;
-    margin-top: 12mm;
-    padding: 8pt 12pt;
-    border: 0.75pt solid var(--line);
-    border-radius: 6pt;
-    background: var(--paper-sunk);
-    font-size: 8pt;
-    line-height: 1.6;
-    color: var(--ink-soft);
-    break-inside: avoid;
-  }
-
-  .pdf-colophon-mark {
-    font-size: 15pt;
-    color: var(--cat-color, var(--accent));
-  }
-
-  .pdf-colophon-text strong {
-    color: var(--ink);
-  }
+#pdf-render-stage[data-theme="pure"] {
+  --paper: #ffffff;
+  --paper-bright: #ffffff;
+  --paper-sunk: #f5f5f3;
+  --ink: #181818;
+  --ink-soft: #4c4c4c;
+  --ink-faint: #787878;
+  --line: #e2e2e0;
+  --line-strong: #c4c4c0;
+}
+
+.pdf-page-sheet {
+  display: flex;
+  flex-direction: column;
+  padding: 40px 58px 42px;
+  background: var(--paper-bright);
+  color: var(--ink);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.pdf-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 28px;
+  margin-bottom: 18px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.pdf-sheet-head span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pdf-sheet-body.is-special {
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* 精装书籍封面页 */
+.pdf-book-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper-bright);
+}
+
+.pdf-book-cover-hero {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 36px 40px 44px;
+  background: #28241f;
+  color: #f6f0e4;
+  border-top: 6px solid var(--cat-color, var(--accent));
+}
+
+.pdf-book-cover-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(246, 240, 228, 0.18);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: rgba(246, 240, 228, 0.72);
+}
+
+.pdf-book-cover-center {
+  position: relative;
+  z-index: 1;
+  margin-block: auto;
+  padding-block: 24px;
+}
+
+.pdf-book-cover-badge {
+  display: inline-block;
+  margin-bottom: 18px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--cat-color, var(--accent));
+  color: #fffdf8;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.pdf-book-cover-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: 0.02em;
+  color: #faf5ea;
+}
+
+.pdf-book-cover-lede {
+  margin: 20px 0 0;
+  max-width: 92%;
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.85;
+  color: rgba(246, 240, 228, 0.78);
+}
+
+.pdf-book-cover-deco {
+  position: absolute;
+  right: 22px;
+  bottom: -18px;
+  font-size: 160px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.pdf-book-cover-bottom {
+  padding: 26px 40px 30px;
+  background: var(--paper-sunk);
+  border-top: 1px solid var(--line-strong);
+}
+
+.pdf-cover-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+  font-size: 12.5px;
+}
+
+.pdf-cover-meta-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pdf-cover-meta-grid .meta-k {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.pdf-cover-meta-grid .meta-v {
+  color: var(--ink);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.pdf-cover-meta-grid .meta-url {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.pdf-cover-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.pdf-cover-tags span {
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-bright);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+/* 无封面时的紧凑刊头 */
+.pdf-compact-header {
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--cat-color, var(--accent));
+}
+
+.pdf-compact-kicker {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--cat-color, var(--accent));
+}
+
+.pdf-compact-header h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1.32;
+  color: var(--ink);
+}
+
+.pdf-compact-lede {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+}
+
+/* 自动目录页（含真实页码） */
+.pdf-toc-page {
+  padding: 16px 8px;
+}
+
+.pdf-toc-head {
+  margin-bottom: 22px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.pdf-toc-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--cat-color, var(--accent));
+}
+
+.pdf-toc-head h2 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  color: var(--ink);
+}
+
+.pdf-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-toc-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 6px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.pdf-toc-item.depth-2 {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.pdf-toc-item.depth-3 {
+  padding-left: 24px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.pdf-toc-num {
+  font-family: var(--serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cat-color, var(--accent));
+  min-width: 22px;
+}
+
+.pdf-toc-bullet {
+  color: var(--ink-faint);
+}
+
+.pdf-toc-dots {
+  flex: 1;
+  border-bottom: 1px dotted var(--line-strong);
+  margin-bottom: 4px;
+}
+
+.pdf-toc-pnum {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+/* 离屏正文与组件精细排版 */
+#pdf-render-stage .prose {
+  padding-top: 0;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink);
+}
+
+#pdf-render-stage .prose > :first-child {
+  margin-top: 0;
+}
+
+#pdf-render-stage .prose h2 {
+  margin-top: 18px;
+  margin-bottom: 12px;
+  padding: 7px 14px;
+  font-size: 19px;
+  border-left: 4px solid var(--cat-color, var(--accent));
+  background: var(--cat-tint, var(--accent-wash));
+}
+
+#pdf-render-stage .prose h3 {
+  margin-top: 16px;
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+#pdf-render-stage .prose p {
+  margin: 0 0 12px;
+}
+
+#pdf-render-stage .prose ul,
+#pdf-render-stage .prose ol {
+  margin: 0 0 12px;
+}
+
+#pdf-render-stage .prose blockquote {
+  margin: 14px 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--cat-color, var(--accent));
+  background: var(--paper-sunk);
+  color: var(--ink-soft);
+}
+
+#pdf-render-stage .prose blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+#pdf-render-stage .prose .tex-block {
+  margin: 14px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--paper-bright);
+}
+
+/* 代码块：极简标题条 + 亮色代码高亮 */
+#pdf-render-stage .code-block-wrap {
+  margin: 14px 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+#pdf-render-stage .pdf-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-sunk);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+#pdf-render-stage .pdf-code-lines {
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+#pdf-render-stage .prose .code-block-wrap > pre.astro-code {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 11.5px;
+  line-height: 1.62;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: visible;
+  max-height: none !important;
+}
+
+#pdf-render-stage .code-block-wrap > pre > code {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+/* 表格卡片 */
+#pdf-render-stage .table-card-wrap {
+  margin: 14px 0;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper-sunk);
+  background-image: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+#pdf-render-stage .prose table {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  border: 1px solid var(--line);
+  background: #ffffff;
+}
+
+#pdf-render-stage .prose thead th {
+  padding: 8px 10px;
+  background: #eef5e9;
+  color: #24211c;
+}
+
+#pdf-render-stage .prose tbody td {
+  padding: 8px 10px;
+  color: #24211c;
+}
+
+/* SVG 图表与动画定格卡片 */
+#pdf-render-stage figure,
+#pdf-render-stage .agsvg-fig,
+#pdf-render-stage .mysqlsvg-fig,
+#pdf-render-stage .ev-player {
+  margin: 14px 0;
+  box-shadow: none !important;
+}
+
+#pdf-render-stage .agsvg-fig::after,
+#pdf-render-stage .mysqlsvg-fig::after {
+  display: none !important;
+}
+
+#pdf-render-stage svg {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+#pdf-render-stage .pdf-ev-snapshot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#pdf-render-stage .ev-subtitle-bar {
+  padding: 10px 14px;
+  background: var(--paper-sunk);
+}
+
+#pdf-render-stage .ev-subtitle {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* 参考资料与出版尾注 */
+#pdf-render-stage .pdf-references {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+}
+
+#pdf-render-stage .pdf-references h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+#pdf-render-stage .pdf-references li {
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+#pdf-render-stage .pdf-colophon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper-sunk);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+#pdf-render-stage .pdf-colophon-mark {
+  font-size: 20px;
+  color: var(--cat-color, var(--accent));
+}
+
+#pdf-render-stage .pdf-colophon-text strong {
+  color: var(--ink);
 }
