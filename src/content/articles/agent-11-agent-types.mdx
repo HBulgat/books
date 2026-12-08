@@ -9,12 +9,18 @@ order: 11
 draft: false
 ---
 
+import AgentDiagram from "../../components/AgentDiagram.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
 市面上的 Agent 产品五花八门，但很多团队一上来就想做一套“万能通用架构”硬套所有场景，最后往往两头不讨好。
 
 按落地场景分，最常见的是三类：**Coding Agent**、**办公 Agent** 和 **Personal Agent**。它们底层的 `while` 循环一模一样，真正把它们区分开的，是**外部环境能不能立刻给出对错反馈**，以及**出错之后的代价能不能撤回**。
+
+<AgentDiagram
+  kind="agent-archetypes"
+  caption="三类 Agent 底层循环一致，但反馈机制、错误代价与工程防线截然不同。"
+/>
 
 | 维度 | Coding Agent | 办公 Agent | Personal Agent |
 | :--- | :--- | :--- | :--- |
@@ -39,18 +45,26 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 模型改完代码，只要跑一遍 `pytest`，退出码是 `0` 还是 `1`、第几行抛了什么异常，全都清清楚楚写在 `Observation` 里。不需要人盯着，Agent 自己就能循环迭代 5 到 10 轮把 Bug 修绿。
 
-工程上，Coding Agent 的核心防线是**把改动关在工作区或沙箱里**，并拿测试结果当唯一验收标准：
+工程上，Coding Agent 有两条保命细节：
+
+1. **只改工作区且先看变更规模**：单测跑完顺手带回 `git diff --stat`，如果模型不小心顺手改了无关目录或删了几百行，主循环或评审节点能立刻发现并回退。
+2. **报错输出留尾不截断关键堆栈**：编译报错和单测失败的真正原因几乎总在最后 30 行，如果把上万行通过的用例全塞给模型，反而会触发“中间迷失”。
 
 ```python
 import subprocess
 
-def verify_code_change():
-    # 先跑单测，拿到客观的退出码和报错栈
-    test_res = subprocess.run(["pytest", "-q"], capture_output=True, text=True, timeout=60)
+def verify_code_change(test_cmd=("pytest", "-q")):
+    try:
+        test_res = subprocess.run(test_cmd, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return "FAIL (timeout=60s): 测试运行超时，请检查是否引入了死循环或阻塞调用。"
+
+    diff_stat = subprocess.run(["git", "diff", "--stat"], capture_output=True, text=True).stdout
     if test_res.returncode == 0:
-        diff = subprocess.run(["git", "diff", "--stat"], capture_output=True, text=True).stdout
-        return f"PASS: 测试全部通过。\n变更概览：\n{diff}"
-    return f"FAIL (exit={test_res.returncode}):\n{test_res.stdout}\n{test_res.stderr}"
+        return f"PASS: 测试全部通过。\n变更概览：\n{diff_stat or '(无文件改动)'}"
+
+    tail_err = (test_res.stdout + "\n" + test_res.stderr)[-2000:]
+    return f"FAIL (exit={test_res.returncode}):\n{tail_err}\n当前改动：\n{diff_stat}"
 ```
 
 只要有这层硬反馈，哪怕中途某一步改偏了，模型下一轮看到 `FAIL` 也能自己调头，或者用 `git checkout -- .` 退回干净状态重来。
@@ -62,21 +76,35 @@ def verify_code_change():
 这里的难点根本不在模型够不够聪明，而在于两个硬约束：
 
 1. **权限绝对不能靠提示词约束**：绝对不能在 System Prompt 里写“你现在服务张三，不要读取李四的薪资表”——提示词防不住越权。**当前登录用户的身份和权限（RBAC，基于角色的访问控制）必须在 Python 工具层强制注入和校验**，模型甚至看不到越权查询的参数入口。
-2. **读和起草全自动，提交和发送必须卡在确认门外**：生成摘要、拉报表、新建邮件草稿都可以直接跑；一旦涉及发外部邮件、改账单、发起打款，工具函数不能直接执行，而是返回一张“待确认单”，等人类点下确认按钮再真正提交：
+2. **确认令牌必须绑定参数摘要**：生成摘要、拉报表、新建邮件草稿都可以直接跑；一旦涉及发外部邮件、改账单、发起打款，工具函数不能直接执行，而是签发一张绑定了动作和参数哈希（`payload_hash`）的“待确认单”。人类点确认后，服务端必须核对哈希一致才真正提交，防止模型在确认前后偷偷改掉收款账号或金额：
 
 ```python
-def execute_office_action(user_role, action, payload, confirmed=False):
-    # 1. 权限校验写在代码里，绝不信任模型传来的角色参数
-    if action == "approve_payout" and user_role != "finance_manager":
+import hashlib
+import json
+
+PENDING_APPROVALS = {}  # 生产环境应存 Redis/DB 并带过期时间
+
+def payload_digest(action: str, payload: dict) -> str:
+    raw = json.dumps({"action": action, "payload": payload}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+def execute_office_action(session_user, action, payload, approval_token=None):
+    # 1. 身份与权限从服务端会话获取，绝不信任模型传入的 user_role
+    if action == "approve_payout" and session_user["role"] != "finance_manager":
         return "Error: 当前账号无财务打款审批权限"
 
-    # 2. 对外/资金等不可逆动作，未确认前只生成预览单
-    irreversible_actions = {"send_external_email", "approve_payout", "delete_record"}
-    if action in irreversible_actions and not confirmed:
-        return {
-            "status": "PENDING_CONFIRMATION",
-            "preview": f"即将执行 [{action}]，参数：{payload}。请人类确认后再提交。"
-        }
+    irreversible = {"send_external_email", "approve_payout", "delete_record"}
+    if action in irreversible:
+        digest = payload_digest(action, payload)
+        if not approval_token or PENDING_APPROVALS.get(approval_token) != digest:
+            token = f"apr_{digest[:8]}"
+            PENDING_APPROVALS[token] = digest
+            return {
+                "status": "PENDING_CONFIRMATION",
+                "approval_token": token,
+                "preview": f"即将执行 [{action}]，参数：{payload}。请人类确认后再提交。",
+            }
+        PENDING_APPROVALS.pop(approval_token, None)  # 一次性令牌，防重放
 
     return commit_to_erp(action, payload)
 ```
@@ -88,25 +116,32 @@ def execute_office_action(user_role, action, payload, confirmed=False):
 个人助理类 Agent 面对的不是代码仓库，也不是严格的 ERP 表单，而是个人生活流：日程、聊天消息、订票习惯、饮食忌口、待办事项。
 
 它有两个和前两类完全不同的特点：
-- **没有标准答案，但极其看重个人偏好**：如果每聊十次还得重新告诉它“我周三晚上要健身”“我不吃香菜”“报销发票要保存 PDF”，用户很快就会弃用。所以第 6 章的**分层 Memory** 和第 5 章的**习惯 Skill** 是它的命根子。
-- **不能永远等人开口才动**：很多个人事务需要“主动性”——比如每天早上 8 点半扫一眼今天的日历和昨晚的重要邮件，只在真有冲突或紧急事项时推一条简短提醒，平时保持安静不打扰。
 
-在代码实现上，这就是在主循环外面套一个定时触发的检查器（常被称为 Heartbeat 或定时任务）：
+- **没有标准答案，但极其看重个人偏好**：如果每聊十次还得重新告诉它“我周三晚上要健身”“我不吃香菜”“报销发票要保存 PDF”，用户很快就会弃用。所以第 6 章的**分层 Memory** 和第 5 章的**习惯 Skill** 是它的命根子。
+- **不能永远等人开口才动，但也不能乱打扰**：很多个人事务需要“主动性”——比如每天早上 8 点半扫一眼今天的日历和昨晚的重要邮件。但如果每半小时巡检一次都把同一封未读邮件重复推送一遍，用户半天就会把通知关掉。
+
+因此，主动提醒循环（Heartbeat）在代码里必须做好**免打扰时段**与**已推送 ID 去重**：
 
 ```python
-def morning_heartbeat(now_str, memory_store, calendar_events, unread_emails):
-    urgent = [e for e in unread_emails if e.get("is_important")]
-    if not calendar_events and not urgent:
-        return "SILENT"  # 没事发生就静默，不骚扰用户
+def morning_heartbeat(now_hour, memory_store, calendar_events, unread_emails, seen_ids: set):
+    if not (8 <= now_hour <= 21):
+        return "QUIET_HOURS"  # 夜间免打扰
+
+    fresh_urgent = [
+        e for e in unread_emails
+        if e.get("is_important") and e["id"] not in seen_ids
+    ]
+    if not calendar_events and not fresh_urgent:
+        return "SILENT"  # 没新事发生就静默，不骚扰用户
 
     prefs = memory_store.search("日程 提醒 偏好")
     prompt = (
-        f"当前时间：{now_str}\n用户偏好：{prefs}\n"
-        f"今日日程：{calendar_events}\n重要未读邮件：{urgent}\n"
-        "请用不超过 100 字总结今天最需要注意的两件事，有日程冲突请直接标出。"
+        f"用户偏好：{prefs}\n今日日程：{calendar_events}\n新重要邮件：{fresh_urgent}\n"
+        "请用不超过 100 字总结最需要注意的两件事，有日程冲突直接标出。"
     )
     brief = call_llm([{"role": "user", "content": prompt}])
     notify_user(brief)
+    seen_ids.update(e["id"] for e in fresh_urgent)
     return "NOTIFIED"
 ```
 
@@ -124,6 +159,6 @@ def morning_heartbeat(now_str, memory_store, calendar_events, unread_emails):
   prompt="对比 Coding Agent 和办公 Agent 的容错率。"
   options={[
     { label: "A. 只要换上推理最强的模型，全自动直接打款", result: "风险极高。资金流转没有 git reset 可以一键回滚。" },
-    { label: "B. 金额规则硬校验 + 最小权限控制 + 打款前强制人工确认卡片", result: "对。读取和核对交给 Agent 自动跑，拍板和资金动作锁在人工确认门后面。" },
+    { label: "B. 金额规则硬校验 + 最小权限控制 + 绑定参数摘要的人工确认令牌", result: "对。读取和核对交给 Agent 自动跑，拍板和资金动作锁在不可篡改的人工确认门后面。" },
   ]}
 />

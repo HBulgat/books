@@ -7,7 +7,10 @@ interface Props {
     | "skill-disclosure"
     | "memory-layers"
     | "multi-agent-patterns"
-    | "claude-code-loop";
+    | "claude-code-loop"
+    | "llm-vs-shell-routing"
+    | "agent-archetypes"
+    | "agent-future-stack";
   caption?: string;
 }
 
@@ -532,6 +535,227 @@ const uid = `agsvg-${Math.random().toString(36).slice(2, 7)}`;
       <path d="M 692 160 C 692 222, 103 222, 103 166" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
       <rect x="218" y="196" width="364" height="26" rx="13" fill="#f3e5d8" stroke="#d9bda9" />
       <text x="400" y="213" font-size="11.5" font-weight="700" text-anchor="middle" fill="#a26850">单测报错 / 文件片段截断后写回 messages，进入下一轮自纠错</text>
+    </svg>
+  )}
+
+  {kind === "llm-vs-shell-routing" && (
+    <svg viewBox="0 0 800 300" class="agsvg-svg" role="img" aria-label="模型上限与外壳下限分工及强弱模型混合路由图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="300" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="300" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left Panel: Upper vs Lower Bound -->
+      <rect x="18" y="18" width="324" height="264" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <rect x="34" y="34" width="72" height="20" rx="10" fill="#f2e9dd" />
+      <text x="70" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">BOUNDARY</text>
+      <text x="116" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">上限与下限的分工</text>
+
+      <rect x="34" y="70" width="292" height="76" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="70" width="4" height="76" rx="2" fill="#2e2a24" />
+      <text x="50" y="95" font-size="13" font-weight="700" fill="#2e2a24">底层大模型（决定上限）</text>
+      <text x="50" y="116" font-size="11" fill="#6b6355">• 多约束遵循、复杂代码定位</text>
+      <text x="50" y="134" font-size="11" fill="#6b6355">• 报错后自主拐弯、原生 Tool Calling</text>
+
+      <rect x="34" y="158" width="292" height="76" rx="8" fill="#fdf7ef" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="158" width="4" height="76" rx="2" fill="#a26850" />
+      <text x="50" y="183" font-size="13" font-weight="700" fill="#a26850">Agent 外壳（决定下限）</text>
+      <text x="50" y="204" font-size="11" fill="#6b6355">• 上下文裁剪、留头留尾、折叠旧日志</text>
+      <text x="50" y="222" font-size="11" fill="#6b6355">• 具体报错提示、参数兼容、超时重试</text>
+
+      <rect x="34" y="244" width="292" height="26" rx="13" fill="#f3e5d8" />
+      <text x="180" y="261" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">八成“模型犯蠢”其实是外壳塞进脏数据</text>
+
+      <!-- Right Panel: Hybrid Routing & Fallback -->
+      <rect x="358" y="18" width="424" height="264" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <rect x="374" y="34" width="72" height="20" rx="10" fill="#f3e5d8" />
+      <text x="410" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">ROUTING</text>
+      <text x="456" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">按步骤难度路由 + 预算熔断</text>
+
+      <!-- Dispatcher -->
+      <rect x="450" y="68" width="240" height="42" rx="8" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="570" y="93" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fffdf8">call_llm_routed(messages, role)</text>
+
+      <path d="M 520 110 C 495 128, 468 128, 468 144" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 620 110 C 645 128, 672 128, 672 144" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Strong Model -->
+      <rect x="376" y="150" width="184" height="76" rx="8" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="468" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#a26850">旗舰推理模型</text>
+      <text x="468" y="194" font-size="11" text-anchor="middle" fill="#2e2a24">planner / coder</text>
+      <text x="468" y="212" font-size="10.5" text-anchor="middle" fill="#6b6355">拆计划 · 读报错改代码</text>
+
+      <!-- Light Model -->
+      <rect x="580" y="150" width="184" height="76" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="672" y="174" font-size="12.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">轻量快模型</text>
+      <text x="672" y="194" font-size="11" text-anchor="middle" fill="#2e2a24">summarizer / router</text>
+      <text x="672" y="212" font-size="10.5" text-anchor="middle" fill="#6b6355">摘要压缩 · 省 10x 成本</text>
+
+      <!-- Fallback Bar -->
+      <rect x="376" y="238" width="388" height="32" rx="16" fill="#f5f0e6" stroke="#dfd0be" />
+      <text x="570" y="258" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">超时/429 退避重试 · 备用模型降级 · Token 预算硬熔断</text>
+    </svg>
+  )}
+
+  {kind === "agent-archetypes" && (
+    <svg viewBox="0 0 800 300" class="agsvg-svg" role="img" aria-label="Coding、办公与个人助理三类 Agent 工程重心对比图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+      </defs>
+
+      <rect width="800" height="300" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="300" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Column 1: Coding Agent -->
+      <rect x="18" y="18" width="244" height="264" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="34" width="72" height="20" rx="10" fill="#f2e9dd" />
+      <text x="70" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">CODING</text>
+      <text x="116" y="49" font-size="14" font-weight="700" fill="#2e2a24">研发终端类</text>
+
+      <rect x="34" y="70" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="46" y="88" font-size="10.5" font-weight="700" fill="#8a6b4f">反馈来源</text>
+      <text x="46" y="105" font-size="11.5" fill="#2e2a24">编译器 / 单测（客观硬反馈）</text>
+
+      <rect x="34" y="122" width="212" height="44" rx="6" fill="#eef5e9" stroke="#ded6c8" />
+      <text x="46" y="140" font-size="10.5" font-weight="700" fill="#2e2a24">错误代价</text>
+      <text x="46" y="157" font-size="11.5" fill="#2e2a24">低 · Git 一行回滚，沙箱隔离</text>
+
+      <rect x="34" y="174" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="46" y="192" font-size="10.5" font-weight="700" fill="#8a6b4f">工程重心</text>
+      <text x="46" y="209" font-size="11.5" fill="#2e2a24">局部编辑 + 自动跑测自纠错</text>
+
+      <rect x="34" y="232" width="212" height="32" rx="16" fill="#8a6b4f" />
+      <text x="140" y="252" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">放手多轮自主迭代</text>
+
+      <!-- Column 2: Office Agent -->
+      <rect x="278" y="18" width="244" height="264" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="294" y="34" width="72" height="20" rx="10" fill="#f3e5d8" />
+      <text x="330" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">OFFICE</text>
+      <text x="376" y="49" font-size="14" font-weight="700" fill="#2e2a24">企业办公类</text>
+
+      <rect x="294" y="70" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="306" y="88" font-size="10.5" font-weight="700" fill="#a26850">反馈来源</text>
+      <text x="306" y="105" font-size="11.5" fill="#2e2a24">人工审批 / 业务规则校验</text>
+
+      <rect x="294" y="122" width="212" height="44" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="306" y="140" font-size="10.5" font-weight="700" fill="#a26850">错误代价</text>
+      <text x="306" y="157" font-size="11.5" fill="#a26850">极高 · 错发邮件/打款难撤回</text>
+
+      <rect x="294" y="174" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="306" y="192" font-size="10.5" font-weight="700" fill="#a26850">工程重心</text>
+      <text x="306" y="209" font-size="11.5" fill="#2e2a24">RBAC 代码级隔离 + 审批门</text>
+
+      <rect x="294" y="232" width="212" height="32" rx="16" fill="#a26850" />
+      <text x="400" y="252" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">草稿自动，提交必经人工确认</text>
+
+      <!-- Column 3: Personal Agent -->
+      <rect x="538" y="18" width="244" height="264" rx="10" fill="#fffdf8" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="554" y="34" width="80" height="20" rx="10" fill="#2e2a24" />
+      <text x="594" y="48" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">PERSONAL</text>
+      <text x="644" y="49" font-size="14" font-weight="700" fill="#2e2a24">个人助理类</text>
+
+      <rect x="554" y="70" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="566" y="88" font-size="10.5" font-weight="700" fill="#2e2a24">反馈来源</text>
+      <text x="566" y="105" font-size="11.5" fill="#2e2a24">个人偏好与长期交互结果</text>
+
+      <rect x="554" y="122" width="212" height="44" rx="6" fill="#f5f0e6" stroke="#ded6c8" />
+      <text x="566" y="140" font-size="10.5" font-weight="700" fill="#2e2a24">错误代价</text>
+      <text x="566" y="157" font-size="11.5" fill="#2e2a24">中 · 订错日程或频繁打扰</text>
+
+      <rect x="554" y="174" width="212" height="44" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="566" y="192" font-size="10.5" font-weight="700" fill="#2e2a24">工程重心</text>
+      <text x="566" y="209" font-size="11.5" fill="#2e2a24">分层 Memory + 定时主动唤醒</text>
+
+      <rect x="554" y="232" width="212" height="32" rx="16" fill="#2e2a24" />
+      <text x="660" y="252" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">无事静默，有事精准触达</text>
+    </svg>
+  )}
+
+  {kind === "agent-future-stack" && (
+    <svg viewBox="0 0 800 310" class="agsvg-svg" role="img" aria-label="下一代 Agent 运行时、沙箱、强化学习与评测闭环架构图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="310" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="310" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- 1. Async Checkpoint -->
+      <rect x="20" y="20" width="364" height="124" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="34" width="96" height="20" rx="10" fill="#f2e9dd" />
+      <text x="84" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">CHECKPOINT</text>
+      <text x="142" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">1. 异步断点续跑状态机</text>
+      <rect x="36" y="68" width="96" height="34" rx="6" fill="#ffffff" stroke="#ded6c8" />
+      <text x="84" y="89" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">Step 1~3</text>
+      <path d="M 132 85 L 154 85" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="158" y="68" width="104" height="34" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="210" y="89" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">挂起等审批</text>
+      <path d="M 262 85 L 284 85" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="288" y="68" width="80" height="34" rx="6" fill="#8a6b4f" />
+      <text x="328" y="89" font-size="11" font-weight="700" text-anchor="middle" fill="#fffdf8">恢复续跑</text>
+      <text x="36" y="124" font-size="11" fill="#6b6355">messages 与步数序列化落盘，释放进程不丢现场</text>
+
+      <!-- 2. Micro-VM Sandbox -->
+      <rect x="416" y="20" width="364" height="124" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="432" y="34" width="88" height="20" rx="10" fill="#f3e5d8" />
+      <text x="476" y="48" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">MICRO-VM</text>
+      <text x="530" y="49" font-size="13.5" font-weight="700" fill="#2e2a24">2. 毫秒级隔离沙箱</text>
+      <rect x="432" y="68" width="332" height="36" rx="6" fill="#ffffff" stroke="#d9bda9" />
+      <text x="598" y="90" font-size="11.5" font-weight="600" text-anchor="middle" fill="#2e2a24">150ms 拉起一次性虚拟机 · 独立 FS 与网络白名单</text>
+      <text x="432" y="124" font-size="11" fill="#6b6355">防 python3 -c 绕过字符串黑名单，任务结束即焚</text>
+
+      <!-- Connectors -->
+      <path d="M 202 144 L 202 174" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 598 144 L 598 174" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="528" y="148" width="140" height="20" rx="10" fill="#f3e5d8" stroke="#d9bda9" />
+      <text x="598" y="162" font-size="10" font-weight="700" text-anchor="middle" fill="#a26850">线上 Trace 沉淀用例</text>
+
+      <!-- 3. Agentic RL -->
+      <rect x="20" y="180" width="364" height="110" rx="10" fill="#fffdf8" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="194" width="92" height="20" rx="10" fill="#2e2a24" />
+      <text x="82" y="208" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">AGENTIC RL</text>
+      <text x="138" y="209" font-size="13.5" font-weight="700" fill="#2e2a24">3. 真实环境强化学习</text>
+      <rect x="36" y="226" width="332" height="44" rx="6" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="48" y="245" font-size="11.5" fill="#2e2a24">在真实终端与单测容器里直接训练多步试错</text>
+      <text x="48" y="262" font-size="10.5" fill="#6b6355">把“先查后改、遇错换路、及时止损”内化进模型权重</text>
+
+      <!-- 4. Domain Evals -->
+      <rect x="416" y="180" width="364" height="110" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="432" y="194" width="68" height="20" rx="10" fill="#f2e9dd" />
+      <text x="466" y="208" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">EVALS</text>
+      <text x="510" y="209" font-size="13.5" font-weight="700" fill="#2e2a24">4. 领域评测与回归壁垒</text>
+      <rect x="432" y="226" width="332" height="44" rx="6" fill="#eef5e9" stroke="#ded6c8" />
+      <text x="444" y="245" font-size="11.5" font-weight="600" fill="#2e2a24">改 Prompt / 换便宜模型前先跑几百条真实边界集</text>
+      <text x="444" y="262" font-size="10.5" fill="#6b6355">核心指标：通过率 · 平均步数 · Token 成本 · P95 延迟</text>
     </svg>
   )}
 

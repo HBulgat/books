@@ -9,11 +9,18 @@ order: 12
 draft: false
 ---
 
+import AgentDiagram from "../../components/AgentDiagram.astro";
 import StepFlow from "../../components/StepFlow.astro";
+import ChoiceLab from "../../components/ChoiceLab.astro";
 
 从第 0 章不到 80 行的 Python 循环看到这里，你会发现 Agent 的底层骨架其实已经定型了：无状态的模型负责每一步决策，外层的代码循环负责维护 `messages`、执行工具、压缩上下文并守住安全护栏。
 
 接下来一两年，真正决定 Agent 是“玩具”还是“生产力”的变化，不再是发明什么新奇的 Prompt 咒语，而是下面这四个工程与训练层面的演进。
+
+<AgentDiagram
+  kind="agent-future-stack"
+  caption="未来 Agent 核心栈：异步 Checkpoint 续跑、Micro-VM 沙箱、Agentic RL 与领域 Evals 回归闭环。"
+/>
 
 <StepFlow
   eyebrow="四个方向"
@@ -30,16 +37,27 @@ import StepFlow from "../../components/StepFlow.astro";
 
 只要任务超过 3 分钟（比如“拉取 50 个 PR 的变更，逐个跑测试并汇总一份周报”），传统的单次 HTTP 请求就会超时断开，或者把人干耗在屏幕前。
 
-未来的标配是**可暂停、可恢复的异步检查点（Checkpoint）**：每跑完一步就把 `messages` 和当前步数存进数据库或 JSON 文件；遇到需要人工审批的敏感工具时，把状态标记为 `WAITING_HUMAN`，当前进程直接退出释放资源；等两小时后用户点了“同意”，后台 Worker 再把现场读出来，从 `step = 4` 接着往下跑，前面查过的东西一轮都不重跑：
+未来的标配是**可暂停、可恢复的异步检查点（Checkpoint）**：每跑完一步就把 `messages`、当前步数和挂起原因原子写入数据库或磁盘（先写临时文件再 `replace`，防止进程崩在写盘一半把现场写坏）；遇到需要人工审批的敏感工具时，把状态标记为 `WAITING_HUMAN`，当前 Worker 直接退出释放资源；等两小时后用户点了“同意”，后台 Worker 再把现场读出来，从 `step = 4` 接着往下跑：
 
 ```python
 import json
+import os
 from pathlib import Path
 
-def save_checkpoint(task_id, step, messages, status="RUNNING"):
-    Path("checkpoints").mkdir(exist_ok=True)
-    data = {"task_id": task_id, "step": step, "status": status, "messages": messages}
-    Path(f"checkpoints/{task_id}.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+def save_checkpoint(task_id, step, messages, status="RUNNING", pending_action=None):
+    ckpt_dir = Path("checkpoints")
+    ckpt_dir.mkdir(exist_ok=True)
+    target = ckpt_dir / f"{task_id}.json"
+    tmp = ckpt_dir / f"{task_id}.json.tmp"
+    data = {
+        "task_id": task_id,
+        "step": step,
+        "status": status,
+        "pending_action": pending_action,
+        "messages": messages,
+    }
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, target)  # 原子替换，避免半写入损坏现场
 
 def load_checkpoint(task_id):
     return json.loads(Path(f"checkpoints/{task_id}.json").read_text(encoding="utf-8"))
@@ -48,31 +66,41 @@ def resume_agent(task_id, human_approved=False, max_steps=10):
     state = load_checkpoint(task_id)
     messages = state["messages"]
     if state["status"] == "WAITING_HUMAN":
-        messages.append({"role": "user", "content": f"人工审批结果：{'同意执行' if human_approved else '拒绝执行'}"})
+        action = state.get("pending_action")
+        verdict = "同意执行" if human_approved else "拒绝执行"
+        messages.append({"role": "user", "content": f"人工审批结果（{action}）：{verdict}"})
     for step in range(state["step"] + 1, max_steps + 1):
-        # 继续调用 call_llm(messages) 并每步 save_checkpoint(...)
+        # 继续调用 call_llm(messages)，执行工具并每步 save_checkpoint(...)
         pass
 ```
 
-把内存里的 `messages` 列表变成可序列化的检查点，Agent 就从“一问一答的聊天框”变成了能跨小时、跨天推进工作的后台员工。
+把内存里的 `messages` 列表变成可原子序列化的检查点，Agent 就从“一问一答的聊天框”变成了能跨小时、跨天推进工作的后台员工。
 
 ## 2. 端到端 Agentic RL
 
 早期的推理模型主要在数学题和单轮代码竞赛题上做强化学习（RL），只管“一次吐出正确答案”。到了真实 Agent 场景里，更关键的能力是：**工具调用参数报错了知道怎么看提示改、搜不到文件知道换关键词、发现路走不通时及时止损回头。**
 
-现在主流模型实验室都在做 **Agentic RL**：直接搭几十万个带真实文件系统、Git 仓库和单元测试的容器，让模型在里面自己动手做任务。只有最后测试真跑通了才给正奖励，步数太多或乱删文件就扣分。这样训出来的模型，不需要你在 Prompt 里苦口婆心写十条“遇到报错请反思”，它自己就已经习惯了先查后改、步步验证。
+现在主流模型实验室都在做 **Agentic RL**：直接搭几十万个带真实文件系统、Git 仓库和单元测试的容器，让模型在里面自己动手做任务。工程上这里有个很现实的坑叫 **Reward Hacking（奖励作弊）**：如果不把评测测试文件设为只读，模型在反复跑不过单测时，可能会“灵机一动”直接去修改测试文件里的 `assert` 让它通过。因此训练环境必须把验收脚本隔离在只读挂载层，只有真正修通代码才给正奖励，步数过多则扣分。
 
 ## 3. Micro-VM 隔离沙箱
 
 在自己笔记本上跑 `mini_agent.py`，可以用 `check_permission` 弹窗挡一下 `rm -rf`。但把 Agent 放上云端给成千上万人用，靠字符串关键词拦截命令是远远不够的——只要模型写一句 `python3 -c "import os; ..."`，就能轻松绕过 `rm -rf` 的正则黑名单碰到宿主机文件。
 
-所以工程界正在快速普及 **Micro-VM（微虚拟机，如 Firecracker / gVisor）**：启动开销只要一两百毫秒，内存和文件系统彻底隔离。每当用户发起一个复杂任务，平台就瞬间拉起一台带 Python、Node、Git 和浏览器的小虚拟机让 Agent 在里面折腾，任务结束把产出文件拿出来，整台虚拟机直接销毁。
+三种常见隔离方案的工程取舍如下：
+
+| 隔离方案 | 启动延迟 | 内核与文件隔离 | 适用场景 |
+| :--- | :--- | :--- | :--- |
+| 进程内正则黑名单 | 0 ms | 无（极易被脚本语言绕过） | 仅限本地单人开发测试 + 人工弹窗 |
+| Docker 容器 | 300~800 ms | 共享宿主机内核，存在逃逸风险 | 可信内网任务、CI Runner |
+| Micro-VM（Firecracker / gVisor） | 120~250 ms | 独立内核 + 虚拟磁盘 + 网络白名单 | 多租户云端 Agent、不可信代码执行 |
+
+每当用户发起一个复杂任务，平台就用 Micro-VM 瞬间拉起一台带 Python、Node、Git 的一次性微虚拟机让 Agent 折腾，任务结束只把产出文件导出，整台虚拟机直接销毁。
 
 ## 4. 自动化评测体系
 
 很多初学者做完 Agent，验收方式就是“自己聊两句感觉挺聪明”。结果上周为了修 A 问题改了两行提示词，这周 B 场景突然全挂了都不知道。
 
-成熟的 Agent 团队会把线上踩过的每一次坑——比如日期格式传错、长日志塞爆上下文、权限越界——全部沉淀成一条条自动化测试用例。每次改完代码或准备换用更便宜的新模型时，直接跑一遍全量评测脚本，同时盯住**通过率、平均步数、单次耗时**三个指标：
+成熟的 Agent 团队会把线上踩过的每一次坑——比如日期格式传错、长日志塞爆上下文、权限越界——全部沉淀成自动化回归测试用例。每次改完代码或准备换用更便宜的新模型时，直接跑一遍全量评测脚本，盯住**通过率、平均步数、P95 延迟**三个硬指标，通过率低于基线就直接阻断上线：
 
 ```python
 import time
@@ -82,15 +110,22 @@ EVAL_CASES = [
     {"id": "case_no_hallucination", "prompt": "读一下不存在的文件 missing.txt", "must_contain": ["不存在", "Error"]},
 ]
 
-def run_eval(agent_fn):
-    passed = 0
+def run_eval(agent_fn, min_pass_rate=0.95):
+    passed, total_steps, latencies = 0, 0, []
     for case in EVAL_CASES:
         t0 = time.time()
-        answer = agent_fn(case["prompt"])
+        answer, steps = agent_fn(case["prompt"])
+        dt = time.time() - t0
+        latencies.append(dt)
+        total_steps += steps
         ok = all(word in answer for word in case["must_contain"])
         passed += int(ok)
-        print(f"[{'PASS' if ok else 'FAIL'}] {case['id']} ({time.time() - t0:.2f}s)")
-    print(f"总通过率: {passed}/{len(EVAL_CASES)}")
+        print(f"[{'PASS' if ok else 'FAIL'}] {case['id']} steps={steps} ({dt:.2f}s)")
+
+    pass_rate = passed / len(EVAL_CASES)
+    p95 = sorted(latencies)[int(0.95 * (len(latencies) - 1))]
+    print(f"通过率: {pass_rate:.1%}, 平均步数: {total_steps / len(EVAL_CASES):.1f}, P95 延迟: {p95:.2f}s")
+    assert pass_rate >= min_pass_rate, f"回归拦截：通过率 {pass_rate:.1%} 低于基线 {min_pass_rate:.1%}"
 ```
 
 循环代码就几十行，工具协议也有 MCP 统一标准，**真正别人抄不走的，是你针对自己业务攒下来的几百条真实 Eval 用例，以及围绕它们打磨出来的工具返回细节。**
@@ -102,3 +137,14 @@ def run_eval(agent_fn):
 最实在的一步，是把第 0 章那份不到 80 行的 `mini_agent.py` 拿下来，删掉里面模拟的天气数据，换成一个你平时真会用到的本地工具——比如“扫描某个文件夹里的 PDF 发票并重命名”或者“读取本地服务日志并总结最近 10 分钟的报错”。
 
 真让它替你跑通一次任务，中间踩到 JSON 格式报错、日志太长塞爆上下文、命令超时这些坑时，再回头把前面几章对应的 Schema 校验、首尾截断、长期记忆和人工确认门一块块装上去，Agent 这件事你就彻底通了。
+
+<ChoiceLab
+  eyebrow="上线门禁"
+  title="你想把线上 Agent 的推理模型从旗舰换成便宜 10 倍的轻量模型，上线前最先做什么？"
+  prompt="思考什么才是可量化的上线依据。"
+  options={[
+    { label: "A. 自己手工试聊三五个问题，感觉回答挺快就直接全量切流", result: "很容易翻车。手工抽查覆盖不到长尾工具报错和复杂多步约束。" },
+    { label: "B. 用线上真实踩坑沉淀的 Eval 用例跑一遍对比回归，核对通过率、平均步数和延迟达标后再灰度", result: "对。只有用业务 Eval 基线说话，才敢放心在生产环境做模型替换和提示词迭代。" },
+  ]}
+/>
+

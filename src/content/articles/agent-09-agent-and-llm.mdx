@@ -1,6 +1,6 @@
 ---
 title: "模型与工程边界：瓶颈诊断与混合路由"
-description: "模型和工程外壳各自管什么？诊断表定位真实瓶颈、Agent 里的苦涩教训，以及用 Python 实现强弱模型混合路由。"
+description: "模型和工程外壳各自管什么？诊断表定位真实瓶颈、Agent 里的苦涩教训、前缀缓存，以及带降级与预算熔断的混合路由实现。"
 pubDate: 2026-12-06
 tags: ["AI Agent", "LLM", "架构思考", "Python"]
 category: "agent"
@@ -9,10 +9,11 @@ order: 9
 draft: false
 ---
 
+import AgentDiagram from "../../components/AgentDiagram.astro";
 import StepFlow from "../../components/StepFlow.astro";
 import ChoiceLab from "../../components/ChoiceLab.astro";
 
-做了一阵 Agent 之后，最常让人抓狂的问题是：现在效果不如预期，到底是**底层大模型不够聪明**，还是**我外面的 Agent 代码没写好**？
+做了一阵 Agent 之后，最常让人抓狂的问题是：现在效果不如预期，到底是**底层大模型不够聪明**，还是**外面的 Agent 代码没写好**？
 
 ## 模型与外壳分工
 
@@ -20,6 +21,11 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 - **大模型决定上限**：能不能同时记住 10 条约束不漏项、能不能在 5 万字代码里精准定位到那一行 Bug、工具报错后能不能自己拐弯换思路、原生 Tool Calling 吐得稳不稳。模型本身推理能力不够时，外面套再花哨的流程也救不回来。
 - **Agent 外壳决定下限**：工具参数说明写得含不含糊、返回的超长日志有没有做留头留尾截断、网络超时了会不会自动重试、高危操作能不能拦住。**现实里八成所谓的“模型犯蠢”，其实是工程外壳把几万行 HTML 垃圾全塞进了 `messages`，或者工具报错只回了一句冷冰冰的 `"500"`。**
+
+<AgentDiagram
+  kind="llm-vs-shell-routing"
+  caption="模型决定推理上限，外壳工程决定稳定下限；按步骤难度路由模型并配合预算熔断。"
+/>
 
 下面这张诊断表能帮你 10 秒钟定位真凶到底是谁：
 
@@ -50,27 +56,70 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 ## 强弱模型混合路由
 
-理解了分工之后，另一个马上能省钱的技巧是：**并不是一次任务里的每一步，都需要最贵、最慢的旗舰模型。**
+理解了分工之后，另一个马上能省钱、提速的技巧是：**并不是一次任务里的每一步，都需要最贵、最慢的旗舰模型。**
 
 算一笔简单的账：一次 8 步的任务里，真正需要强逻辑推理的（比如拆解计划、读懂报错改代码）通常只有 2~3 步；剩下 5 步都是在“把 5000 字日志压缩成 100 字摘要”、“判断用户问题属于哪类意图”。用旗舰模型跑这些跑腿步骤，价格可能比轻量模型贵 10 到 15 倍，延迟也慢好几秒。
 
-在 Python 里，只需要在 `call_llm` 加一个 `role` 参数，就能按步骤难度自动切模型：
+同时，工程上还要顺手守住两条底线：
+
+1. **前缀缓存（Prompt Caching）稳定**：别每轮都在 `System Prompt` 开头插入当前时间戳或动态变化的记忆——这会让整段 KV-Cache 每轮全部失效，重算全价输入 Token。把不变的 `System Prompt + Tool Schemas` 固定在最前面，动态时间、检索结果和记忆统一追加到消息末尾。
+2. **退避重试与模型降级**：线上跑 Agent 最怕第 7 步遇到 API 限流（429）或偶发超时，直接整条任务崩掉。按 `role` 路由主备模型，并加上指数退避重试和累计费用上限，才能保证长任务不失控。
+
+下面这段 Python 路由器同时实现了**按角色选模型、超时/429 自动重试、主备降级与成本熔断**：
 
 ```python
-MODEL_BY_ROLE = {
-    "planner": "gpt-4o",         # 拆任务、全局规划用强模型
-    "coder": "gpt-4o",           # 改代码、复杂推理用强模型
-    "summarizer": "gpt-4o-mini", # 压缩旧对话、提取正文用快模型
-    "router": "gpt-4o-mini",     # 简单意图分类用快模型
+import time
+from dataclasses import dataclass, field
+
+MODEL_ROUTES = {
+    "planner": ("gpt-4o", "gpt-4o-mini"),     # 主模型：强推理；备模型：降级兜底
+    "coder": ("gpt-4o", "gpt-4o-mini"),
+    "summarizer": ("gpt-4o-mini", "gpt-4o-mini"),
+    "router": ("gpt-4o-mini", "gpt-4o-mini"),
 }
 
-def call_llm_routed(messages, role="planner"):
-    model = MODEL_BY_ROLE.get(role, "gpt-4o-mini")
-    # 复用第 0 章的 real_llm，只把 payload 里的 model 换成动态选择的型号
-    return call_openai_compatible(messages, model=model)
+PRICE_PER_1M = {
+    "gpt-4o": (2.50, 10.00),       # (input_usd, output_usd)
+    "gpt-4o-mini": (0.15, 0.60),
+}
+
+@dataclass
+class BudgetGuard:
+    max_usd: float = 0.20
+    spent_usd: float = 0.0
+    calls: int = 0
+    history: list = field(default_factory=list)
+
+    def charge(self, model: str, in_tokens: int, out_tokens: int):
+        in_p, out_p = PRICE_PER_1M.get(model, (2.50, 10.00))
+        cost = (in_tokens * in_p + out_tokens * out_p) / 1_000_000
+        self.spent_usd += cost
+        self.calls += 1
+        self.history.append((model, in_tokens, out_tokens, round(cost, 6)))
+        if self.spent_usd > self.max_usd:
+            raise RuntimeError(f"预算熔断：累计消耗 ${self.spent_usd:.4f} 超过上限 ${self.max_usd:.2f}")
+
+def call_llm_routed(messages, role="planner", guard: BudgetGuard | None = None):
+    primary, fallback = MODEL_ROUTES.get(role, ("gpt-4o-mini", "gpt-4o-mini"))
+    for model in (primary, fallback):
+        for attempt in range(3):
+            try:
+                # 复用底层 API 调用，返回 (reply_msg, in_tokens, out_tokens)
+                reply, in_tok, out_tok = call_openai_compatible(messages, model=model)
+                if guard:
+                    guard.charge(model, in_tok, out_tok)
+                return reply
+            except TimeoutError:
+                time.sleep(0.8 * (2 ** attempt))  # 指数退避：0.8s -> 1.6s -> 3.2s
+            except Exception as err:
+                if "429" in str(err) and attempt < 2:
+                    time.sleep(1.5 * (2 ** attempt))
+                    continue
+                break  # 非瞬时错误，直接切换备选模型
+    raise RuntimeError(f"角色 {role} 主备模型均调用失败")
 ```
 
-这样既保住了核心决策的准确率，又能把日常上下文压缩和简单路由的成本、延迟同时压下来一大截。
+把这层路由和预算守卫装进主循环后，既能在重推理步骤保住准确率，又能把日常压缩和分类步骤的费用压低一个数量级，遇到限流或死循环也能优雅兜底。
 
 <ChoiceLab
   eyebrow="排障练习"
@@ -81,3 +130,4 @@ def call_llm_routed(messages, role="planner"):
     { label: "B. 在工具 Schema 里写明格式示例，同时在工具函数内部用一行 Python 把 '/' 兼容转成 '-'", result: "对。能在工具代码里顺手兼容掉的格式差异，别指望靠提示词碰运气。" },
   ]}
 />
+
