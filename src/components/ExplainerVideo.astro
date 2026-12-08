@@ -1,6 +1,6 @@
 ---
 interface Props {
-  episode: "llm-loop" | "attention-qkv" | "gpt-pipeline" | "pos-math" | "qkv-math" | "agent-loop";
+  episode: "llm-loop" | "attention-qkv" | "gpt-pipeline" | "pos-math" | "qkv-math" | "agent-loop" | "agent-routing" | "office-approval" | "checkpoint-resume";
   title?: string;
 }
 
@@ -93,6 +93,33 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
         { end: 9.0, sub: "第 2 步：宿主代码真去执行 weather 插件，拿到 11~19°C 有雨，沿虚线塞回上下文。" },
         { end: 13.5, sub: "第 3 步：新一轮 Loop 开始！LLM 顺手再调 calc 插件算一下温差，继续补充信息。" },
         { end: 18.0, sub: "第 4 步：信息全部齐备，LLM 跳出 Loop 给出最终回答——这就是 LLM + Loop + Plugin！" },
+      ],
+    },
+    "agent-routing": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：摘要/路由任务（role=summarizer）自动分流给轻量快模型，延迟低、成本省 10 倍。" },
+        { end: 9.0, sub: "第 2 步：复杂推理任务（role=planner）分流给旗舰模型，BudgetGuard 实时累计花费。" },
+        { end: 13.5, sub: "第 3 步：旗舰模型突发 429 限流！路由器执行指数退避重试，并自动降级到备选模型保底。" },
+        { end: 18.0, sub: "第 4 步：一旦异常死循环推高费用触及 $0.20 上限，BudgetGuard 立即硬熔断止损。" },
+      ],
+    },
+    "office-approval": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：恶意邮件诱骗 Agent 发起打款请求，动作进入不可逆高危拦截区。" },
+        { end: 9.0, sub: "第 2 步：Python 工具校验服务端 RBAC 会话，并按参数计算 SHA-256 摘要签发一次性令牌。" },
+        { end: 13.5, sub: "第 3 步：若模型在确认前后偷偷篡改金额或收款账号，摘要比对失败，直接被网关拦截！" },
+        { end: 18.0, sub: "第 4 步：人类点击确认且参数摘要一致，销毁一次性令牌并安全提交 ERP 执行。" },
+      ],
+    },
+    "checkpoint-resume": {
+      duration: 18,
+      scenes: [
+        { end: 4.5, sub: "第 1 步：后台任务推进到 Step 3，每一步都通过 tmp -> os.replace 原子写入检查点。" },
+        { end: 9.0, sub: "第 2 步：遇到高危审批，状态记为 WAITING_HUMAN，Worker 进程直接退出释放资源。" },
+        { end: 13.5, sub: "第 3 步：2 小时后人类点击确认，新 Worker 从磁盘读回现场与完整 messages。" },
+        { end: 18.0, sub: "第 4 步：带着审批结论从 Step 4 无缝续跑到 Step 6 完成，前 3 步零重跑！" },
       ],
     },
   };
@@ -719,6 +746,215 @@ const uid = `ev-${Math.random().toString(36).slice(2, 8)}`;
           : "（Loop 仍在运转，收集齐 Plugin 返回结果后统一回答…）",
         112,
         294,
+      );
+    } else if (episode === "agent-routing") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("HYBRID MODEL ROUTER & BUDGET GUARD", 22, 26);
+
+      const spent = t < 4.5 ? 0.01 : t < 9.0 ? 0.08 : t < 13.5 ? 0.14 : 0.21;
+      const ratio = Math.min(1, spent / 0.20);
+      const over = spent > 0.20;
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = over ? "#d45d48" : "#584f43";
+      ctx.lineWidth = over ? 2 : 1.5;
+      roundRect(ctx, 412, 14, 206, 32, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = over ? "#d45d48" : green;
+      roundRect(ctx, 420, 26, Math.round(112 * ratio), 10, 3);
+      ctx.fill();
+      ctx.fillStyle = over ? "#ff9b89" : cream;
+      ctx.font = "11px monospace";
+      ctx.fillText(`$${spent.toFixed(2)} / $0.20`, 540, 35);
+
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = over ? "#d45d48" : accent;
+      ctx.lineWidth = 2;
+      roundRect(ctx, 210, 62, 220, 52, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = cream;
+      ctx.font = "600 14px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("call_llm_routed(role)", 320, 86);
+      ctx.fillStyle = over ? "#ff9b89" : muted;
+      ctx.font = "11px monospace";
+      ctx.fillText(over ? "⛔ 预算超限，触发硬熔断" : t < 4.5 ? "role = summarizer" : t < 9.0 ? "role = planner" : "role = coder (429 降级)", 320, 104);
+
+      const lightActive = t < 4.5 || (t >= 10.5 && t < 13.5);
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = lightActive ? green : "#4d4940";
+      ctx.lineWidth = lightActive ? 2.5 : 1.5;
+      roundRect(ctx, 44, 152, 236, 92, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = green;
+      ctx.font = "600 14px sans-serif";
+      ctx.fillText("轻量快模型 (gpt-4o-mini)", 162, 182);
+      ctx.fillStyle = cream;
+      ctx.font = "12px sans-serif";
+      ctx.fillText("摘要压缩 / 意图分流 / 备选兜底", 162, 206);
+      ctx.fillStyle = muted;
+      ctx.font = "11px monospace";
+      ctx.fillText("$0.15 / 1M · 延迟 0.4s", 162, 228);
+
+      const strongActive = t >= 4.5 && t < 10.5;
+      const rateLimit = t >= 9.0 && t < 10.5;
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = rateLimit ? "#d45d48" : strongActive ? accent : "#4d4940";
+      ctx.lineWidth = strongActive || rateLimit ? 2.5 : 1.5;
+      roundRect(ctx, 360, 152, 236, 92, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = rateLimit ? "#ff9b89" : accent;
+      ctx.font = "600 14px sans-serif";
+      ctx.fillText(rateLimit ? "⚠ 429 限流 · 退避重试" : "旗舰推理模型 (gpt-4o)", 478, 182);
+      ctx.fillStyle = cream;
+      ctx.font = "12px sans-serif";
+      ctx.fillText("拆解计划 / 读懂报错改代码", 478, 206);
+      ctx.fillStyle = muted;
+      ctx.font = "11px monospace";
+      ctx.fillText("$2.50 / 1M · 延迟 2.8s", 478, 228);
+
+      if (!over) {
+        ctx.strokeStyle = lightActive ? green : accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(320, 114);
+        ctx.lineTo(lightActive ? 162 : 478, 150);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = over ? "#d45d48" : "#4a4038";
+      roundRect(ctx, 44, 264, 552, 42, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = over ? "#ff9b89" : cream;
+      ctx.font = "600 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        t < 4.5 ? "摘要步骤走快模型：省下 90% Token 成本"
+          : t < 9.0 ? "关键规划走强模型：保住多约束推理上限"
+          : t < 13.5 ? "遇到 429 限流：指数退避 0.8s -> 自动切备选模型保底"
+          : "异常死循环触达 $0.20 上限：BudgetGuard 硬熔断停止调用",
+        320, 290,
+      );
+    } else if (episode === "office-approval") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("RBAC + PAYLOAD DIGEST GATE", 22, 26);
+
+      const cols = [
+        { x: 26, title: "1. 请求与注入", sub: "approve_payout", active: t < 4.5, c: accent },
+        { x: 228, title: "2. RBAC + 哈希", sub: "apr_9f3a (SHA256)", active: t >= 4.5 && t < 13.5, c: blue },
+        { x: 430, title: "3. 人工拍板提交", sub: "commit_to_erp()", active: t >= 13.5, c: green },
+      ];
+      cols.forEach((col, i) => {
+        ctx.fillStyle = "#2e2a24";
+        ctx.strokeStyle = col.active ? col.c : "#4d4940";
+        ctx.lineWidth = col.active ? 2.5 : 1.5;
+        roundRect(ctx, col.x, 66, 184, 112, 8);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = col.c;
+        ctx.font = "600 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(col.title, col.x + 92, 96);
+        ctx.fillStyle = cream;
+        ctx.font = "12px monospace";
+        ctx.fillText(col.sub, col.x + 92, 124);
+        ctx.fillStyle = muted;
+        ctx.font = "11px sans-serif";
+        ctx.fillText(
+          i === 0 ? "收款人: 未知账户" : i === 1 ? "校验 session_user" : "校验一次性令牌",
+          col.x + 92, 152,
+        );
+        if (i < 2) {
+          ctx.strokeStyle = "#584f43";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(col.x + 186, 122);
+          ctx.lineTo(col.x + 200, 122);
+          ctx.stroke();
+        }
+      });
+
+      const tampered = t >= 9.0 && t < 13.5;
+      ctx.fillStyle = tampered ? "#3a201d" : "#2e2a24";
+      ctx.strokeStyle = tampered ? "#d45d48" : t >= 13.5 ? green : "#584f43";
+      ctx.lineWidth = 2;
+      roundRect(ctx, 26, 204, 588, 96, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillStyle = tampered ? "#ff9b89" : t >= 13.5 ? green : cream;
+      ctx.font = "600 15px sans-serif";
+      ctx.fillText(
+        t < 4.5 ? "邮件正文夹带注入指令：尝试直接触发打款工具"
+          : t < 9.0 ? "网关签发待确认单：金额 ¥5000，绑定摘要 #9f3a81"
+          : tampered ? "⛔ 拦截篡改：模型试图把金额改成 ¥50000，摘要不匹配！"
+          : "✓ 人类确认且摘要 #9f3a81 一致：销毁令牌并安全打款",
+        320, 246,
+      );
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.fillText(
+        tampered ? "expected_hash != actual_hash -> REJECTED" : "PENDING_APPROVALS.pop(token) -> COMMITTED",
+        320, 276,
+      );
+    } else if (episode === "checkpoint-resume") {
+      ctx.fillStyle = muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("ASYNC CHECKPOINT & ATOMIC RESUME", 22, 26);
+
+      const steps = [1, 2, 3, 4, 5, 6];
+      steps.forEach((s, i) => {
+        const sx = 34 + i * 96;
+        const done = (s <= 3 && t >= s * 1.2) || (s >= 4 && t >= 13.5 + (s - 3) * 1.1);
+        const paused = s === 3 && t >= 4.5 && t < 13.5;
+        ctx.fillStyle = "#2e2a24";
+        ctx.strokeStyle = paused ? accent : done ? green : "#4d4940";
+        ctx.lineWidth = paused || done ? 2.5 : 1.5;
+        roundRect(ctx, sx, 76, 80, 56, 7);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = paused ? accent : done ? green : cream;
+        ctx.font = "600 13px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`Step ${s}`, sx + 40, 102);
+        ctx.fillStyle = muted;
+        ctx.font = "10px sans-serif";
+        ctx.fillText(paused ? "WAITING" : done ? "DONE" : "TODO", sx + 40, 120);
+      });
+
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = t >= 4.5 && t < 13.5 ? accent : blue;
+      ctx.lineWidth = 2;
+      roundRect(ctx, 130, 166, 380, 68, 8);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = cream;
+      ctx.font = "600 13px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("checkpoints/task_42.json (os.replace 原子落盘)", 320, 194);
+      ctx.fillStyle = muted;
+      ctx.font = "12px sans-serif";
+      ctx.fillText(
+        t < 4.5 ? "每步写入：step, status, messages"
+          : t < 9.0 ? "状态标为 WAITING_HUMAN，Worker 进程已安全退出"
+          : t < 13.5 ? "2 小时后：用户点击确认，加载 JSON 恢复现场"
+          : "新 Worker 从 Step 4 续跑，前 3 步零重跑！",
+        320, 218,
+      );
+
+      ctx.fillStyle = "#2e2a24";
+      ctx.strokeStyle = t >= 13.5 ? green : "#4a4038";
+      roundRect(ctx, 34, 256, 572, 44, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = t >= 13.5 ? green : cream;
+      ctx.font = "600 13px sans-serif";
+      ctx.fillText(
+        t < 4.5 ? "后台 Worker 正在推进 Step 1 -> Step 3..."
+          : t < 9.0 ? "遇到人工审批节点：挂起任务并释放服务器内存"
+          : t < 13.5 ? "收到人工确认信号：反序列化 messages 准备恢复"
+          : "✓ 任务在 Step 6 顺利结束，全程可审计、可断点恢复",
+        320, 283,
       );
     }
   }
