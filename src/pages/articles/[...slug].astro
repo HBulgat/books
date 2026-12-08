@@ -1,7 +1,6 @@
 ---
 import { getCollection, render } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import PdfExportModal from "../../components/PdfExportModal.astro";
 import { getCategory } from "../../utils/categories";
 import { siteBase } from "../../utils/site";
 
@@ -19,11 +18,6 @@ const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const base = siteBase;
 const categoryId = article.data.category || "未分类";
 const category = getCategory(categoryId);
-const pubDateText = article.data.pubDate.toLocaleDateString("zh-CN", {
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-});
 
 const allArticles = (await getCollection("articles", ({ data }) => !data.draft))
   .filter((item) => (item.data.category || "未分类") === categoryId)
@@ -40,18 +34,7 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
   >
     <div class="article-spacer" aria-hidden="true"></div>
     <article class="article-page">
-      <div class="article-top-bar">
-        <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
-        <button type="button" class="pdf-export-trigger" data-pdf-export-open>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <path d="M12 18v-6" />
-            <path d="m9 15 3 3 3-3" />
-          </svg>
-          <span>导出精排 PDF</span>
-        </button>
-      </div>
+      <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
       <header class="article-header">
         <a class="article-category" href={`${base}categories/${categoryId}/`}>
           <span aria-hidden="true">{category.icon}</span> {category.name}
@@ -59,7 +42,13 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
         <p class="article-series">
           {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
         </p>
-        <p class="article-date">{pubDateText}</p>
+        <p class="article-date">
+          {article.data.pubDate.toLocaleDateString("zh-CN", {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })}
+        </p>
         <h1>{article.data.title}</h1>
         <p class="article-lede">{article.data.description}</p>
         {article.data.tags.length > 0 && (
@@ -135,20 +124,6 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
       </aside>
     )}
   </div>
-  <PdfExportModal
-    title={article.data.title}
-    description={article.data.description}
-    categoryName={category.name}
-    categoryIcon={category.icon}
-    categoryColor={category.color}
-    categorySoft={category.soft}
-    categoryTint={category.tint}
-    series={article.data.series}
-    order={article.data.order}
-    pubDateText={pubDateText}
-    tags={article.data.tags}
-    tocHeadings={tocHeadings}
-  />
 </BaseLayout>
 
 <script>
