@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import vm from "node:vm";
 
 const MOBILE_UA =
@@ -85,6 +86,10 @@ function normalizeShareUrl(input) {
 }
 
 const cookieJar = new Map();
+
+function resetSession() {
+  cookieJar.clear();
+}
 
 function cookieHeader() {
   return [...cookieJar].map(([name, value]) => `${name}=${value}`).join("; ");
@@ -469,24 +474,23 @@ async function exists(path) {
   }
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  if (args.help) {
-    process.stdout.write(HELP);
-    return;
-  }
+export async function importFeishuSource(options = {}) {
+  resetSession();
 
-  const shareUrl = normalizeShareUrl(args.positionals[0] || "");
-  const slug = args.slug || `feishu-${shareUrl.split("/").pop().replace(/[^\w-]/g, "").slice(0, 12).toLowerCase()}`;
-  const assetsDir = resolve(args["assets-dir"] || join("public", "downloads", "feishu", slug));
-  const assetPrefix = args["asset-prefix"] || `../../downloads/feishu/${slug}`;
-  const outputPath = resolve(args.out || join("src", "content", "articles", `${slug}.md`));
+  const shareUrl = normalizeShareUrl(options.url);
+  const slug =
+    options.slug ||
+    `feishu-${shareUrl.split("/").pop().replace(/[^\w-]/g, "").slice(0, 12).toLowerCase()}`;
+  const assetsDir = resolve(options.assetsDir || join("public", "downloads", "feishu", slug));
+  const assetPrefix = options.assetPrefix || `../../downloads/feishu/${slug}`;
+  const outputPath = resolve(options.out || join("src", "content", "articles", `${slug}.md`));
 
-  if ((await exists(outputPath)) && !args.overwrite) {
+  if ((await exists(outputPath)) && !options.overwrite) {
     throw new Error(`文章已存在：${relative(process.cwd(), outputPath)}，可加 --overwrite 覆盖`);
   }
 
-  console.log(`抓取文档：${shareUrl}`);
+  const log = options.logger?.info?.bind(options.logger) ?? console.log;
+  log(`抓取飞书文档：${shareUrl}`);
   const { response, finalUrl } = await request(shareUrl);
   const html = await response.text();
   if (!response.ok) throw new Error(`抓取失败：HTTP ${response.status}`);
@@ -506,7 +510,7 @@ async function main() {
   if (data.meta?.isDeleted) throw new Error("文档已被删除");
   if (!data.clientVars?.data?.block_map) throw new Error("文档数据结构不符合预期");
   if (process.env.DEBUG) {
-    console.log(`块数：${Object.keys(data.clientVars.data.block_map).length}`);
+    log(`块数：${Object.keys(data.clientVars.data.block_map).length}`);
   }
 
   const doc = data.clientVars.data;
@@ -518,14 +522,18 @@ async function main() {
   };
   const body = await renderBlocks(doc, renderContext);
   const bodyPlain = firstPlainText(doc);
-  const title = args.title || headingTitle(doc) || data.meta?.title || `飞书文档 ${slug}`;
-  const description = args.description || bodyPlain.replace(/\s+/g, " ").slice(0, 120);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(args.date || "") ? args.date : new Date().toISOString().slice(0, 10);
-  const tags = String(args.tags || "飞书导入")
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-  const order = Number.isFinite(Number(args.order)) ? Number(args.order) : 0;
+  const title = options.title || headingTitle(doc) || data.meta?.title || `飞书文档 ${slug}`;
+  const description = options.description || bodyPlain.replace(/\s+/g, " ").slice(0, 120);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(options.date || "")
+    ? options.date
+    : new Date().toISOString().slice(0, 10);
+  const tags = Array.isArray(options.tags)
+    ? options.tags.map(String).map((tag) => tag.trim()).filter(Boolean)
+    : String(options.tags || "飞书导入")
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+  const order = Number.isFinite(Number(options.order)) ? Number(options.order) : 0;
 
   const frontmatter = [
     "---",
@@ -533,10 +541,10 @@ async function main() {
     `description: ${yaml(description)}`,
     `pubDate: ${date}`,
     `tags: [${tags.map(yaml).join(", ")}]`,
-    `category: ${yaml(args.category || "未分类")}`,
-    `series: ${yaml(args.series || "")}`,
+    `category: ${yaml(options.category || "未分类")}`,
+    `series: ${yaml(options.series || "")}`,
     `order: ${order}`,
-    `draft: ${args.draft ? "true" : "false"}`,
+    `draft: ${options.draft ? "true" : "false"}`,
     "references:",
     '  - title: "原始飞书文档"',
     '    author: ""',
@@ -546,15 +554,51 @@ async function main() {
     "",
   ].join("\n");
 
+  const marker = `<!-- import:feishu slug=${slug} -->\n\n`;
   await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, `${frontmatter}${body}\n`, "utf8");
+  await writeFile(outputPath, `${frontmatter}${marker}${body}\n`, "utf8");
 
-  console.log(`已生成文章：${relative(process.cwd(), outputPath)}`);
-  console.log(`图片目录：${relative(process.cwd(), assetsDir)}（${renderContext.imageIndex - 1} 张）`);
+  return {
+    slug,
+    path: outputPath,
+    assetsDir,
+    imageCount: renderContext.imageIndex - 1,
+    title,
+  };
 }
 
-main().catch((error) => {
-  console.error(`错误：${error?.message || error}`);
-  if (error?.stack && process.env.DEBUG) console.error(error.stack);
-  process.exitCode = 1;
-});
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    process.stdout.write(HELP);
+    return;
+  }
+
+  const result = await importFeishuSource({
+    url: args.positionals[0],
+    slug: args.slug,
+    title: args.title,
+    description: args.description,
+    category: args.category,
+    tags: args.tags,
+    series: args.series,
+    order: args.order,
+    date: args.date,
+    draft: args.draft,
+    overwrite: args.overwrite,
+    out: args.out,
+    assetsDir: args["assets-dir"],
+    assetPrefix: args["asset-prefix"],
+  });
+
+  console.log(`已生成文章：${relative(process.cwd(), result.path)}`);
+  console.log(`图片目录：${relative(process.cwd(), result.assetsDir)}（${result.imageCount} 张）`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(`错误：${error?.message || error}`);
+    if (error?.stack && process.env.DEBUG) console.error(error.stack);
+    process.exitCode = 1;
+  });
+}

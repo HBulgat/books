@@ -30,6 +30,8 @@ references: []
 
 `pubDate` 会显示在文章页和列表页。`draft: true` 的文章不会出现在已发布站点中。引用了公开资料时，请在 `references` 中列出来源，站点会在文末显示“参考资料”。更多写作和互动组件用法见 [`docs/creating-articles.md`](./docs/creating-articles.md)。
 
+也可以把公开飞书文档作为文章源：在 `src/data/feishu-sources.json` 里登记分享链接，构建时会自动解析成 `src/content/articles/` 下的文章。详见 [`docs/creating-articles.md`](./docs/creating-articles.md) 的“从公开飞书文档导入文章”。
+
 ## GitHub Pages 自动发布
 
 1. 将仓库默认分支设为 `master`，并推送代码。
