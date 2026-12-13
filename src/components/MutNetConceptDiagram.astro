@@ -4,12 +4,12 @@ interface Props {
 }
 
 const {
-  caption = "图：同一批病毒样本，左边强行塞进树需要推断祖先，右边突变网络直接用观测序列当节点。",
+  caption = "图 1：同一批病毒样本，左边强行塞进树需要推断祖先，右边突变网络直接用观测序列当节点。",
 } = Astro.props;
 const uid = `mutnet-concept-${Math.random().toString(36).slice(2, 7)}`;
 ---
 
-<figure class="mutnet-fig">
+<figure class="mysqlsvg-fig mutnet-fig">
   <svg class="mutnet-svg" viewBox="0 0 720 360" role="img" aria-label="系统发育树与突变网络的结构对比示意图">
     <defs>
       <marker id={`${uid}-arrow`} markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">

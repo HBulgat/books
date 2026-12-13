@@ -4,12 +4,12 @@ interface Props {
 }
 
 const {
-  caption = "图：把碱基编码成数字后，一次向量减法同时得到汉明距离与替换类型；进化距离再按转换概率给差异加权。",
+  caption = "图 3：把碱基编码成数字后，一次向量减法同时得到汉明距离与替换类型；进化距离再按转换概率给差异加权。",
 } = Astro.props;
 const uid = `mutnet-dist-${Math.random().toString(36).slice(2, 7)}`;
 ---
 
-<figure class="mutnet-fig">
+<figure class="mysqlsvg-fig mutnet-fig">
   <svg class="mutnet-svg" viewBox="0 0 720 330" role="img" aria-label="碱基编码、向量相减与进化距离加权示意图">
     <defs>
       <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">

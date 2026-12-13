@@ -4,12 +4,12 @@ interface Props {
 }
 
 const {
-  caption = "图：边表示演化相邻关系，不是个体传染。左图的因果推断站不住脚，右图才是建图时真正做的事。",
+  caption = "图 2：边表示演化相邻关系，不是个体传染。左图的因果推断站不住脚，右图才是建图时真正做的事。",
 } = Astro.props;
 const uid = `mutnet-edge-${Math.random().toString(36).slice(2, 7)}`;
 ---
 
-<figure class="mutnet-fig">
+<figure class="mysqlsvg-fig mutnet-fig">
   <svg class="mutnet-svg" viewBox="0 0 720 316" role="img" aria-label="边表示演化相邻而非个体传染的对比示意图">
     <defs>
       <marker id={`${uid}-arrow`} markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">

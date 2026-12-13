@@ -4,12 +4,12 @@ interface Props {
 }
 
 const {
-  caption = "图：同一条有向路径，换个观察口径就回答不同问题——这是第四章三种分析共享的前提。",
+  caption = "图 4：同一条有向路径，换个观察口径就回答不同问题——这是第四章三种分析共享的前提。",
 } = Astro.props;
 const uid = `mutnet-readout-${Math.random().toString(36).slice(2, 7)}`;
 ---
 
-<figure class="mutnet-fig">
+<figure class="mysqlsvg-fig mutnet-fig">
   <svg class="mutnet-svg" viewBox="0 0 720 300" role="img" aria-label="同一条有向路径的三种分析口径对比图">
     <defs>
       <marker id={`${uid}-arrow`} markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
