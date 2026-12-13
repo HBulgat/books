@@ -638,6 +638,14 @@ main,
   padding-block: 36px 96px;
 }
 
+.article-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .back-link {
   color: var(--ink-soft);
   font-size: 13px;
@@ -651,6 +659,22 @@ main,
 }
 
 .back-link:hover {
+  color: var(--accent);
+}
+
+.article-edit-link {
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-bright);
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.article-edit-link:hover {
+  border-color: var(--accent);
   color: var(--accent);
 }
 

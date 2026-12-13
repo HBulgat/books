@@ -1,0 +1,1097 @@
+---
+interface Props {
+  algo: string;
+  title: string;
+  caption?: string;
+}
+
+const { algo, title, caption } = Astro.props;
+const uid = `algo-${algo}-${Math.random().toString(36).slice(2, 7)}`;
+const arrowId = `${uid}-arrow`;
+---
+
+<section
+  class="algo-player"
+  data-algo-player
+  data-algo={algo}
+  data-arrow-id={arrowId}
+  aria-label={title}
+>
+  <div class="ap-head">
+    <p class="ap-eyebrow">算法动图演示</p>
+    <h3>{title}</h3>
+  </div>
+  {caption && <p class="ap-caption">{caption}</p>}
+
+  <div class="ap-stage">
+    <svg class="ap-svg" viewBox="0 0 480 280" role="img" aria-label={title} data-svg></svg>
+    <div class="ap-aux" data-aux></div>
+  </div>
+
+  <p class="ap-message" data-message aria-live="polite"></p>
+
+  <div class="ap-controls">
+    <button type="button" data-prev title="上一步">← 上一步</button>
+    <button type="button" class="ap-primary" data-play>▶ 播放</button>
+    <button type="button" data-next>下一步 →</button>
+    <button type="button" data-reset>重置</button>
+    <button type="button" data-direction hidden>切换为有向图</button>
+    <label class="ap-speed">速度
+      <select data-speed>
+        <option value="1600">0.5×</option>
+        <option value="1000" selected>1×</option>
+        <option value="550">2×</option>
+      </select>
+    </label>
+    <span class="ap-progress" data-progress></span>
+  </div>
+
+  <input class="ap-scrub" type="range" min="0" max="1" value="0" data-scrub aria-label="动画进度" />
+
+  <div class="ap-panel">
+    <p class="ap-panel-title">当前状态</p>
+    <pre data-panel></pre>
+  </div>
+</section>
+
+<script>
+  type GNode = { id: string; x: number; y: number; state?: string; badge?: string };
+  type GEdge = { u: string; v: string; w?: number; state?: string; label?: string; directed?: boolean };
+  type Graph = { nodes: GNode[]; edges: GEdge[] };
+  type Aux = { label: string; items: string[]; kind: "queue" | "stack" | "set" | "table"; pairs?: [string, string][] };
+  type Frame = { nodes: GNode[]; edges: GEdge[]; msg: string; panel: string[] };
+
+  const pos: Record<string, { x: number; y: number }> = {
+    A: { x: 70, y: 140 }, B: { x: 175, y: 65 }, C: { x: 175, y: 215 },
+    D: { x: 295, y: 140 }, E: { x: 410, y: 140 }, F: { x: 410, y: 55 },
+    S: { x: 50, y: 140 }, T: { x: 430, y: 140 },
+  };
+
+  const frame = (g: Graph, msg: string, panel: string[] = []): Frame => ({
+    nodes: g.nodes.map((n) => ({ ...n })),
+    edges: g.edges.map((e) => ({ ...e })),
+    msg,
+    panel,
+  });
+
+  const node = (g: Graph, id: string, state: string, badge?: string) => {
+    const n = g.nodes.find((item) => item.id === id);
+    if (n) { n.state = state; if (badge !== undefined) n.badge = badge; }
+  };
+  const edge = (g: Graph, u: string, v: string, state: string, label?: string) => {
+    const e = g.edges.find((item) => (item.u === u && item.v === v) || (item.u === v && item.v === u));
+    if (e) { e.state = state; if (label !== undefined) e.label = label; }
+  };
+  const graph = (ids: string[], links: [string, string, number?][]): Graph => ({
+    nodes: ids.map((id) => ({ id, ...pos[id] })),
+    edges: links.map(([u, v, w]) => ({ u, v, w })),
+  });
+  const panelOf = (label: string, value: string) => `${label}: ${value}`;
+
+  const auxFromPanel = (panel: string[], ids: string[]): Aux[] => {
+    const result: Aux[] = [];
+    panel.forEach((line) => {
+      const at = line.indexOf(": ");
+      if (at < 0) return;
+      const label = line.slice(0, at).trim();
+      const raw = line.slice(at + 2).trim();
+      if (!raw) return;
+      let kind: Aux["kind"] | null = null;
+      if (label.includes("队列") || label === "open") kind = "queue";
+      else if (label.includes("栈")) kind = "stack";
+      else if (label.includes("已确定") || label.includes("closed") || label.includes("集合")) kind = "set";
+      else if (
+        label.includes("距离") || label.includes("入度") || label.includes("dfn") ||
+        label.includes("low") || label.includes("parent") || label.includes("颜色") ||
+        label.includes("残量") || label.startsWith("g:") || label.includes("分组") ||
+        label.includes("树中") || label.includes("已选") || label.includes("order") ||
+        label === "finish" || label.includes("mask") || label.includes("已访问") ||
+        label.includes("分量") || label.includes("回路") || label.includes("拓扑序") ||
+        label.includes("level") || label.includes("累计") || label.includes("当前流量") ||
+        label.includes("矩阵") || label.includes("排序")
+      ) kind = "table";
+      if (!kind) return;
+
+      let items: string[];
+      const pairs = raw.match(/([A-Za-z0-9]+)=([^\s]+)/g);
+      const isNodeTable = kind === "table" && pairs && pairs.length > 0 &&
+        pairs.some((p) => ids.includes(p.split("=")[0]));
+      if (isNodeTable) {
+        const map: Record<string, string> = {};
+        pairs.forEach((p) => {
+          const [k, v] = p.split("=");
+          if (ids.includes(k)) map[k] = v;
+        });
+        const missing = label.includes("距离") || label.includes("入度") || label.startsWith("g:")
+          ? "∞" : "—";
+        items = ids.map((id) => `${id}=${map[id] ?? missing}`);
+        result.push({
+          label,
+          items: items.slice(0, 20),
+          kind,
+          pairs: items.map((item) => {
+            const at = item.indexOf("=");
+            return [item.slice(0, at), item.slice(at + 1)] as [string, string];
+          }),
+        });
+        return;
+      } else if (raw.startsWith("[") && raw.endsWith("]")) {
+        items = raw.slice(1, -1).split(",").map((s) => s.trim()).filter(Boolean);
+      } else if (raw.includes("   ")) {
+        items = raw.split(/\s{3,}/).map((s) => s.trim()).filter(Boolean);
+      } else {
+        items = raw.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+      }
+      result.push({ label, items: items.slice(0, 20), kind });
+    });
+    return result.slice(0, 5);
+  };
+
+  const sims: Record<string, () => Frame[]> = {
+    bfs: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]]);
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["A", "D"], C: ["A", "D", "E"], D: ["B", "C", "E"], E: ["C", "D"] };
+      const seen = new Set(["A"]);
+      const q = ["A"];
+      const order: string[] = [];
+      const dist: Record<string, number> = { A: 0 };
+      const frames: Frame[] = [frame(g, "从 A 出发：A 入队，队列先进先出。", [panelOf("队列", "[A]"), panelOf("距离", "A=0")])];
+      while (q.length) {
+        const u = q.shift()!;
+        order.push(u);
+        const f = frame(g, `取出 ${u} 访问，把没见过的邻居放到队尾。`, [
+          panelOf("队列（将访问）", `[${q.join(", ")}]`),
+          panelOf("访问顺序", order.join(" → ")),
+          panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  ")),
+        ]);
+        Object.keys(dist).forEach((id) => { if (seen.has(id)) node(f, id, "visited", `d=${dist[id]}`); });
+        node(f, u, "active", `d=${dist[u]}`);
+        const added: string[] = [];
+        adj[u].forEach((v) => {
+          if (!seen.has(v)) { seen.add(v); dist[v] = dist[u] + 1; q.push(v); added.push(v); }
+        });
+        added.forEach((v) => node(f, v, "frontier", `d=${dist[v]}`));
+        frames.push(f);
+      }
+      const done = frame(g, `完成：所有 ${order.length} 个顶点都访问过，橙色边是 BFS 树。`, [panelOf("访问顺序", order.join(" → ")), panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  "))]);
+      done.nodes.forEach((n) => node(done, n.id, "done"));
+      [["A", "B"], ["A", "C"], ["B", "D"], ["C", "E"]].forEach(([u, v]) => edge(done, u, v, "path"));
+      frames.push(done);
+      return frames;
+    },
+
+    dfs: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]]);
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["A", "D"], C: ["A", "D", "E"], D: ["B", "C", "E"], E: ["C", "D"] };
+      const seen = new Set<string>();
+      const stack = ["A"];
+      const order: string[] = [];
+      const frames: Frame[] = [frame(g, "从 A 出发：A 入栈，栈后进先出。", [panelOf("栈（顶在右）", "[A]"), panelOf("访问顺序", "—")])];
+      while (stack.length) {
+        const u = stack.pop()!;
+        if (seen.has(u)) continue;
+        seen.add(u);
+        order.push(u);
+        const f = frame(g, `访问 ${u}；逆序把邻居压栈，保证最左边邻居先被探索。`, [panelOf("栈", `[${stack.join(", ")}]`), panelOf("访问顺序", order.join(" → "))]);
+        seen.forEach((id) => node(f, id, "visited"));
+        node(f, u, "active");
+        const added: string[] = [];
+        [...adj[u]].reverse().forEach((v) => {
+          if (!seen.has(v) && !stack.includes(v)) { stack.push(v); added.push(v); }
+        });
+        added.forEach((v) => node(f, v, "frontier"));
+        frames.push(f);
+      }
+      const done = frame(g, `完成：DFS 一路走到黑，最后才回头补 C。`, [panelOf("访问顺序", order.join(" → "))]);
+      done.nodes.forEach((n) => node(done, n.id, "done"));
+      [["A", "B"], ["B", "D"], ["D", "E"], ["C", "E"]].forEach(([u, v]) => edge(done, u, v, "path"));
+      frames.push(done);
+      return frames;
+    },
+
+    components: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B"], ["B", "C"], ["A", "C"], ["D", "E"]]);
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["A", "C"], C: ["A", "B"], D: ["E"], E: ["D"] };
+      const seen = new Set<string>();
+      const frames: Frame[] = [frame(g, "图里有两块互不相连的区域。用遍历从每个未访问点出发找连通分量。", [panelOf("已发现分量", "0"), panelOf("已访问", "—")])];
+      let compNo = 0;
+      ["A", "D"].forEach((start) => {
+        compNo += 1;
+        const comp: string[] = [];
+        const stack = [start];
+        seen.add(start);
+        while (stack.length) {
+          const u = stack.pop()!;
+          comp.push(u);
+          const f = frame(g, `从 ${start} 出发探索，当前处理 ${u}。`, [panelOf("已发现分量", String(compNo)), panelOf("当前分量", comp.join(", ")), panelOf("已访问", [...seen].join(", "))]);
+          seen.forEach((id) => node(f, id, compNo === 1 ? "visited" : "frontier"));
+          node(f, u, "active");
+          adj[u].forEach((v) => { if (!seen.has(v)) { seen.add(v); stack.push(v); } });
+          frames.push(f);
+        }
+        const f = frame(g, `找到一个连通分量：{ ${comp.join(", ")} }。`, [panelOf("分量总数", String(compNo)), panelOf("分量", comp.join(", "))]);
+        comp.forEach((id) => node(f, id, "done"));
+        frames.push(f);
+      });
+      return frames;
+    },
+
+    bipartite: () => {
+      const g = graph(["A", "B", "C", "D"], [["A", "B"], ["B", "C"], ["C", "A"], ["C", "D"]]);
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["A", "C"], C: ["A", "B", "D"], D: ["C"] };
+      const color: Record<string, number> = { A: 0 };
+      const q = ["A"];
+      const frames: Frame[] = [frame(g, "A 染成 0 色，从 A 开始 BFS 交替染色。", [panelOf("颜色", "A=0"), panelOf("队列", "[A]")])];
+      let conflict = false;
+      while (q.length && !conflict) {
+        const u = q.shift()!;
+        for (const v of adj[u]) {
+          if (!(v in color)) { color[v] = 1 - color[u]; q.push(v); }
+          else if (color[v] === color[u]) {
+            const f = frame(g, `${u} 和 ${v} 同色却相邻 → 出现奇圈 A-B-C-A，不是二部图。`, [panelOf("颜色", Object.entries(color).map(([k, c]) => `${k}=${c}`).join("  ")), panelOf("结论", "发现奇圈 ✗")]);
+            Object.entries(color).forEach(([k, c]) => node(f, k, c === 0 ? "visited" : "frontier", `色${c}`));
+            edge(f, u, v, "bad");
+            frames.push(f);
+            conflict = true;
+            break;
+          }
+        }
+        if (!conflict) {
+          const f = frame(g, `给 ${u} 的邻居染上相反颜色。`, [panelOf("颜色", Object.entries(color).map(([k, c]) => `${k}=${c}`).join("  ")), panelOf("队列", `[${q.join(", ")}]`)]);
+          Object.entries(color).forEach(([k, c]) => node(f, k, c === 0 ? "visited" : "frontier", `色${c}`));
+          frames.push(f);
+        }
+      }
+      if (!conflict) frames.push(frame(g, "没有同色相邻，是二部图。", [panelOf("结论", "二部图 ✓")]));
+      return frames;
+    },
+
+    cycle: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D"].map((id) => ({ id, ...pos[id] })), edges: [{ u: "A", v: "B", directed: true }, { u: "B", v: "C", directed: true }, { u: "C", v: "A", directed: true }, { u: "C", v: "D", directed: true }] };
+      const adj: Record<string, string[]> = { A: ["B"], B: ["C"], C: ["A", "D"], D: [] };
+      const color: Record<string, number> = { A: 1, B: 1, C: 1, D: 1 };
+      const frames: Frame[] = [frame(g, "白=未访问，灰=在递归栈中，黑=已完成。遇到指向灰色点的边就有环。", [panelOf("颜色", "全白")])];
+      const draw = (label: string, done: string[], gray: string[], badEdge?: string[]) => {
+        const f = frame(g, label, [panelOf("白/灰/黑", `${4 - done.length - gray.length}/${gray.length}/${done.length}`), panelOf("栈", `[${gray.join(", ")}]`)]);
+        done.forEach((id) => node(f, id, "done"));
+        gray.forEach((id) => node(f, id, "active"));
+        badEdge?.forEach((key) => { const [u, v] = key.split("-"); const e = f.edges.find((x) => x.u === u && x.v === v); if (e) e.state = "bad"; });
+        frames.push(f);
+      };
+      draw("从 A 出发，A、B、C 依次入栈。", [], ["A", "B", "C"]);
+      draw("C 有一条边指回 A，而 A 还是灰色 → 返祖边，存在环。", [], ["A", "B", "C"], ["C-A"]);
+      draw("C 完成后变黑，再访问 D，图中仍有环 A→B→C→A。", ["C", "D"], ["A", "B"], ["C-A"]);
+      return frames;
+    },
+
+    topo: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["D", "E"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const indeg: Record<string, number> = { A: 0, B: 1, C: 1, D: 2, E: 1 };
+      const q = ["A"];
+      const order: string[] = [];
+      const frames: Frame[] = [frame(g, "Kahn 算法：反复取入度为 0 的点。", [panelOf("入度", Object.entries(indeg).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("队列", "[A]")])];
+      while (q.length) {
+        const u = q.shift()!;
+        order.push(u);
+        const f = frame(g, `弹出 ${u} 加入拓扑序，把它所有出边的终点入度减 1。`, [panelOf("入度", Object.entries(indeg).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("队列", `[${q.join(", ")}]`), panelOf("拓扑序", order.join(" → "))]);
+        order.forEach((id) => node(f, id, "done"));
+        node(f, u, "active");
+        g.edges.forEach((e) => { if (e.u === u) { indeg[e.v] -= 1; e.state = "path"; if (indeg[e.v] === 0) { q.push(e.v); node(f, e.v, "frontier"); } } });
+        frames.push(f);
+      }
+      frames.push(frame(g, `完成：拓扑序 ${order.join(" → ")}。若还有点没输出，就说明有环。`, [panelOf("拓扑序", order.join(" → ")), panelOf("结果", "DAG ✓")]));
+      return frames;
+    },
+
+    "bfs-path": () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]]);
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["A", "D"], C: ["A", "D", "E"], D: ["B", "C", "E"], E: ["C", "D"] };
+      const dist: Record<string, number> = { A: 0 };
+      const parent: Record<string, string> = {};
+      const q = ["A"];
+      const frames: Frame[] = [frame(g, "无权图最短路 = BFS。第一次到达某点时的距离就是最少边数。", [panelOf("距离", "A=0 其余=∞"), panelOf("父节点", "—")])];
+      while (q.length) {
+        const u = q.shift()!;
+        const f = frame(g, `扩展 ${u}，若邻居距离还是 ∞，就记为 d+1 并记下父节点。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("父节点", Object.entries(parent).map(([k, v]) => `${k}←${v}`).join("  ") || "—")]);
+        Object.keys(dist).forEach((id) => node(f, id, "visited", `d=${dist[id]}`));
+        node(f, u, "active", `d=${dist[u]}`);
+        adj[u].forEach((v) => {
+          if (!(v in dist)) { dist[v] = dist[u] + 1; parent[v] = u; q.push(v); node(f, v, "frontier", `d=${dist[v]}`); edge(f, u, v, "path"); }
+        });
+        frames.push(f);
+      }
+      frames.push(frame(g, "A 到 E 的最短距离是 2，最短路径沿橙色父节点边回溯。", [panelOf("A→E 距离", String(dist.E)), panelOf("路径", "A → C → E")]));
+      return frames;
+    },
+
+    dijkstra: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B", 4], ["A", "C", 2], ["C", "B", 1], ["B", "D", 5], ["C", "D", 8], ["D", "E", 3], ["B", "E", 6]]);
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const dist: Record<string, number> = { A: 0, B: Infinity, C: Infinity, D: Infinity, E: Infinity };
+      const settled = new Set<string>();
+      const frames: Frame[] = [frame(g, "Dijkstra：每次取距离最小的未确定点，松弛它的出边。", [panelOf("距离", "A=0 其余=∞"), panelOf("已确定集合 S","—")])];
+      for (let step = 0; step < 5; step += 1) {
+        const candidates = Object.keys(dist).filter((k) => !settled.has(k));
+        candidates.sort((a, b) => dist[a] - dist[b]);
+        const u = candidates[0];
+        settled.add(u);
+        const f = frame(g, `选中 ${u}（距离 ${dist[u]} 最小），锁定它并松弛出边。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v === Infinity ? "∞" : v}`).join("  ")), panelOf("已确定集合 S",[...settled].join(", "))]);
+        Object.keys(dist).forEach((id) => { if (dist[id] !== Infinity) node(f, id, settled.has(id) ? "done" : "visited", String(dist[id])); });
+        node(f, u, "active", String(dist[u]));
+        g.edges.forEach((e) => { if (settled.has(e.u) && settled.has(e.v)) e.state = "path"; });
+        frames.push(f);
+        g.edges.filter((e) => e.u === u).forEach((e) => {
+          if (dist[u] + (e.w ?? 0) < dist[e.v]) {
+            dist[e.v] = dist[u] + (e.w ?? 0);
+            const nf = frame(g, `经 ${u} 到 ${e.v}：${dist[u]} + ${e.w} = ${dist[e.v]}，更短，更新！`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v === Infinity ? "∞" : v}`).join("  ")), panelOf("已确定集合 S",[...settled].join(", "))]);
+            Object.keys(dist).forEach((id) => { if (dist[id] !== Infinity) node(nf, id, settled.has(id) ? "done" : "visited", String(dist[id])); });
+            node(nf, u, "active", String(dist[u])); node(nf, e.v, "frontier", String(dist[e.v]));
+            edge(nf, e.u, e.v, "path", `${e.w} → ${dist[e.v]}`);
+            frames.push(nf);
+          }
+        });
+      }
+      frames.push(frame(g, `完成：到 E 的最短距离是 ${dist.E}（A→C→B→D→E）。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  "))]));
+      return frames;
+    },
+
+    bellman: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D"].map((id) => ({ id, ...pos[id] })), edges: [{ u: "A", v: "B", w: 4, directed: true }, { u: "A", v: "C", w: 5, directed: true }, { u: "C", v: "B", w: -3, directed: true }, { u: "B", v: "D", w: 2, directed: true }, { u: "C", v: "D", w: 6, directed: true }] };
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const dist: Record<string, number> = { A: 0, B: Infinity, C: Infinity, D: Infinity };
+      const frames: Frame[] = [frame(g, "Bellman–Ford：对所有边松弛 V−1 轮，能处理负权。", [panelOf("距离", "A=0 其余=∞")])];
+      for (let round = 1; round <= 3; round += 1) {
+        let changed = false;
+        g.edges.forEach((e) => {
+          if (dist[e.u] + (e.w ?? 0) < dist[e.v]) {
+            dist[e.v] = dist[e.u] + (e.w ?? 0);
+            changed = true;
+          }
+        });
+        const f = frame(g, `第 ${round} 轮松弛完成${changed ? "，距离有更新" : "，没有更新，可以提前结束"}。`, [panelOf("轮次", `${round}/3`), panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v === Infinity ? "∞" : v}`).join("  "))]);
+        Object.keys(dist).forEach((id) => node(f, id, dist[id] === Infinity ? "idle" : "visited", dist[id] === Infinity ? undefined : String(dist[id])));
+        g.edges.forEach((e) => { if (dist[e.u] !== Infinity && dist[e.v] !== Infinity) e.state = "path"; });
+        frames.push(f);
+      }
+      frames.push(frame(g, `完成：到 D 的最短距离 ${dist.D}。若第 4 轮还能更新，就说明有负环。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("负环", "无 ✓")]));
+      return frames;
+    },
+
+    "bfs-directed": () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["D"], C: ["D", "E"], D: ["E"], E: [] };
+      const seen = new Set(["A"]);
+      const q = ["A"];
+      const order: string[] = [];
+      const dist: Record<string, number> = { A: 0 };
+      const frames: Frame[] = [frame(g, "有向图 BFS：只沿出边走，队列先进先出。", [panelOf("队列（队首在左）", "[A]"), panelOf("距离", "A=0")])];
+      while (q.length) {
+        const u = q.shift()!;
+        order.push(u);
+        const f = frame(g, `取出 ${u}，沿出边找还没访问的点。`, [panelOf("队列（队首在左）", `[${q.join(", ")}]`), panelOf("访问顺序", order.join(" → ")), panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  "))]);
+        Object.keys(dist).forEach((id) => { if (seen.has(id)) node(f, id, "visited", `d=${dist[id]}`); });
+        node(f, u, "active", `d=${dist[u]}`);
+        const added: string[] = [];
+        adj[u].forEach((v) => { if (!seen.has(v)) { seen.add(v); dist[v] = dist[u] + 1; q.push(v); added.push(v); } });
+        added.forEach((v) => node(f, v, "frontier", `d=${dist[v]}`));
+        frames.push(f);
+      }
+      frames.push(frame(g, `完成：有向图上从 A 可到达 ${order.length} 个点。`, [panelOf("访问顺序", order.join(" → "))]));
+      return frames;
+    },
+
+    "dfs-directed": () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["D"], C: ["D", "E"], D: ["E"], E: [] };
+      const seen = new Set<string>();
+      const stack = ["A"];
+      const order: string[] = [];
+      const frames: Frame[] = [frame(g, "有向图 DFS：只沿箭头方向深入，栈后进先出。", [panelOf("栈（栈顶在右）", "[A]"), panelOf("访问顺序", "—")])];
+      while (stack.length) {
+        const u = stack.pop()!;
+        if (seen.has(u)) continue;
+        seen.add(u);
+        order.push(u);
+        const f = frame(g, `访问 ${u}，逆序压入出边终点。`, [panelOf("栈（栈顶在右）", `[${stack.join(", ")}]`), panelOf("访问顺序", order.join(" → "))]);
+        seen.forEach((id) => node(f, id, "visited"));
+        node(f, u, "active");
+        const added: string[] = [];
+        [...adj[u]].reverse().forEach((v) => { if (!seen.has(v) && !stack.includes(v)) { stack.push(v); added.push(v); } });
+        added.forEach((v) => node(f, v, "frontier"));
+        frames.push(f);
+      }
+      frames.push(frame(g, `完成：DFS 顺序 ${order.join(" → ")}。`, [panelOf("访问顺序", order.join(" → "))]));
+      return frames;
+    },
+
+    "bfs-path-directed": () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "E"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const adj: Record<string, string[]> = { A: ["B", "C"], B: ["D"], C: ["D", "E"], D: ["E"], E: [] };
+      const dist: Record<string, number> = { A: 0 };
+      const parent: Record<string, string> = {};
+      const q = ["A"];
+      const frames: Frame[] = [frame(g, "有向无权（或等权）图的最短路：BFS + 队列。", [panelOf("距离", "A=0 其余=∞"), panelOf("parent", "—")])];
+      while (q.length) {
+        const u = q.shift()!;
+        const f = frame(g, `扩展 ${u}，更新后继的距离与父节点。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("parent", Object.entries(parent).map(([k, v]) => `${k}←${v}`).join("  ") || "—"), panelOf("队列（队首在左）", `[${q.join(", ")}]`)]);
+        Object.keys(dist).forEach((id) => node(f, id, "visited", `d=${dist[id]}`));
+        node(f, u, "active", `d=${dist[u]}`);
+        adj[u].forEach((v) => {
+          if (!(v in dist)) { dist[v] = dist[u] + 1; parent[v] = u; q.push(v); node(f, v, "frontier", `d=${dist[v]}`); edge(f, u, v, "path"); }
+        });
+        frames.push(f);
+      }
+      frames.push(frame(g, `A 到 E 最少 ${dist.E} 条边：A→C→E。`, [panelOf("距离", Object.entries(dist).map(([k, v]) => `${k}=${v}`).join("  ")), panelOf("parent", Object.entries(parent).map(([k, v]) => `${k}←${v}`).join("  "))]));
+      return frames;
+    },
+
+    floyd: () => {
+      const ids = ["A", "B", "C", "D"];
+      const g = graph(ids, [["A", "B", 3], ["A", "D", 7], ["B", "C", 2], ["C", "D", 1], ["B", "D", 5]]);
+      g.edges.forEach((e) => { e.directed = true; e.label = String(e.w); });
+      const INF = Infinity;
+      const d: Record<string, Record<string, number>> = {};
+      ids.forEach((i) => { d[i] = {}; ids.forEach((j) => { d[i][j] = i === j ? 0 : INF; }); });
+      g.edges.forEach((e) => { d[e.u][e.v] = e.w ?? INF; });
+      const show = () => `矩阵: ${ids.map((i) => `${i}: ${ids.map((j) => (d[i][j] === INF ? "∞" : d[i][j])).join(" ")}`).join("   ")}`;
+      const frames: Frame[] = [frame(g, "Floyd–Warshall：枚举中间点 k，问「经过 k 会不会更近」。", [show()])];
+      ids.forEach((k) => {
+        ids.forEach((i) => {
+          ids.forEach((j) => {
+            if (d[i][k] + d[k][j] < d[i][j]) {
+              d[i][j] = d[i][k] + d[k][j];
+              const f = frame(g, `允许经过 ${k}：d(${i},${j}) 更新为 ${d[i][j]}。`, [`k=${k}`, show()]);
+              node(f, k, "active"); node(f, i, "visited"); node(f, j, "frontier");
+              frames.push(f);
+            }
+          });
+        });
+        const f = frame(g, `以 ${k} 为中间点的更新完成。`, [`k=${k}`, show()]);
+        node(f, k, "done");
+        frames.push(f);
+      });
+      frames.push(frame(g, "完成：任意两点之间的最短路都已求出。", [show()]));
+      return frames;
+    },
+
+    astar: () => {
+      const g = graph(["A", "B", "C", "D", "E", "F"], [["A", "B", 1], ["A", "C", 2], ["B", "D", 3], ["C", "D", 1], ["C", "E", 4], ["D", "F", 2], ["E", "F", 1]]);
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const h: Record<string, number> = { A: 6, B: 4, C: 4, D: 2, E: 1, F: 0 };
+      const gScore: Record<string, number> = { A: 0 };
+      const open = ["A"];
+      const closed = new Set<string>();
+      const fOf = (u: string) => gScore[u] + h[u];
+      const frames: Frame[] = [frame(g, "A*：f = g（已走代价）+ h（到终点估计），每次取 f 最小的点。", [`h: ${Object.entries(h).map(([k, v]) => `${k}=${v}`).join("  ")}`, "open: [A]"])];
+      while (open.length > 0) {
+        open.sort((a, b) => fOf(a) - fOf(b));
+        const u = open.shift()!;
+        if (u === "F") {
+          const f = frame(g, `到达终点 F，已走代价 g=${gScore[u]}，路径 A→B→D→F。`, [`open: [${open.join(", ")}]`, `g: ${Object.entries(gScore).map(([k, v]) => `${k}=${v}`).join("  ")}`]);
+          node(f, "F", "done", `g=${gScore[u]}`);
+          frames.push(f);
+          break;
+        }
+        closed.add(u);
+        const f = frame(g, `展开 ${u}：g=${gScore[u]}，h=${h[u]}，f=${fOf(u)}。`, [`open: [${open.join(", ")}]`, `closed: [${[...closed].join(", ")}]`, `g: ${Object.entries(gScore).map(([k, v]) => `${k}=${v}`).join("  ")}`]);
+        Object.keys(gScore).forEach((id) => {
+          node(f, id, closed.has(id) ? "done" : "frontier", `g${gScore[id]} h${h[id]} f${fOf(id)}`);
+        });
+        node(f, u, "active", `g${gScore[u]} h${h[u]} f${fOf(u)}`);
+        g.edges.filter((e) => e.u === u || e.v === u).forEach((e) => {
+          const v = e.u === u ? e.v : e.u;
+          if (closed.has(v)) return;
+          const ng = gScore[u] + (e.w ?? 0);
+          if (ng < (gScore[v] ?? Infinity)) {
+            gScore[v] = ng;
+            if (!open.includes(v)) open.push(v);
+            node(f, v, "frontier", `g${ng} h${h[v]} f${ng + h[v]}`);
+            edge(f, e.u, e.v, "path");
+          }
+        });
+        frames.push(f);
+      }
+      return frames;
+    },
+
+    uf: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B"], ["C", "D"], ["B", "D"]]);
+      const parent: Record<string, string> = {};
+      g.nodes.forEach((n) => { parent[n.id] = n.id; });
+      const root = (x: string): string => (parent[x] === x ? x : root(parent[x]));
+      const groups = () => {
+        const map: Record<string, string[]> = {};
+        Object.keys(parent).forEach((x) => { const r = root(x); (map[r] ??= []).push(x); });
+        return Object.values(map).map((a) => `{${a.join(",")}}`).join(" ");
+      };
+      const ops: [string, string, string][] = [["合并", "A", "B"], ["合并", "C", "D"], ["合并", "B", "D"], ["查询", "A", "C"], ["合并", "D", "E"]];
+      const frames: Frame[] = [frame(g, "并查集：每个集合是一棵树，find 找根，union 合并两棵树。", [`分组: ${groups()}`])];
+      ops.forEach(([op, a, b]) => {
+        const ra = root(a);
+        const rb = root(b);
+        let msg = "";
+        if (op === "合并") {
+          if (ra === rb) msg = `${a} 和 ${b} 已在同一组，无需合并。`;
+          else { parent[rb] = ra; msg = `union(${a},${b})：把根 ${rb} 挂到根 ${ra} 下。`; }
+        } else {
+          msg = `find(${a})=${root(a)}，find(${b})=${root(b)}，${root(a) === root(b) ? "同组 ✓" : "不同组"}。`;
+        }
+        const f = frame(g, msg, [`分组: ${groups()}`, `parent: ${Object.entries(parent).map(([k, v]) => `${k}→${v}`).join(" ")}`]);
+        g.edges.forEach((e) => { if (root(e.u) === root(e.v)) edge(f, e.u, e.v, "path"); });
+        Object.keys(parent).forEach((id) => node(f, id, root(id) === id ? "done" : "visited", `根${root(id)}`));
+        frames.push(f);
+      });
+      return frames;
+    },
+
+    kruskal: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B", 2], ["A", "C", 4], ["B", "C", 1], ["B", "D", 5], ["C", "D", 3], ["C", "E", 6], ["D", "E", 2]]);
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const sorted = [...g.edges].sort((a, b) => (a.w ?? 0) - (b.w ?? 0));
+      const parent: Record<string, string> = {};
+      g.nodes.forEach((n) => { parent[n.id] = n.id; });
+      const root = (x: string): string => (parent[x] === x ? x : root(parent[x]));
+      const mst: GEdge[] = [];
+      const frames: Frame[] = [frame(g, "Kruskal：按边权升序检查，加入不成环的边。", [`排序: ${sorted.map((e) => `${e.u}${e.v}(${e.w})`).join(" ")}`])];
+      sorted.forEach((e) => {
+        const ra = root(e.u);
+        const rb = root(e.v);
+        const bad = ra === rb;
+        const f = frame(g, bad ? `${e.u}-${e.v}(${e.w})：两端已连通，加入会成环 → 跳过。` : `加入 ${e.u}-${e.v}(${e.w})，两组合并。`, [`已选: ${mst.map((x) => `${x.u}${x.v}`).join(" ") || "—"}`, `MST 边数: ${mst.length}/4`]);
+        mst.forEach((x) => edge(f, x.u, x.v, "path"));
+        edge(f, e.u, e.v, bad ? "bad" : "path");
+        g.nodes.forEach((n) => node(f, n.id, root(n.id) === n.id ? "done" : "visited", root(n.id)));
+        frames.push(f);
+        if (!bad) { parent[rb] = ra; mst.push(e); }
+      });
+      frames.push(frame(g, "最小生成树完成：4 条边连通所有点，总权最小。", [`已选: ${mst.map((x) => `${x.u}${x.v}(${x.w})`).join(" ")}`]));
+      return frames;
+    },
+
+    prim: () => {
+      const g = graph(["A", "B", "C", "D", "E"], [["A", "B", 2], ["A", "C", 4], ["B", "C", 1], ["B", "D", 5], ["C", "D", 3], ["C", "E", 6], ["D", "E", 2]]);
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const inTree = new Set(["A"]);
+      const mst: GEdge[] = [];
+      const frames: Frame[] = [frame(g, "Prim：从 A 出发，每次用最小边把树外最近的点拉进来。", ["树中: {A}"])];
+      while (inTree.size < g.nodes.length) {
+        const cand = g.edges.filter((e) => inTree.has(e.u) !== inTree.has(e.v)).sort((a, b) => (a.w ?? 0) - (b.w ?? 0))[0];
+        const added = inTree.has(cand.u) ? cand.v : cand.u;
+        inTree.add(added);
+        mst.push(cand);
+        const f = frame(g, `选最小边 ${cand.u}-${cand.v}(${cand.w})，把 ${added} 加入树。`, [`树中: {${[...inTree].join(",")}}`, `已选: ${mst.map((x) => `${x.u}${x.v}`).join(" ")}`]);
+        mst.forEach((x) => edge(f, x.u, x.v, "path"));
+        inTree.forEach((id) => node(f, id, "done"));
+        node(f, added, "active", `+${cand.w}`);
+        frames.push(f);
+      }
+      frames.push(frame(g, "生成树长成：每次选的都是当前跨出树的最小边。", [`树中: {${[...inTree].join(",")}}`]));
+      return frames;
+    },
+
+    tarjan: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["B", "C"], ["C", "A"], ["C", "D"], ["D", "E"], ["E", "D"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const adj: Record<string, string[]> = { A: ["B"], B: ["C"], C: ["A", "D"], D: ["E"], E: ["D"] };
+      const dfn: Record<string, number> = {};
+      const low: Record<string, number> = {};
+      const stack: string[] = [];
+      const on = new Set<string>();
+      let idx = 0;
+      const frames: Frame[] = [frame(g, "Tarjan：dfn=发现时间，low=能回溯到的最早栈中点；dfn=low 时弹栈得到一个 SCC。", [panelOf("栈", "[]"), panelOf("dfn", "—"), panelOf("low", "—")])];
+      const visit = (u: string) => {
+        dfn[u] = low[u] = idx++;
+        stack.push(u);
+        on.add(u);
+        let f = frame(g, `发现 ${u}：dfn=low=${dfn[u]}，入栈。`, [`栈: [${stack.join(", ")}]`, `dfn: ${Object.entries(dfn).map(([k, v]) => `${k}=${v}`).join(" ")}`]);
+        stack.forEach((id) => node(f, id, "visited"));
+        node(f, u, "active", `dfn${dfn[u]} low${low[u]}`);
+        frames.push(f);
+        adj[u].forEach((v) => {
+          if (!(v in dfn)) { visit(v); low[u] = Math.min(low[u], low[v]); }
+          else if (on.has(v)) { low[u] = Math.min(low[u], dfn[v]); }
+        });
+        f = frame(g, `回溯到 ${u}：low=${low[u]}。`, [`栈: [${stack.join(", ")}]`, `low: ${Object.entries(low).map(([k, v]) => `${k}=${v}`).join(" ")}`]);
+        stack.forEach((id) => node(f, id, "visited"));
+        node(f, u, "active", `dfn${dfn[u]} low${low[u]}`);
+        frames.push(f);
+        if (low[u] === dfn[u]) {
+          const comp: string[] = [];
+          let w = "";
+          do { w = stack.pop()!; on.delete(w); comp.push(w); } while (w !== u);
+          const cf = frame(g, `dfn=low，弹出 {${comp.join(",")}}，这是一个强连通分量。`, [`已找到: {${comp.join(",")}}`]);
+          comp.forEach((id) => node(cf, id, "done"));
+          frames.push(cf);
+        }
+      };
+      visit("A");
+      return frames;
+    },
+
+    kosaraju: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["B", "C"], ["C", "A"], ["C", "D"], ["D", "E"], ["E", "D"]].map(([u, v]) => ({ u, v, directed: true })) };
+      const order = ["E", "D", "C", "B", "A"];
+      const radj: Record<string, string[]> = { A: ["C"], B: ["A"], C: ["B"], D: ["C", "E"], E: ["D"] };
+      const frames: Frame[] = [frame(g, "Kosaraju：第一遍原图 DFS 记完成时间，第二遍在反图上按逆序搜。", [panelOf("order（完成序）", "—"), panelOf("本轮 SCC", "—")])];
+      const doneOrder = frame(g, `第一遍完成时间（早→晚）：${order.join(" → ")}；第二遍按逆序 ${[...order].reverse().join(" → ")} 处理。`, [`finish: ${order.join(",")}`]);
+      frames.push(doneOrder);
+      const seen = new Set<string>();
+      [...order].reverse().forEach((start) => {
+        if (seen.has(start)) return;
+        const comp: string[] = [];
+        const st = [start];
+        seen.add(start);
+        while (st.length) {
+          const u = st.pop()!;
+          comp.push(u);
+          radj[u].forEach((v) => { if (!seen.has(v)) { seen.add(v); st.push(v); } });
+        }
+        const f = frame(g, `在反图上从 ${start} 出发，得到 SCC：{${comp.join(",")}}。`, [`本轮: {${comp.join(",")}}`]);
+        comp.forEach((id) => node(f, id, "done"));
+        frames.push(f);
+      });
+      return frames;
+    },
+
+    "edmonds-karp": () => {
+      const g: Graph = { nodes: ["S", "A", "B", "T"].map((id) => ({ id, ...pos[id] })), edges: [{ u: "S", v: "A", w: 3, directed: true }, { u: "S", v: "B", w: 2, directed: true }, { u: "A", v: "B", w: 1, directed: true }, { u: "A", v: "T", w: 2, directed: true }, { u: "B", v: "T", w: 3, directed: true }] };
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const cap: Record<string, number> = {};
+      g.edges.forEach((e) => { cap[`${e.u}-${e.v}`] = e.w ?? 0; });
+      let flow = 0;
+      const frames: Frame[] = [frame(g, "Edmonds–Karp：BFS 找增广路，沿瓶颈推流，直到找不到路。", ["当前流量: 0"])];
+      [["S", "A", "T"], ["S", "B", "T"], ["S", "A", "B", "T"]].forEach((p) => {
+        const bottleneck = Math.min(...p.slice(0, -1).map((u, i) => cap[`${u}-${p[i + 1]}`]));
+        p.slice(0, -1).forEach((u, i) => { cap[`${u}-${p[i + 1]}`] -= bottleneck; });
+        flow += bottleneck;
+        const f = frame(g, `增广路 ${p.join("→")}，瓶颈 ${bottleneck}，推流后总流量 ${flow}。`, [`当前流量: ${flow}`, `残量: ${Object.entries(cap).map(([k, v]) => `${k}=${v}`).join(" ")}`]);
+        p.forEach((id) => node(f, id, "active"));
+        for (let i = 0; i < p.length - 1; i += 1) edge(f, p[i], p[i + 1], "path");
+        frames.push(f);
+      });
+      frames.push(frame(g, "没有增广路了：最大流 = 最小割 = 5。", [`最大流: ${flow}`]));
+      return frames;
+    },
+
+    dinic: () => {
+      const g: Graph = { nodes: ["S", "A", "B", "T"].map((id) => ({ id, ...pos[id] })), edges: [{ u: "S", v: "A", w: 3, directed: true }, { u: "S", v: "B", w: 2, directed: true }, { u: "A", v: "B", w: 1, directed: true }, { u: "A", v: "T", w: 2, directed: true }, { u: "B", v: "T", w: 3, directed: true }] };
+      g.edges.forEach((e) => { e.label = String(e.w); });
+      const frames: Frame[] = [frame(g, "Dinic：先 BFS 分层，再 DFS 只沿 level 加 1 的边推阻塞流。", [panelOf("level", "—"), panelOf("累计流量", "0")])];
+      const f1 = frame(g, "BFS 分层：S=0，A/B=1，T=2。", ["level: S=0 A=1 B=1 T=2"]);
+      ["S", "A", "B"].forEach((id) => node(f1, id, "visited", `L${id === "S" ? 0 : 1}`));
+      node(f1, "T", "frontier", "L2");
+      frames.push(f1);
+      const f2 = frame(g, "第一轮阻塞流：S→A→T 推 2，S→B→T 推 2，共 4。", ["本轮流量: 4", "累计: 4"]);
+      [["S", "A"], ["A", "T"], ["S", "B"], ["B", "T"]].forEach(([u, v]) => edge(f2, u, v, "path"));
+      frames.push(f2);
+      const f3 = frame(g, "剩余残量里仍有 S→A→B→T，推 1，累计流量 5。", ["本轮流量: 1", "累计: 5"]);
+      [["S", "A"], ["A", "B"], ["B", "T"]].forEach(([u, v]) => edge(f3, u, v, "path"));
+      frames.push(f3);
+      frames.push(frame(g, "BFS 再也到不了 T，算法结束：最大流 5。", ["最大流: 5 ✓"]));
+      return frames;
+    },
+
+    hierholzer: () => {
+      const g: Graph = { nodes: ["A", "B", "C", "D", "E"].map((id) => ({ id, ...pos[id] })), edges: [["A", "B"], ["B", "C"], ["C", "A"], ["A", "D"], ["D", "E"], ["E", "A"]].map(([u, v]) => ({ u, v })) };
+      const stack = ["A"];
+      const circuit: string[] = [];
+      const frames: Frame[] = [frame(g, "Hierholzer：一直走没走过的边，走不动就回退并记录，最后逆序输出。", ["栈: [A]", "回路: —"])];
+      [["A", "B"], ["B", "C"], ["C", "A"], ["A", "D"], ["D", "E"], ["E", "A"]].forEach(([u, v]) => {
+        stack.push(v);
+        const f = frame(g, `走 ${u}→${v}，继续深入。`, [`栈: [${stack.join(", ")}]`, `回路: ${circuit.join("→") || "—"}`]);
+        stack.forEach((id) => node(f, id, "visited"));
+        node(f, v, "active");
+        edge(f, u, v, "path");
+        frames.push(f);
+      });
+      while (stack.length > 0) {
+        const u = stack.pop()!;
+        circuit.push(u);
+        const f = frame(g, `${u} 没有未走的边了，回退并记录。`, [`栈: [${stack.join(", ")}]`, `回路(逆序): ${circuit.join("→")}`]);
+        circuit.forEach((id) => node(f, id, "done"));
+        frames.push(f);
+      }
+      frames.push(frame(g, `欧拉回路：${circuit.reverse().join(" → ")}，每条边恰好走一次。`, [`回路: ${circuit.join(" → ")}`]));
+      return frames;
+    },
+
+    hamilton: () => {
+      const g = graph(["A", "B", "C", "D"], [["A", "B"], ["A", "C"], ["A", "D"], ["B", "C"], ["B", "D"], ["C", "D"]]);
+      const frames: Frame[] = [frame(g, "状态压缩 DP：dp[mask][u] 表示已访问集合 mask 且当前停在 u 是否可行。", [panelOf("mask", "—"), panelOf("已访问", "—")])];
+      [1, 3, 7, 15].forEach((mask) => {
+        const bits = ["A", "B", "C", "D"].filter((_, i) => (mask >> i) & 1);
+        const f = frame(g, `处理 mask=${mask.toString(2).padStart(4, "0")}，已访问 {${bits.join(",")}}。`, [`mask: ${mask} (${mask.toString(2).padStart(4, "0")})`, `已访问: {${bits.join(",")}}`]);
+        bits.forEach((id) => node(f, id, "visited"));
+        node(f, bits[bits.length - 1], "active", "当前");
+        frames.push(f);
+      });
+      const done = frame(g, "存在经过每个顶点一次并回到 A 的回路：A→B→C→D→A。", ["答案: 存在 ✓"]);
+      [["A", "B"], ["B", "C"], ["C", "D"], ["D", "A"]].forEach(([u, v]) => edge(done, u, v, "path"));
+      frames.push(done);
+      return frames;
+    },
+  };
+
+  document.querySelectorAll<HTMLElement>("[data-algo-player]").forEach((root) => {
+    const algo = root.dataset.algo ?? "";
+    const arrowId = root.dataset.arrowId ?? "arrow";
+    const svg = root.querySelector<SVGSVGElement>("[data-svg]");
+    const messageEl = root.querySelector<HTMLElement>("[data-message]");
+    const panelEl = root.querySelector<HTMLElement>("[data-panel]");
+    const auxEl = root.querySelector<HTMLElement>("[data-aux]");
+    const progressEl = root.querySelector<HTMLElement>("[data-progress]");
+    const scrub = root.querySelector<HTMLInputElement>("[data-scrub]");
+    const prevBtn = root.querySelector<HTMLButtonElement>("[data-prev]");
+    const nextBtn = root.querySelector<HTMLButtonElement>("[data-next]");
+    const playBtn = root.querySelector<HTMLButtonElement>("[data-play]");
+    const resetBtn = root.querySelector<HTMLButtonElement>("[data-reset]");
+    const speedSelect = root.querySelector<HTMLSelectElement>("[data-speed]");
+
+    const canToggle = ["bfs", "dfs", "bfs-path"].includes(algo);
+    const dirBtn = root.querySelector<HTMLButtonElement>("[data-direction]");
+    let directed = false;
+    let frames: Frame[] = [];
+    let index = 0;
+    let timer: number | undefined;
+    let interval = 1000;
+
+    const rebuild = () => {
+      const key = directed && canToggle ? `${algo}-directed` : algo;
+      const build = sims[key];
+      frames = build ? build() : [frame({ nodes: [], edges: [] }, "暂无演示")];
+      index = 0;
+      draw();
+    };
+
+    const draw = () => {
+      if (!svg) return;
+      const f = frames[index];
+      const edgeParts = f.edges.map((e) => {
+        const a = f.nodes.find((n) => n.id === e.u);
+        const b = f.nodes.find((n) => n.id === e.v);
+        if (!a || !b) return "";
+        let x1 = a.x;
+        let y1 = a.y;
+        let x2 = b.x;
+        let y2 = b.y;
+        if (e.directed) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy) || 1;
+          x1 = a.x + (dx / len) * 22;
+          y1 = a.y + (dy / len) * 22;
+          x2 = b.x - (dx / len) * 25;
+          y2 = b.y - (dy / len) * 25;
+        }
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const marker = e.directed ? ` marker-end="url(#${arrowId})"` : "";
+        const label = e.label !== undefined ? `<text class="ap-weight" x="${mx}" y="${my - 6}">${e.label}</text>` : "";
+        return `<line class="ap-edge ${e.state ?? ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${marker} />${label}`;
+      }).join("");
+      const nodeParts = f.nodes.map((n) => {
+        const badge = n.badge !== undefined ? `<g class="ap-badge"><rect x="${n.x - 26}" y="${n.y - 40}" width="52" height="18" rx="9" /><text x="${n.x}" y="${n.y - 27}">${n.badge}</text></g>` : "";
+        return `${badge}<g class="ap-node ${n.state ?? ""}"><circle cx="${n.x}" cy="${n.y}" r="20" /><text x="${n.x}" y="${n.y + 5}">${n.id}</text></g>`;
+      }).join("");
+      svg.innerHTML = `<defs><marker id="${arrowId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: var(--line-strong)" /></marker></defs>${edgeParts}${nodeParts}`;
+      if (messageEl) messageEl.textContent = f.msg;
+      if (panelEl) panelEl.textContent = f.panel.join("\n");
+      if (auxEl) {
+        const rows = auxFromPanel(f.panel, f.nodes.map((n) => n.id)).map((box) => {
+          if (box.pairs) {
+            const heads = box.pairs.map(([k]) => `<th>${k}</th>`).join("");
+            const vals = box.pairs.map(([, v]) => `<td>${v}</td>`).join("");
+            return `<tr class="ap-aux-row metric"><th>${box.label}</th><td><table class="ap-metric"><thead><tr><th>顶点</th>${heads}</tr></thead><tbody><tr><th>值</th>${vals}</tr></tbody></table></td></tr>`;
+          }
+          const cells = box.items.map((item) => `<span class="ap-cell">${item}</span>`).join("");
+          return `<tr class="ap-aux-row ${box.kind}"><th>${box.label}</th><td>${cells || "空"}</td></tr>`;
+        }).join("");
+        auxEl.innerHTML = rows ? `<table class="ap-aux-table"><tbody>${rows}</tbody></table>` : "";
+        auxEl.hidden = rows.length === 0;
+      }
+      if (progressEl) progressEl.textContent = `第 ${index + 1} / ${frames.length} 步`;
+      if (scrub) { scrub.max = String(frames.length - 1); scrub.value = String(index); }
+      if (prevBtn) prevBtn.disabled = index === 0;
+      if (nextBtn) nextBtn.disabled = index === frames.length - 1;
+    };
+
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      timer = undefined;
+      if (playBtn) playBtn.textContent = "▶ 播放";
+    };
+    const stepTo = (next: number) => {
+      index = Math.max(0, Math.min(frames.length - 1, next));
+      draw();
+      if (index === frames.length - 1) stop();
+    };
+
+    if (dirBtn && canToggle) {
+      dirBtn.hidden = false;
+      dirBtn.addEventListener("click", () => {
+        stop();
+        directed = !directed;
+        dirBtn.textContent = directed ? "切换为无向图" : "切换为有向图";
+        rebuild();
+      });
+    }
+
+    prevBtn?.addEventListener("click", () => { stop(); stepTo(index - 1); });
+    nextBtn?.addEventListener("click", () => { stop(); stepTo(index + 1); });
+    resetBtn?.addEventListener("click", () => { stop(); stepTo(0); });
+    playBtn?.addEventListener("click", () => {
+      if (timer !== undefined) { stop(); return; }
+      if (index >= frames.length - 1) stepTo(0);
+      playBtn.textContent = "⏸ 暂停";
+      timer = window.setInterval(() => stepTo(index + 1), interval);
+    });
+    scrub?.addEventListener("input", () => { stop(); stepTo(Number(scrub.value)); });
+    speedSelect?.addEventListener("change", () => {
+      interval = Number(speedSelect.value);
+      if (timer !== undefined) { stop(); playBtn?.click(); }
+    });
+
+    rebuild();
+  });
+</script>
+
+<style>
+  .algo-player {
+    margin-block: 34px;
+    padding: 26px 28px 20px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .ap-eyebrow {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+  }
+
+  .ap-head h3 {
+    margin: 0 0 8px;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .ap-caption {
+    margin: 0 0 16px;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .ap-stage {
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .ap-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .ap-aux {
+    padding: 0;
+    border-top: 1px solid var(--line);
+    background: var(--paper-bright);
+  }
+
+  .ap-aux[hidden] { display: none; }
+
+  :global(.ap-aux-table) {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  :global(.ap-aux-row th) {
+    width: 150px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    border-left: 3px solid var(--line-strong);
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  :global(.ap-aux-row td) {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  :global(.ap-aux-row.queue th) { border-left-color: var(--sky); }
+  :global(.ap-aux-row.stack th) { border-left-color: var(--accent); }
+  :global(.ap-aux-row.set th) { border-left-color: var(--wood); }
+  :global(.ap-aux-row.table th) { border-left-color: var(--blossom); }
+
+  :global(.ap-metric) {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  :global(.ap-metric th),
+  :global(.ap-metric td) {
+    padding: 3px 5px;
+    border: 1px solid var(--line-strong);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  :global(.ap-metric thead th) {
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+
+  :global(.ap-metric tbody th) {
+    background: var(--paper-sunk);
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+
+  :global(.ap-aux-row.metric > th) { border-left-color: var(--blossom); }
+
+  :global(.ap-cell) {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    padding: 2px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--paper-bright);
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    :global(.ap-aux-row th) { width: 96px; padding-inline: 8px; }
+  }
+
+  :global(.ap-edge) {
+    stroke: var(--line-strong);
+    stroke-width: 2;
+    transition: stroke 0.25s ease, stroke-width 0.25s ease;
+  }
+
+  :global(.ap-edge.path) { stroke: var(--sky); stroke-width: 4; }
+  :global(.ap-edge.bad) { stroke: #b4483f; stroke-width: 4; stroke-dasharray: 6 3; }
+
+  :global(.ap-weight) {
+    fill: var(--ink-soft);
+    font-family: var(--mono);
+    font-size: 12px;
+    text-anchor: middle;
+  }
+
+  :global(.ap-node circle) {
+    fill: var(--paper-bright);
+    stroke: var(--ink);
+    stroke-width: 2;
+    transition: fill 0.25s ease, stroke 0.25s ease;
+  }
+
+  :global(.ap-node text) {
+    fill: var(--ink);
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    text-anchor: middle;
+    pointer-events: none;
+  }
+
+  :global(.ap-node.frontier circle) { fill: var(--sky-soft); stroke: var(--sky); stroke-dasharray: 4 3; }
+  :global(.ap-node.visited circle) { fill: var(--sky-soft); stroke: var(--sky); }
+  :global(.ap-node.active circle) { fill: var(--accent); stroke: var(--accent); }
+  :global(.ap-node.active text) { fill: var(--paper-bright); }
+  :global(.ap-node.done circle) { fill: var(--wood-soft); stroke: var(--wood); }
+  :global(.ap-node.bad circle) { fill: #b4483f; stroke: #b4483f; }
+  :global(.ap-node.bad text) { fill: #fff; }
+
+  :global(.ap-badge rect) { fill: var(--paper-bright); stroke: var(--line-strong); }
+  :global(.ap-badge text) {
+    fill: var(--ink-soft);
+    font-family: var(--mono);
+    font-size: 11px;
+    text-anchor: middle;
+  }
+
+  .ap-message {
+    min-height: 3em;
+    margin: 14px 0 10px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-wash);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .ap-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .algo-player button,
+  .algo-player select {
+    padding: 6px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .algo-player button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .algo-player button:disabled { opacity: 0.4; cursor: default; }
+  .algo-player .ap-primary { border-color: var(--accent); background: var(--accent); color: var(--paper-bright); }
+  .algo-player .ap-primary:hover { color: var(--paper-bright); }
+
+  .ap-speed { color: var(--ink-soft); font-size: 13px; }
+  .ap-progress { margin-left: auto; color: var(--ink-soft); font-family: var(--mono); font-size: 12px; }
+
+  .ap-scrub { width: 100%; margin: 12px 0 4px; accent-color: var(--accent); }
+
+  .ap-panel {
+    margin-top: 8px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .ap-panel-title {
+    margin: 0 0 4px;
+    color: var(--ink-soft);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+  }
+
+  .ap-panel pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  @media (max-width: 640px) {
+    .algo-player { padding: 20px 16px 18px; }
+    .ap-progress { margin-left: 0; }
+  }
+</style>

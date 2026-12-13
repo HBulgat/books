@@ -45,6 +45,15 @@ export const categories: Category[] = [
     tint: "#fbf3ee",
     icon: "⬡",
   },
+  {
+    id: "data-structure",
+    name: "数据结构",
+    description: "从线性表、栈与队列到树、图与散列，用可动手的实验讲清每种结构解决什么问题。",
+    color: "#6b7f7a",
+    soft: "#e9eeea",
+    tint: "#f5f8f5",
+    icon: "◉",
+  },
 ];
 
 const uncategorized: Category = {

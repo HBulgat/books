@@ -34,7 +34,10 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
   >
     <div class="article-spacer" aria-hidden="true"></div>
     <article class="article-page">
-      <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
+      <div class="article-top-bar">
+        <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
+        <a class="article-edit-link" href={`${base}manage/?edit=${encodeURIComponent(article.id)}`}>编辑此文</a>
+      </div>
       <header class="article-header">
         <a class="article-category" href={`${base}categories/${categoryId}/`}>
           <span aria-hidden="true">{category.icon}</span> {category.name}

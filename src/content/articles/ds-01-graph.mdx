@@ -1,0 +1,1118 @@
+---
+title: "图：从七桥问题到算法家族"
+description: "系统讲清图的定义体系、特殊图分类、存储表示、遍历与最短路/生成树/强连通分量等算法家族，以及它们在导航、编译器、社交网络和 GNN 中的真实形态。"
+pubDate: 2026-12-09
+tags: ["数据结构", "图论", "BFS", "DFS", "最短路", "最小生成树"]
+category: "data-structure"
+series: "数据结构入门"
+order: 1
+draft: false
+references:
+  - title: "图（数学）"
+    author: "Wikipedia / Wikiwand"
+    url: "https://www.wikiwand.com/zh/articles/%E5%9C%96_(%E6%95%B8%E5%AD%B8)"
+    note: "参考图的形式定义、度、握手定理与基本术语体系。"
+  - title: "图的表示"
+    author: "Learn Graph Theory"
+    url: "https://learngraphtheory.org/articles/zh/graph-representation.html"
+    note: "参考邻接矩阵、邻接表、CSR/CSC 的复杂度对比与常见陷阱。"
+  - title: "图算法速查表：复杂度、用途与选择"
+    author: "Learn Graph Theory"
+    url: "https://learngraphtheory.org/articles/zh/graph-algorithms-cheat-sheet.html"
+    note: "参考各图算法复杂度总表与算法选型建议。"
+  - title: "算法导论（第 3 版）第六部分：图算法"
+    author: "Cormen 等"
+    url: "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/"
+    note: "参考 BFS/DFS、最小生成树、单源与全源最短路、最大流的经典框架。"
+  - title: "图论笔记：从基本概念到平面图与着色"
+    author: "lailai.one"
+    url: "https://lailai.one/docs/note/math/university/discrete-math/graph"
+    note: "参考二部图、欧拉图、哈密顿图、平面图与拓扑排序的判据。"
+  - title: "什么是图数据库 / 什么是知识图谱"
+    author: "Amazon Web Services"
+    url: "https://aws.amazon.com/cn/what-is/graph-database"
+    note: "参考图数据库、知识图谱与 GraphRAG 的应用形态。"
+  - title: "Snapchat 的社交推荐：图数据库如何支撑"
+    author: "NebulaGraph"
+    url: "https://www.nebula-graph.com.cn/posts/snapchat-graph-database-support-social-recommendations"
+    note: "参考共同邻居、PageRank、Louvain 社区发现等真实图算法场景。"
+  - title: "LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation"
+    author: "He et al."
+    url: "https://arxiv.org/abs/2002.02126"
+    note: "参考用户—物品二部图上的图神经网络推荐思路。"
+---
+
+import Tex from "../../components/Tex.astro";
+import GraphAlgoPlayer from "../../components/GraphAlgoPlayer.astro";
+import GraphRepresentLab from "../../components/GraphRepresentLab.astro";
+import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
+
+1736 年，欧拉解决了柯尼斯堡七桥问题：能不能走过七座桥、每座恰好一次，再回到出发点？
+
+他的突破不在于更仔细地试路线，而在于**把问题抽掉无关细节**：四块陆地变成四个点，七座桥变成七条线。答案只取决于一个很简单的局部量——每个点连着几条线。图论由此诞生。
+
+两百多年后，你手机里的地图导航、微信的“可能认识的人”、编译器决定先编译哪个文件、大模型知识图谱里的多跳推理，底层跑的都是同一种结构：**图（Graph）**。
+
+这一篇不打算把图写成几段定义。图是数据结构里**定义最丰富的家族之一**：光是“图”这个词的严格含义，就有简单图、多重图、有向图、赋权图、完全图、二部图、平面图、欧拉图、哈密顿图等一大串分支；每一种形状都对应不同的性质、不同的算法，甚至不同的计算难度。我们把整条主线走一遍。
+
+## 一、图的定义：从 <Tex f="G = (V, E)" /> 开始
+
+一张图不是一张画，而是一个**关系结构**：有哪些对象，以及哪些对象之间存在关系。纸上的圆点和连线只是它的一种呈现；换一种画法、换一组顶点编号，只要关系不变，仍然是同一张图。数据结构里给顶点分配 ID，是因为计算机需要稳定地引用它们；数学上讨论图的结构时，ID 本身并不重要。
+
+### 1.1 严格定义：顶点、边与关联关系
+
+先从最常见的**有限简单无向图**说起：
+
+<Tex block f="G = (V, E),\quad E \subseteq \binom{V}{2} = \{\{u,v\} \mid u,v \in V,\ u \neq v\}" />
+
+这里 <Tex f="V" />（Vertex Set）是**顶点集**，元素是顶点（vertex），也叫节点（node）；<Tex f="E" />（Edge Set）是**边集**，元素是顶点对，叫作边（edge）。<Tex f="\binom{V}{2}" /> 表示 <Tex f="V" /> 的所有二元子集：每条边连接两个不同顶点，没有方向，也不能出现两条完全相同的边。
+
+- <Tex f="n = |V|" /> 叫图的**阶（order）**，<Tex f="m = |E|" /> 叫边数，也叫图的**大小（size）**。
+- 算法分析里更关心输入规模 <Tex f="n + m" />：一张有一亿个顶点却只有十条边的图，处理起来并不昂贵；只报顶点数会误导复杂度判断。稠密图满足 <Tex f="m = \Theta(n^2)" />，稀疏图满足 <Tex f="m \ll n^2" />。
+- 若 <Tex f="e = \{u, v\}" /> 是一条边，就称 <Tex f="u" /> 和 <Tex f="v" /> 是 <Tex f="e" /> 的**端点（endpoint）**，边 <Tex f="e" /> 与两个顶点**关联（incident）**，并称 <Tex f="u" /> 与 <Tex f="v" /> **邻接（adjacent）**。
+- 顶点 <Tex f="v" /> 的**邻域（neighborhood）**是 <Tex f="N(v) = \{u \mid \{u,v\} \in E\}" />；<Tex f="N[v] = N(v) \cup \{v\}" /> 叫**闭邻域**。注意自环在邻接表中通常只列一次，但在计算度数时按两次处理。
+
+**有向图（digraph）**把无序的二元子集换成有序对：
+
+<Tex block f="D = (V, A),\quad A \subseteq V \times V" />
+
+- <Tex f="A" /> 是**弧集（arc set）**，元素 <Tex f="(u, v)" /> 是一条从 <Tex f="u" /> 指向 <Tex f="v" /> 的弧，也写作 <Tex f="u \to v" />。<Tex f="u" /> 是**起点（tail）**，<Tex f="v" /> 是**终点（head）**。
+- <Tex f="(u, v)" /> 与 <Tex f="(v, u)" /> 是两条不同的弧。也就是说，我关注你可以不等于你关注我。
+- 若不允许 <Tex f="(v, v)" />，称为无自环有向图；状态机里的“原地转移”就需要允许它。
+- 有向图分别定义**出邻域** <Tex f="N^+(v) = \{u \mid (v,u) \in A\}" /> 和**入邻域** <Tex f="N^-(v) = \{u \mid (u,v) \in A\}" />。
+
+**赋权图（weighted graph）**在边上加一个权函数：
+
+<Tex block f="G = (V, E, w),\quad w : E \to W" />
+
+权集合 <Tex f="W" /> 不一定是数值，也可以是标签、容量或代价向量；最常见的是非负实数。若顶点也带属性，就再给一个 <Tex f="p : V \to W_V" />，例如城市人口、用户画像向量。带点权的图不能只用一张邻接矩阵完整表达。
+
+更一般的定义还会改变“边”本身：
+
+| 图模型 | 形式 | 与简单图的区别 |
+| :--- | :--- | :--- |
+| 多重图（multigraph） | <Tex f="G=(V,E,\psi)" /> | <Tex f="\psi" /> 是关联函数，同一个端点对可对应多条边 |
+| 伪图（pseudograph） | 多重图 + 允许自环 | 允许 <Tex f="\{v,v\}" /> 或 <Tex f="(v,v)" /> |
+| 混合图（mixed graph） | 同时含边集 <Tex f="E" /> 和弧集 <Tex f="A" /> | 有些关系双向，有些关系单向 |
+| 超图（hypergraph） | <Tex f="H=(V,\mathcal{E})" /> | 一条超边可连接任意多个顶点 |
+
+不同教材对“多重图”和“伪图”是否包含自环的约定不完全一致，读文献时要看它是否显式允许环。数据结构里说“图”，默认通常指**有限、带标签、无自环、无重边**的简单图；其余情况都需要显式声明。
+
+用地铁举例：<Tex f="V" /> 是所有车站，<Tex f="E" /> 是所有区间。“建国门”和“国贸”相邻，是因为它们之间有一条区间；如果把区间里程写进 <Tex f="w" />，它就变成了赋权图。
+
+### 1.2 类型不是单选：四条独立坐标轴
+
+“有向图”“二部图”“平面图”“赋权图”并不互斥，它们描述的是同一张图在不同维度上的性质。理解分类，先看清下面几条坐标轴：
+
+| 坐标轴 | 常见取值 | 数学特征 | 直接后果 |
+| :--- | :--- | :--- | :--- |
+| 方向 | 无向图、有向图、混合图 | <Tex f="\{u,v\}" /> 或 <Tex f="(u,v)" /> | 可达性是否对称 |
+| 权重 | 无权图、赋权图、点权图 | <Tex f="w:E \to W" />、<Tex f="p:V \to W_V" /> | 边表示“有无”还是“代价/容量” |
+| 重复与自环 | 简单图、多重图、伪图、超图 | 边是否可重复、是否可连接自身或更多点 | 邻接矩阵是否够用，度如何计数 |
+| 拓扑约束 | 完全图、二部图、树、DAG、平面图、欧拉图 | 对边集施加额外结构限制 | 决定可用算法与问题难度 |
+| 时间维度 | 静态图、动态图、时序图 | 边是否随时间增删或带时间戳 | 静态最短路不等于时序可达 |
+
+几个容易混淆的转换：
+
+- **基图（underlying graph）**：抹掉有向图所有弧的方向后得到的无向图。无向算法常可把每条边拆成两条反向弧来处理。
+- **反向图 / 转置图 <Tex f="D^R" />**：把每条弧 <Tex f="u \to v" /> 反过来。求 SCC 和逆邻接表都会用到。
+- **补图 <Tex f="\overline{G}" />**：顶点不变，原图没有边的点对在补图里连边。补图把“全连接”和“全不连接”对调。
+- **正权图 / 负权图**：所有权为正时可用 Dijkstra；一旦出现负权，最短路算法的选择就完全不同。
+- **零图、无边图、平凡图、有限图**：顶点集为空的常叫零图，有顶点但没有边的叫无边图 <Tex f="\overline{K_n}" />，只有一个顶点的是平凡图；数据结构几乎只处理有限图。“空图”在部分文献里指零图，在另一些文献里指无边图，遇到时看上下文。
+
+### 1.3 度：局部性质的起点
+
+**度（degree）** 是一个顶点关联了多少条边，是描述图局部结构最基本的量。
+
+- 无向图中 <Tex f="d(v) = |\{e \in E : v \in e\}|" />。普通边贡献 1；**自环贡献 2**，因为它的两端都落在 <Tex f="v" /> 上。
+- 有向图中，**出度** <Tex f="d^+(v) = |\{u : (v,u) \in A\}|" />，**入度** <Tex f="d^-(v) = |\{u : (u,v) \in A\}|" />，总度 <Tex f="d(v) = d^+(v) + d^-(v)" />。自环对入度和出度各贡献 1。
+- <Tex f="d(v) = 0" /> 的顶点是**孤立点**；无向图中 <Tex f="d(v) = 1" /> 的是**悬挂点（叶子）**；有向图中 <Tex f="d^-(v) = 0" /> 的是源点，<Tex f="d^+(v) = 0" /> 的是汇点。
+
+记最小度、最大度、平均度为：
+
+<Tex block f="\delta(G) = \min_{v \in V} d(v),\quad \Delta(G) = \max_{v \in V} d(v),\quad \bar d = \frac{2m}{n}" />
+
+把所有顶点的度从大到小排列，得到**度序列（degree sequence）**。度序列相同并不保证两张图同构，但它必须满足握手定理；判断一个整数序列能否成为某张简单图的度序列，可用 Havel–Hakimi 算法或 Erdős–Gallai 定理。
+
+阶为 <Tex f="n" /> 的简单无向图里，一个点的度最多 <Tex f="n - 1" />，总边数最多 <Tex f="\frac{n(n-1)}{2}" />；允许自环时，度最多 <Tex f="n" />，边数最多 <Tex f="\frac{n(n+1)}{2}" />。有向简单图最多有 <Tex f="n(n-1)" /> 条弧（若不允许自环）。
+
+接下来是图论最漂亮的等式之一——**握手定理（图论第一定理）**：
+
+<Tex block f="\sum_{v \in V} d(v) = 2m" />
+
+意思是所有顶点的度加起来，恰好等于边数的两倍。直觉很朴素：数度数时，每条边都被它的两个端点各数了一次，所以总数是偶数——这正是“一次握手涉及两个人”。
+
+三个直接推论：
+
+1. **奇度顶点的个数一定是偶数**。不存在“正好 3 个人都握了奇数次手”的情况。
+2. 有向图中 <Tex f="\sum_{v \in V} d^+(v) = \sum_{v \in V} d^-(v) = |A|" />。
+3. 在 <Tex f="r" />-正则图中 <Tex f="rn = 2m" /> 必为偶数，因此不存在奇数阶的奇数度正则图。
+
+它的工程价值也很实在：无向图用邻接表存储时，所有邻接表的长度之和恒为 <Tex f="2m" />。这正是 BFS/DFS 在邻接表上能做到 <Tex f="O(n + m)" /> 的原因。
+
+如果所有顶点的度都等于同一个数 <Tex f="r" />，这张图叫 **<Tex f="r" />-正则图**。环图 <Tex f="C_n" /> 是 2-正则图，完全图 <Tex f="K_n" /> 是 <Tex f="(n - 1)" />-正则图。
+
+下面这个实验把定义、邻接矩阵、邻接表和握手定理放在一起。点击任意一条边就能增删它，观察各项数值怎么联动：
+
+<GraphRepresentLab />
+
+### 1.4 路径、回路与距离
+
+把顶点和边交替写出，就得到一串“走法”。按限制从弱到强分为：
+
+- **游走（walk）**：顶点与边交替出现，顶点和边都允许重复。
+- **迹（trail）**：边不重复的游走，顶点可以重复。
+- **路径（path）**：顶点不重复的游走，边自然也不重复；有些教材称它为**初级路径**。
+- **闭游走（closed walk）**：起点与终点相同的游走。
+- **回路（circuit）**：边不重复的闭游走。
+- **圈（cycle）**：除起点和终点外顶点都不重复的闭回路；长度为奇数的叫奇圈，偶数叫偶圈。
+
+长度为 0 的路径允许只含一个顶点。有向图中，路径必须沿弧的方向前进；无向图中方向自由。**中文术语在不同教材里略有出入**：有的把“边不重复”叫简单路径、把“点不重复”叫初级路径，有的把两者都叫简单路径。读资料时看清定义，比记住名字更重要。多重图里还要区分“经过同一对顶点的哪一条平行边”，因此仅写顶点序列有时不足以唯一确定一条迹。
+
+**路径长度**是走过的边数（赋权图通常指权之和）。**距离 <Tex f="\operatorname{dist}(u, v)" />** 是 <Tex f="u" />、<Tex f="v" /> 之间最短路径的长度；若不可达，距离记为无穷。无向图的距离对称，有向图不一定。围绕距离还有几个常用量：
+
+- 顶点 <Tex f="v" /> 的**离心率** <Tex f="\varepsilon(v) = \max_u \operatorname{dist}(v,u)" />；
+- 图的**半径** <Tex f="r(G) = \min_v \varepsilon(v)" />，**直径** <Tex f="\operatorname{diam}(G) = \max_v \varepsilon(v)" />；不连通图的直径按约定记为无穷或只在各连通分支内讨论；
+- **围长**是图中最短圈的长度，无圈图按约定记为无穷；社交网络常说的“六度分隔”，指的就是人类关系图直径大约为 6。
+
+## 二、连通性：图是不是“一整块”
+
+定义只是零件，连通性才决定一张图能不能当成一个整体使用。
+
+### 2.1 无向图：连通、分支、割点与桥
+
+若任意两个顶点之间都存在路径，称无向图**连通**。连通关系是一种等价关系，它的每个等价类构成一个**连通分支（component）**。单靠一次 BFS 或 DFS，就能把所有分支数出来。
+
+再往里一层：
+
+- **割点（cut vertex）**：删掉它（以及关联边）后，连通分支数增加。
+- **桥（bridge，割边）**：删掉它后图不再连通。
+- **点连通度 <Tex f="\kappa(G)" /> / 边连通度 <Tex f="\lambda(G)" />**：使图不连通所需删去的最少顶点数 / 最少边数。
+
+大城市的交通枢纽往往是割点，一旦关闭，路网会分裂；这也是为什么网络可靠性分析特别关心割点和桥。
+
+### 2.2 有向图：三种连通强度
+
+有向图里“能走到”不意味着“能走回来”，所以连通性分三档：
+
+| 概念 | 定义 | 强度 |
+| :--- | :--- | :--- |
+| 弱连通 | 忽略方向后的基图连通 | 最弱 |
+| 单向连通 | 任意两点 <Tex f="u" />、<Tex f="v" />，至少一个能到达另一个 | 居中 |
+| 强连通 | 任意两点互相可达 | 最强 |
+
+**强连通分量（SCC）** 是有向图中极大的强连通子图。压成一个点后，整张图会变成一张 DAG，这个“缩点 DAG”是很多高级算法的起点：分析循环依赖、求 2-SAT、在社交网络里找紧密团伙都要用它。Tarjan 和 Kosaraju 都能在线性时间内求出 SCC。
+
+**可达性**指存在从 <Tex f="u" /> 到 <Tex f="v" /> 的路径。无向图里可达是对称的，有向图里不一定。所有可达对构成的矩阵叫**传递闭包**，可以用 Floyd–Warshall 或对每个点跑一次 BFS/DFS 得到。
+
+### 2.3 子图家族与同构
+
+- **子图**：顶点集和边集都取子集，且保留边的端点。
+- **生成子图**：顶点一个不少，只删边。生成树就是典型的生成子图。
+- **诱导子图 <Tex f="G[S]" />**：选一部分顶点 <Tex f="S" />，并把两端都在 <Tex f="S" /> 中的边**全部**保留。
+- **补图 <Tex f="\overline{G}" />**：顶点相同，原图没有边的点对在补图里连边；<Tex f="G" /> 与 <Tex f="\overline{G}" /> 之并是完全图。若 <Tex f="G" /> 与自己的补图同构，叫**自补图**。
+- **同构**：存在顶点的一一映射 <Tex f="f" />，使得 <Tex f="u" />、<Tex f="v" /> 相邻当且仅当 <Tex f="f(u)" />、<Tex f="f(v)" /> 相邻。它关注的是**结构相同**，不在乎顶点编号和画法。
+
+判断同构时，顶点数、边数、度序列相同都只是**必要条件**，不是充分条件：度序列相同但不同构的图是存在的。正五边形和五角星作为 5 个点的 2-正则图看起来完全不同，其实是同一张图 <Tex f="C_5" />——这就是同构的直观例子。
+
+## 三、图家族：按“约束”认识各种图
+
+图论之所以丰富，是因为人们给“满足某种性质的图”起了名字，而每个名字背后都有一整套定理和算法。与其死记名词，不如问三个问题：**边被限制了什么？点集被怎么划分？是否存在某种遍历或嵌入？** 下面按这条思路展开。
+
+### 3.0 一张类型地图
+
+| 约束轴 | 典型图族 | 被限制的是什么 | 直接后果 |
+| :--- | :--- | :--- | :--- |
+| 方向 | 无向图、有向图、混合图、竞赛图 | 关系是双向还是单向 | 可达性是否对称，度是否拆成入度/出度 |
+| 重复与自环 | 简单图、多重图、伪图、超图 | 边能否重复、自连、连接多个点 | 邻接矩阵是否够用，度与存储如何约定 |
+| 局部密度 | 空图、完全图、正则图、星图 | 顶点能连多少点 | 决定 <Tex f="m" /> 的量级和表示方式 |
+| 点集划分 | 二部图、多部图 | 点属于哪一组，边跨不跨组 | 奇圈消失，匹配与着色变简单 |
+| 是否含圈 | 森林、树、DAG | 无环，或只禁特定方向的环 | 唯一路径、拓扑序、动态规划 |
+| 能否嵌入 | 平面图、外平面图 | 边能否不相交地画出来 | 欧拉公式、稀疏性、着色理论 |
+| 特定遍历 | 欧拉图、哈密顿图 | 能否走遍每条边或每个点 | 一个线性可判，一个 NP 完全 |
+| 时间维度 | 静态图、动态图、时序图 | 边是否固定不变 | 增量更新与“时序可达”成为新问题 |
+
+### 3.1 边界与密度：空图、完全图与正则图
+
+<Tex f="n" /> 个顶点两两相连叫**完全图 <Tex f="K_n" />**，边数为 <Tex f="\frac{n(n-1)}{2}" />，每个顶点度为 <Tex f="n - 1" />。<Tex f="K_3" /> 是三角形，<Tex f="K_4" /> 是四面体的棱骨架。完全图是密度上限：任何 <Tex f="n" /> 阶简单图都是它的子图。
+
+站在另一个极端，**空图 <Tex f="\overline{K_n}" />** 是 <Tex f="n" /> 个顶点、零条边的图，也叫无边图；只有一个顶点的 **<Tex f="K_1" />** 是平凡图；顶点集为空的叫零图。部分教材把“空图”和“零图”的叫法对调，遇到时看 <Tex f="V" /> 是否为空。
+
+几个最常见的规则图族：
+
+- **路径图 <Tex f="P_n" />**：<Tex f="n" /> 个点依次相连，<Tex f="n-1" /> 条边，恰有两个度为 1 的端点。
+- **环图 <Tex f="C_n" />**：在 <Tex f="P_n" /> 两端再加一条边，<Tex f="n" /> 个点、<Tex f="n" /> 条边，2-正则。
+- **轮图 <Tex f="W_n" />**：在一个 <Tex f="C_{n-1}" /> 外加一个中心点，并把它连到圈上每个点；中心度为 <Tex f="n-1" />，边数为 <Tex f="2(n-1)" />。
+- **星图 <Tex f="K_{1,n-1}" />**：一棵高度为 1 的树，也是完全二部图；中心度为 <Tex f="n-1" />，其余点度为 1。
+- **超立方体图 <Tex f="Q_d" />**：顶点是 <Tex f="d" /> 位二进制串，两个串仅差一位时连边；它是 <Tex f="d" />-正则图，也是并行计算里经典的互连拓扑。
+
+在所有顶点度都等于 <Tex f="r" /> 的 **<Tex f="r" />-正则图**中，由握手定理可知 <Tex f="rn" /> 必为偶数，因此不存在奇数阶的奇数度正则图。二部正则图还有一个特点：若 <Tex f="r > 0" />，两侧顶点数必须相等。
+
+最后区分两个常与“完全图”一起出现的概念：图中的**团（clique）**是两两相邻的一组顶点，即诱导子图为完全图；**独立集**是一组两两不相邻的顶点。补图会把团变成独立集。
+
+### 3.2 二部图与多部图：天然的“两类对象”模型
+
+如果顶点能分成两个不相交集合 <Tex f="X" />、<Tex f="Y" />，每条边都一端在 <Tex f="X" />、一端在 <Tex f="Y" />，就是**二部图（二分图）**。求职者 ↔ 岗位、学生 ↔ 课程、用户 ↔ 商品，都是典型的二部结构。
+
+一个经典判据：**图是二部图，当且仅当它不含奇圈**。所以用 BFS 做二染色，遇到相邻两点颜色相同就说明出现了奇圈；反过来，染色成功也直接给出两个分部。这个判据在线性时间内成立。
+
+<Tex f="X" /> 和 <Tex f="Y" /> 之间两两连边叫**完全二部图 <Tex f="K_{m,n}" />**，边数为 <Tex f="mn" />。著名的 <Tex f="K_{3,3}" /> 既是二部图，也是非平面图的代表。
+
+二部图上还有两个改变复杂度格局的定理：
+
+- **Hall 定理**：存在覆盖 <Tex f="X" /> 的匹配，当且仅当对任意 <Tex f="S \subseteq X" /> 都有 <Tex f="|N(S)| \ge |S|" />。
+- **柯尼希定理（1931）**：最大匹配的大小等于最小顶点覆盖的大小。一般图上这个等式不成立，最小顶点覆盖是 NP 难的；二部图上却能在多项式时间内求解——这就是“结构限制降低难度”的范例。
+
+推广到 <Tex f="k" /> 组顶点、组内无边、只跨组连边，就是 **<Tex f="k" />-部图**；两组之间全连则叫完全 <Tex f="k" />-部图。多部图常用于多类别实体建模，也是图着色问题的自然输入。
+
+### 3.3 树与森林：最“省边”的连通结构
+
+**树**是连通且无圈的无向简单图；**森林**是无圈图，每个连通分支都是一棵树。对 <Tex f="n" /> 个顶点的图，以下命题彼此等价：
+
+1. 连通且无圈；
+2. 有 <Tex f="n - 1" /> 条边且连通；
+3. 任意两点之间有且仅有一条简单路径；
+4. 连通，但删去任意一条边即不连通（每条边都是桥）；
+5. 无圈，但加上任意一条新边必产生圈；
+6. 是边数最少的连通图，也是边数最多的无圈图。
+
+**生成树**是保留所有顶点的一棵子树。每个连通图都有生成树，它有 <Tex f="n - 1" /> 条边；原图中多余的边数是 <Tex f="m - (n - 1)" />，这个量叫**圈秩**。给所有边赋权后，找总权最小的生成树就是最小生成树问题。
+
+当树指定了根，就长出父节点、子节点、祖先、后代、深度、子树等层次术语；二叉树、堆、Trie、语法树都是它的变体。有向图里的对应概念是**外向树（arborescence）**：除根外每个顶点入度恰为 1，且从根到每个顶点恰有一条有向路径；把全部弧反过来就是内向树。BFS 树和 DFS 树都是以外点为根的外向生成树。
+
+### 3.4 DAG：有向无环图
+
+**DAG（Directed Acyclic Graph）**是有向且不含有向圈的图。判据很干脆：有向图无环，当且仅当它存在**拓扑排序**——一种顶点线性排列，使每条边 <Tex f="u \to v" /> 中 <Tex f="u" /> 都排在 <Tex f="v" /> 前面。
+
+DAG 允许“菱形”合流结构（一个点被多条路径从同一祖先到达），因此比树更一般。它把偏序关系编码成可达性：若忽略拓扑序中的并列差异，DAG 的传递闭包就是一个偏序；只保留覆盖关系的**传递约简**（如哈斯图）则丢掉可由其他路径推出的边。
+
+任务依赖、课程先修、编译构建、电子表格公式、版本提交历史全都是 DAG。DAG 上可以按拓扑序做动态规划，求最长路、关键路径和路径计数；而在一般有向图上求最长路是 NP 难的。注意 DAG 只禁止有向环，底层无向图里完全可能有圈；例如 <Tex f="A \to B" />、<Tex f="A \to C" />、<Tex f="B \to D" />、<Tex f="C \to D" /> 构成菱形，却仍是 DAG。
+
+### 3.5 竞赛图与函数图：两种极简有向结构
+
+**竞赛图（tournament）** 是完全图的每条边都定向后的有向图：任意两个顶点之间恰有一条弧。它可以表示一轮循环赛的结果，<Tex f="d^+(v)" /> 就是获胜场数。竞赛图必有一条哈密顿路径；无环的竞赛图叫**传递竞赛图**，此时顶点可排出没有并列的第一到末名，且拓扑序唯一。投票偏好、排序学习和双比较结果都常建模为竞赛图。
+
+**函数图（functional graph）** 要求每个顶点出度恰为 1：把 <Tex f="v \mapsto f(v)" /> 看成函数，顶点就是函数迭代的状态。每个连通分支都由**一个有向环**和指向这个环的若干棵内向树组成，因此从任意点出发最终都会进入环。链表、伪随机数状态转移、Floyd 判环算法处理的都是这种结构；若要求入度恰为 1，则每个分支变成有向环加外向树。
+
+### 3.6 平面图：能否不交叉地画出来
+
+**平面图**是能画在平面上、使边只在顶点处相交的图；这种画法叫**平面嵌入**。注意：一张平面图完全可以被画得交叉，问的是“是否存在无交叉画法”。若所有顶点都能放在同一个面的边界上，则叫**外平面图**，它比平面图更受限。
+
+平面嵌入把平面切成若干**面（face）**，包含外部无限区域。连通平面图满足**欧拉公式**：
+
+```text
+V − E + F = 2
+```
+
+由此推出：任何至少 3 个顶点的简单平面图满足 <Tex f="m \le 3n - 6" />；不含三角形的满足 <Tex f="m \le 2n - 4" />。所以 <Tex f="K_5" /> 有 5 个点、10 条边，超过了 <Tex f="3 \times 5 - 6 = 9" />，必然非平面。等号成立时每个面都是三角形，称为极大平面图。
+
+**库拉托夫斯基定理（1930）**：图是平面图，当且仅当它不含 <Tex f="K_5" /> 或 <Tex f="K_{3,3}" /> 的细分。Hopcroft 和 Tarjan 在 1974 年给出了线性时间平面性判定算法。平面图天然稀疏，这也是它在芯片布线和地理信息系统中既常见又可取的原因。
+
+地图、单层电路板布线都是平面图问题。著名的**四色定理**说任何平面图都能用至多四种颜色正常着色；但判定三色是否够用却是 NP 完全的——这种“难度不对称”在图论里反复出现。
+
+### 3.7 欧拉图与哈密顿图：走边和走点的分水岭
+
+这是最值得单独辨析的一组概念：
+
+- **欧拉通路 / 回路**：经过图中**每条边恰好一次**的通路 / 回路。它关心的是**边**，一笔画问题就是它。
+- **哈密顿通路 / 回路**：经过图中**每个顶点恰好一次**的通路 / 回路。它关心的是**点**，旅行商问题（TSP）就是它的带权版本。
+
+无向图的判定：
+
+| 类型 | 充要条件 |
+| :--- | :--- |
+| 欧拉图（有欧拉回路） | 忽略孤立点后连通，且所有顶点度为偶数 |
+| 半欧拉图（有欧拉通路无回路） | 忽略孤立点后连通，且恰有两个奇度顶点 |
+| 有向欧拉图 | 忽略零度点后强连通，且每点入度等于出度 |
+| 有向半欧拉图 | 忽略零度点后弱连通，至多一个点出度比入度大 1，至多一个点入度比出度大 1，其余相等 |
+
+欧拉性只查度数，线性时间就能判定并构造（Hierholzer 算法）。而哈密顿回路的判定是 **NP 完全**的：只有一些充分条件，如 Dirac 定理（最小度 <Tex f="\delta(G) \ge n/2" />）和 Ore 定理（任意不相邻两点度数和 <Tex f="\ge n" />），它们**充分但不必要**。两个三角形共享一个顶点的图有欧拉回路（共享点度为 4，其余为 2），却没有哈密顿回路（共享点是割点）。
+
+记住这个对比：**走遍每条边是容易的，走遍每个点是难的**。
+
+### 3.8 更多有名字的图
+
+还有一些图族不以“方向/权重”区分，而是以某种结构性质命名。它们说明：只要给边集加上合适的限制，原本困难的问题可能变得高效。
+
+| 图族 | 定义特征 | 为什么值得认识 |
+| :--- | :--- | :--- |
+| 区间图 | 顶点是区间，两区间相交则连边 | 是弦图也是完美图，图着色可按端点顺序贪心 |
+| 弦图 | 长度至少 4 的圈都有弦（跨接两非相邻顶点的边） | 可用团树表示，是稀疏 Cholesky 分解和概率图推断的基础 |
+| 网格图 | 顶点位于格点，相邻格点连边 | 图像、迷宫、网格计算与最短路教学的默认模型 |
+| 超图 | 一条边可连接任意多个顶点 | 表达“一个关系涉及多方”，如数据库事务与集合覆盖 |
+| 动态图 / 时序图 | 边会增删，或边带时间戳 | 时序路径要求时间单调，静态图上可达不等于时序可达 |
+
+## 四、把图装进计算机：表示方式全景
+
+概念再漂亮，也要落到内存里。表示方式的选择直接决定后面每个算法复杂度的常数与量级。
+
+### 4.1 邻接矩阵
+
+用 <Tex f="n \times n" /> 的二维数组 <Tex f="A" />，<Tex f="A[i][j]" /> 存 <Tex f="i" /> 到 <Tex f="j" /> 的边数或权值。
+
+- 无向图的矩阵是**对称阵**；简单图的对角元为 0，元素非 0 即 1。
+- 带权图常用 <Tex f="\infty" /> 表示“无边”，**不能用 0**——0 本身可能是合法权值。
+- 空间 <Tex f="O(n^2)" />；用位图压缩能压到 <Tex f="n^2/8" /> 字节，但仍随 <Tex f="n" /> 平方增长。
+- 判边 <Tex f="O(1)" />，遍历某点邻居要扫整行 <Tex f="O(n)" />，因此 BFS/DFS 在矩阵上是 <Tex f="O(n^2)" />，不是 <Tex f="O(n + m)" />。
+- 矩阵有代数红利：<Tex f="A^k[i][j]" /> 恰好是 <Tex f="i" /> 到 <Tex f="j" /> 长度为 <Tex f="k" /> 的路径条数；**拉普拉斯矩阵 <Tex f="L = D - A" />** 的特征值刻画连通分支数、生成树个数，是谱图论的核心对象。
+
+适合：顶点不多（千级以内）、边很密、频繁判边、Floyd–Warshall 这类全源算法。
+
+### 4.2 邻接表
+
+顶点数组 + 每个顶点挂一条邻居链表（或动态数组）：
+
+```python
+edges = [
+    ("A", "B"), ("B", "C"), ("C", "D"), ("D", "E"), ("E", "A"),
+    ("A", "C"), ("B", "D"),
+]
+
+graph = {node: [] for node in "ABCDE"}
+for u, v in edges:
+    graph[u].append(v)
+    graph[v].append(u)  # 无向图：每条边要在两个端点各存一次
+
+print(graph["A"])  # ['B', 'E', 'C']
+```
+
+- 空间：无向图 <Tex f="O(n + 2m)" />，有向图 <Tex f="O(n + m)" />。这个 **2** 千万不能忘——把数组按 <Tex f="m" /> 分配是缓冲区溢出，不只是性能问题。
+- 判边 <Tex f="O(\text{度数})" />，遍历邻居 <Tex f="O(\text{度数})" />，BFS/DFS 总计 <Tex f="O(n + m)" />。
+- 有向图求出度容易，求入度要扫全表；补救办法是**逆邻接表**，但出度又变难。
+- 无向图删一条边要同时删两份记录，容易遗漏，这是邻接多重表诞生的动机。
+
+适合：绝大多数稀疏图，动态增删，通用图算法。工程里常再配一个哈希集合来加速判边。
+
+### 4.3 其他表示：各有专门用途
+
+| 表示 | 空间 | 特点 | 典型用途 |
+| :--- | :--- | :--- | :--- |
+| 边集数组 | <Tex f="O(m)" /> | 只存 <Tex f="(u, v, w)" />；判边、取邻居都要扫全表 <Tex f="O(m)" /> | Kruskal、边排序、序列化 |
+| 关联矩阵 | <Tex f="O(nm)" /> | <Tex f="n \times m" />，行是点、列是边；有向图出端 <Tex f="+1" />、入端 <Tex f="-1" /> | 代数推导、网络流与电路建模，不建议当存储 |
+| 邻接多重表 | <Tex f="O(n + m)" /> | 每条无向边只用一个结点，同时挂在两个顶点的链上 | 频繁删边、给边做标记 |
+| 十字链表 | <Tex f="O(n + m)" /> | 每条弧一个结点，入边出边都易取 | 有向图同时频繁查入度出度 |
+
+### 4.4 CSR / CSC：工业级稀疏图存储
+
+**CSR（Compressed Sparse Row）** 可以理解为“摊平的邻接表”，只有三个数组：
+
+- `neighbors[]`：把所有顶点的邻居首尾相接放进一个连续数组，长度 <Tex f="2m" />（无向图）；
+- `offsets[]`：长度 <Tex f="n + 1" />，`offsets[i]` 是顶点 <Tex f="i" /> 的邻居在 `neighbors` 中的起点，`offsets[n] = 2m`；
+- `values[]`（可选）：与 `neighbors` 一一对应的边权。
+
+顶点 <Tex f="i" /> 的邻居就是 `neighbors[offsets[i] .. offsets[i+1]−1]` 这一段。构造时用计数排序可做到 <Tex f="O(n + m)" />；遍历某点邻居 <Tex f="O(\text{度数})" />；随机判边在行段内线性查找。
+
+```python
+def build_csr(n, edges):
+    # edges: [(u, v), ...]，顶点编号 0..n-1
+    deg = [0] * n
+    for u, v in edges:
+        deg[u] += 1
+        deg[v] += 1
+
+    offsets = [0]
+    for d in deg:
+        offsets.append(offsets[-1] + d)
+
+    neighbors = [0] * offsets[-1]
+    pos = offsets[:-1][:]
+    for u, v in edges:
+        neighbors[pos[u]] = v
+        pos[u] += 1
+        neighbors[pos[v]] = u
+        pos[v] += 1
+    return offsets, neighbors
+```
+
+**CSC** 是它的按列对偶，在转置图上建 CSR，因此天然给出前驱。有向图常同时存 CSR + CSC。
+
+CSR 与邻接表渐近复杂度相同，但没有指针跳转，**缓存局部性好得多**，实际常快好几倍，是图数据库、图计算框架、图神经网络邻接矩阵的物理存储基础。缺点是基本静态：增删边要重建或预留空隙。还有两个隐蔽坑：偏移数组索引的是长度 <Tex f="2m" /> 的数组，超过约 20 亿条弧时 32 位偏移会静默溢出；边权为 0 时不能用“0 表示无边”的约定。
+
+### 4.5 怎么选
+
+| 场景 | 推荐表示 |
+| :--- | :--- |
+| 稠密图、频繁判边、点数小 | 邻接矩阵 |
+| 一般稀疏图、通用算法、动态变化 | 邻接表（配哈希集合判边） |
+| 大规模静态稀疏图、追求内存与性能 | CSR / CSC（需要前驱就存双份） |
+| 以边为中心的算法（Kruskal、边排序） | 边集数组 |
+| 无向图频繁删边 / 标记边 | 邻接多重表 |
+| 有向图入度出度都要快 | 十字链表或 CSR + CSC |
+
+经验上，边密度接近 3% 时矩阵才开始占优；现实中的社交网络、网页图几乎总是极稀疏的，所以默认答案基本都是邻接表或其压缩形式。
+
+## 五、遍历：所有图算法的地基
+
+### 5.1 BFS：一圈一圈往外扩
+
+**广度优先搜索（BFS）**从起点按距离分层扩散。它用**队列**保证“先入队的点距离不更远”，因此第一次访问某点时的距离就是从起点出发的最少边数。
+
+```python
+from collections import deque
+
+def bfs(graph, start):
+    dist = {start: 0}
+    parent = {start: None}
+    queue = deque([start])
+    order = []
+
+    while queue:
+        u = queue.popleft()          # 队列：先发现的先扩展
+        order.append(u)
+        for v in graph[u]:
+            if v not in dist:
+                dist[v] = dist[u] + 1
+                parent[v] = u
+                queue.append(v)
+    return order, dist, parent
+```
+
+`parent` 构成一棵 **BFS 树**，`dist` 是无权图的最短距离。BFS 是求最少步数、连通分量、二部图染色的标准工具。
+
+<GraphAlgoPlayer algo="bfs" title="BFS 动图：逐层扩散，绿色为已访问，橙色为当前" />
+
+### 5.2 DFS：一条路走到黑，再回头
+
+**深度优先搜索（DFS）** 沿一条路径尽可能深入，走不动再回溯。递归调用栈天然实现了后进先出；显式栈版本则更利于避免深图爆栈。
+
+DFS 会给每个顶点记录**发现时间**和**完成时间**，并把边分成树边、返祖边、前向边、横跨边。无向图里只会出现树边和返祖边——所以“遇到返祖边”就是存在环的信号。另一个重要性质：**在 DAG 上按完成时间从晚到早排序，正好得到拓扑序**。
+
+```python
+def dfs(graph, start):
+    visited = {start}
+    stack = [start]
+    order = []
+
+    while stack:
+        u = stack.pop()
+        order.append(u)
+        for v in reversed(graph[u]):
+            if v not in visited and v not in stack:
+                visited.add(v)
+                stack.append(v)
+    return order
+```
+
+<GraphAlgoPlayer algo="dfs" title="DFS 动图：一路走到底，再回头补漏" />
+
+### 5.3 亲手点一遍
+
+下面这张图有 7 个顶点。切换 BFS / DFS、换一个起点，点“下一步”看它访问谁、队列或栈里还剩谁：
+
+<GraphTraversalLab />
+
+从 A 出发会得到：
+
+```text
+BFS：A → B → C → D → E → F → G
+DFS：A → B → D → E → G → F → C
+```
+
+两种走法都会访问全部顶点，顺序却不同。BFS 先扫完离 A 一步的 B、C；DFS 从 B 一路扎到 D、E、G，把 C 留到最后。**顺序不是唯一的**：邻接表里邻居的排列一变，顺序就变；但 BFS 的“按距离分层”和 DFS 的“一条路走到底”这两个性质不变。
+
+### 5.4 复杂度与实现陷阱
+
+在邻接表上，两种遍历都是 <Tex f="O(|V| + |E|)" />：每个顶点进队列/栈一次，每条边被检查一次。在邻接矩阵上则是 <Tex f="O(|V|^2)" />——这是表示方式带来的界，不是伪代码写错了。
+
+最常见的 bug 是**忘记标记已访问**：A 到 B、B 又回到 A，没有 `visited` 就会在两个点之间无限往返。另一个坑是深图递归 DFS 爆栈，几万层的链就该改成显式栈。
+
+## 六、图算法家族地图
+
+几乎所有图问题都能落进几大家族：**遍历 → 排序与连通性 → 最短路 → 生成树 → 流与匹配 → 路径存在性**。下面每种算法都给出可运行代码或伪代码，并说明它真正被用在什么地方。
+
+### 6.1 一页速查
+
+| 算法 | 解决什么 | 时间 | 前提 |
+| :--- | :--- | :--- | :--- |
+| BFS / DFS | 可达、连通分量、环 | <Tex f="O(V + E)" /> | — |
+| BFS 二染色 | 二部图判定、奇圈检测 | <Tex f="O(V + E)" /> | — |
+| 拓扑排序 | DAG 线性序、判环 | <Tex f="O(V + E)" /> | 有向无环 |
+| BFS 最短路 | 无权图最少边数 | <Tex f="O(V + E)" /> | 边权全相等 |
+| Dijkstra | 单源最短路 | <Tex f="O((V + E)\log V)" /> | 边权非负 |
+| Bellman–Ford | 单源最短路、判负环 | <Tex f="O(VE)" /> | 无负环 |
+| Floyd–Warshall | 全源最短路 | <Tex f="O(V^3)" /> | 无负环 |
+| A* | 目标导向寻路 | 取决于启发函数 | 启发函数不高估 |
+| 并查集 | 动态连通、分组 | 每次 <Tex f="O(\alpha(V))" /> | 只合并不拆分 |
+| Kruskal | 最小生成树 | <Tex f="O(E\log E)" /> | 无向连通 |
+| Prim | 最小生成树 | <Tex f="O((V + E)\log V)" /> | 无向连通 |
+| Tarjan / Kosaraju | 强连通分量 | <Tex f="O(V + E)" /> | 有向图 |
+| Edmonds–Karp / Dinic | 最大流、最小割 | <Tex f="O(VE^2)" /> / <Tex f="O(V^2E)" /> | 有向容量网络 |
+| Hierholzer | 欧拉路径 | <Tex f="O(V + E)" /> | 度数条件满足 |
+| 哈密顿状态压缩 DP | 小规模精确解 | <Tex f="O(2^n \cdot n^2)" /> | <Tex f="n" /> 通常小于 20 |
+
+一句口诀：**连通看遍历，依赖看拓扑，最短看权值，连接看生成树，分组看并查集，环团看 SCC，吞吐看网络流，一笔画看度数。**
+
+### 6.2 遍历算法：连通分量与可达性
+
+BFS 与 DFS 的代码已在 5.1、5.2 给出。把它们包一层外层循环，就能求出整张图的连通分量——这是几乎所有图分析的第一步。
+
+```python
+def connected_components(graph):
+    seen = set()
+    components = []
+    for start in graph:
+        if start in seen:
+            continue
+        comp, stack = [], [start]
+        seen.add(start)
+        while stack:
+            u = stack.pop()
+            comp.append(u)
+            for v in graph[u]:
+                if v not in seen:
+                    seen.add(v)
+                    stack.append(v)
+        components.append(comp)
+    return components
+```
+
+<GraphAlgoPlayer algo="components" title="连通分量动图：从每个未访问点出发做一次遍历" />
+
+**应用场景**：社交网络里划分互不相连的圈子；网络故障后判断哪些区域已经失联；图像处理中把相邻像素聚成连通区域；编译器从入口做可达性分析，删掉不可达的死代码。复杂度 <Tex f="O(V + E)" />。
+
+### 6.3 BFS 二染色与 DFS 环检测
+
+二部图的判据是“不含奇圈”，用 BFS 染色就能在线性时间内验证；有向图的环检测则用 DFS 的三色标记（白＝未访问、灰＝在栈中、黑＝已完成），遇到指向灰色点的边就是返祖边。
+
+```python
+from collections import deque
+
+def two_color(graph):
+    color = {}
+    for start in graph:
+        if start in color:
+            continue
+        color[start] = 0
+        queue = deque([start])
+        while queue:
+            u = queue.popleft()
+            for v in graph[u]:
+                if v not in color:
+                    color[v] = 1 - color[u]
+                    queue.append(v)
+                elif color[v] == color[u]:
+                    return None          # 出现奇圈，不是二部图
+    return color
+
+def has_cycle_directed(graph):
+    color = {u: 0 for u in graph}
+    def visit(u):
+        color[u] = 1
+        for v in graph[u]:
+            if color[v] == 1:
+                return True
+            if color[v] == 0 and visit(v):
+                return True
+        color[u] = 2
+        return False
+    return any(visit(u) for u in graph if color[u] == 0)
+```
+
+<GraphAlgoPlayer algo="bipartite" title="BFS 二染色动图：同色相邻即奇圈" />
+
+<GraphAlgoPlayer algo="cycle" title="DFS 环检测动图：指向灰色点的返祖边" />
+
+**应用场景**：二染色用于判断用户—商品图是否真是二分图、任务能否拆成两组互斥资源；环检测用于包管理器的循环依赖报错、死锁检测、DAG 判定。两者都是 <Tex f="O(V + E)" />。
+
+### 6.4 拓扑排序：把依赖整理成顺序
+
+Kahn 算法统计每个点入度，把入度为 0 的点入队；弹出一个点就把它所有出边的终点入度减 1，减到 0 再入队。若最后输出的点数少于顶点数，说明**存在环**。
+
+```python
+from collections import deque
+
+def topo_sort(graph):
+    indeg = {u: 0 for u in graph}
+    for u in graph:
+        for v in graph[u]:
+            indeg[v] += 1
+
+    queue = deque([u for u in graph if indeg[u] == 0])
+    order = []
+    while queue:
+        u = queue.popleft()
+        order.append(u)
+        for v in graph[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                queue.append(v)
+
+    return order if len(order) == len(graph) else None
+```
+
+<GraphAlgoPlayer algo="topo" title="拓扑排序动图：反复取入度为 0 的点" />
+
+**应用场景**：Make / Bazel 的构建顺序、课程先修安排、CI 流水线调度、DAG 上按拓扑序做动态规划。基于 DFS 的方法也能得到同样结果（按完成时间递减排序）。复杂度 <Tex f="O(V + E)" />；返回 `None` 就是在报告循环依赖。
+
+### 6.5 最短路家族：由边权决定选型
+
+这一族最容易选错，因为**负权会直接让 Dijkstra 给出错误答案而不是报错**。下面五个算法分别对应五种前提。
+
+**BFS 最短路：边权全相等**
+
+```python
+def bfs_shortest_path(graph, start, target):
+    dist = {start: 0}
+    parent = {start: None}
+    queue = deque([start])
+    while queue:
+        u = queue.popleft()
+        if u == target:
+            break
+        for v in graph[u]:
+            if v not in dist:
+                dist[v] = dist[u] + 1
+                parent[v] = u
+                queue.append(v)
+    if target not in dist:
+        return None
+    path, cur = [], target
+    while cur is not None:
+        path.append(cur)
+        cur = parent[cur]
+    return dist[target], path[::-1]
+```
+
+<GraphAlgoPlayer algo="bfs-path" title="BFS 最短路动图：第一次到达就是最少边数" />
+
+**应用场景**：迷宫最少步数、地铁最少换乘次数、社交网络的“几度好友”、跳数受限的网络路由。复杂度 <Tex f="O(V + E)" />。
+
+**Dijkstra：非负权单源最短路**
+
+```python
+import heapq
+
+def dijkstra(graph, start):
+    # graph[u] = [(v, w), ...]，权必须非负
+    dist = {u: float('inf') for u in graph}
+    dist[start] = 0
+    heap = [(0, start)]
+    while heap:
+        d, u = heapq.heappop(heap)
+        if d > dist[u]:          # 跳过过期堆项
+            continue
+        for v, w in graph[u]:
+            nd = d + w
+            if nd < dist[v]:     # 松弛
+                dist[v] = nd
+                heapq.heappush(heap, (nd, v))
+    return dist
+```
+
+<GraphAlgoPlayer algo="dijkstra" title="Dijkstra 动图：最小距离优先，逐点松弛" />
+
+**应用场景**：地图导航、OSPF 路由、物流成本最小化、网络延迟估计。二叉堆实现 <Tex f="O((V + E)\log V)" />；稠密图用数组实现 <Tex f="O(V^2)" /> 反而更快。
+
+**Bellman–Ford：可含负权的单源最短路**
+
+```python
+def bellman_ford(edges, n, start):
+    # edges: [(u, v, w), ...]，顶点编号 0..n-1
+    dist = [float('inf')] * n
+    dist[start] = 0
+    for _ in range(n - 1):
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    for u, v, w in edges:        # 第 n 轮仍能松弛 → 有负环
+        if dist[u] + w < dist[v]:
+            raise ValueError("存在从源可达的负环")
+    return dist
+```
+
+<GraphAlgoPlayer algo="bellman" title="Bellman–Ford 动图：多轮松弛，可处理负权" />
+
+**应用场景**：带负权的金融套利检测、差分约束系统（把 <Tex f="x_v - x_u \le w" /> 建成边）、需要判负环的图验证。复杂度 <Tex f="O(VE)" />；队列优化版 SPFA 平均更快，但最坏仍是 <Tex f="O(VE)" />。
+
+**Floyd–Warshall：全源最短路**
+
+```python
+def floyd_warshall(n, edges):
+    INF = float('inf')
+    d = [[INF] * n for _ in range(n)]
+    for i in range(n):
+        d[i][i] = 0
+    for u, v, w in edges:
+        d[u][v] = min(d[u][v], w)
+    for k in range(n):           # k 必须在最外层
+        for i in range(n):
+            for j in range(n):
+                if d[i][k] + d[k][j] < d[i][j]:
+                    d[i][j] = d[i][k] + d[k][j]
+    return d
+```
+
+<GraphAlgoPlayer algo="floyd" title="Floyd–Warshall 动图：枚举中间点 k" />
+
+**应用场景**：任意两点都要查询的场合（网络直径、所有城市间运费），几百个顶点时非常实用；把 `min/+` 换成 `or/and` 还能求传递闭包。复杂度 <Tex f="O(V^3)" />，空间 <Tex f="O(V^2)" />。
+
+**A\*：带启发的目标导向寻路**
+
+```python
+import heapq
+
+def astar(graph, start, goal, heuristic):
+    # graph[u] = [(v, w), ...]，h(v) 必须不高估真实剩余代价
+    g = {start: 0}
+    parent = {start: None}
+    heap = [(heuristic(start), start)]
+    while heap:
+        _, u = heapq.heappop(heap)
+        if u == goal:
+            break
+        for v, w in graph[u]:
+            ng = g[u] + w
+            if ng < g.get(v, float('inf')):
+                g[v] = ng
+                parent[v] = u
+                heapq.heappush(heap, (ng + heuristic(v), v))
+    if goal not in g:
+        return None
+    path, cur = [], goal
+    while cur is not None:
+        path.append(cur)
+        cur = parent[cur]
+    return g[goal], path[::-1]
+```
+
+<GraphAlgoPlayer algo="astar" title="A* 动图：f = g + h 的启发式寻路" />
+
+**应用场景**：游戏 NPC 寻路、地图导航（用直线距离作启发）、机器人路径规划。<Tex f="h \equiv 0" /> 时退化为 Dijkstra；<Tex f="h" /> 越高估，越可能失去最优性。
+
+导航应用里还有一条演进链很有代表性：Dijkstra 四面开花 → A* 加方向感 → 双向搜索从两端夹击 → **Contraction Hierarchies（CH）** 离线预处理出道路层次与捷径边，把在线查询压到毫秒级。所谓“最短时间 / 避免收费 / 绿色出行”，本质只是**换一套边权函数**。
+
+### 6.6 并查集：动态连通性
+
+并查集用森林表示分组，配合路径压缩与按秩合并，单次操作均摊 <Tex f="O(\alpha(V))" />——<Tex f="\alpha" /> 是反阿克曼函数，实际输入下不超过 4～5，可视为常数。
+
+```python
+class UnionFind:
+    def __init__(self, items):
+        self.parent = {x: x for x in items}
+        self.rank = {x: 0 for x in items}
+
+    def find(self, x):
+        if self.parent[x] == x:
+            return x
+        self.parent[x] = self.find(self.parent[x])   # 路径压缩
+        return self.parent[x]
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False                              # 原本就连通
+        if self.rank[ra] < self.rank[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
+        return True
+```
+
+<GraphAlgoPlayer algo="uf" title="并查集动图：find 与 union 的过程" />
+
+**应用场景**：Kruskal 判环、社交网络动态加好友后的分群、等价类合并、离线连通性查询。限制是只能合并、不能拆分。
+
+### 6.7 最小生成树：Kruskal 与 Prim
+
+无向连通图中选 <Tex f="V - 1" /> 条边连通所有点且总权最小，就是 MST。两种贪心都基于**割性质**：跨任一割的最小边必在某棵 MST 中。
+
+**Kruskal：按边贪心，适合稀疏图**
+
+```python
+def kruskal(nodes, edges):
+    # edges: [(u, v, w), ...]
+    uf = UnionFind(nodes)
+    mst = []
+    for u, v, w in sorted(edges, key=lambda e: e[2]):
+        if uf.union(u, v):            # 两端原本不连通才加入
+            mst.append((u, v, w))
+            if len(mst) == len(nodes) - 1:
+                break
+    return mst
+```
+
+<GraphAlgoPlayer algo="kruskal" title="Kruskal 动图：按边权升序加入不成环的边" />
+
+**应用场景**：通信基站布线、电网与管道铺设、聚类中按距离连边、近似算法（如 TSP 的 2-近似起点）。复杂度 <Tex f="O(E\log E)" />，排序主导。
+
+**Prim：按点贪心，适合稠密图**
+
+```python
+import heapq
+
+def prim(graph, start):
+    # graph[u] = [(v, w), ...]
+    visited = {start}
+    heap = [(w, start, v) for v, w in graph[start]]
+    heapq.heapify(heap)
+    mst = []
+    while heap:
+        w, u, v = heapq.heappop(heap)
+        if v in visited:
+            continue
+        visited.add(v)
+        mst.append((u, v, w))
+        for to, weight in graph[v]:
+            if to not in visited:
+                heapq.heappush(heap, (weight, v, to))
+    return mst
+```
+
+<GraphAlgoPlayer algo="prim" title="Prim 动图：让一棵树逐渐长大" />
+
+**应用场景**：稠密路网的连接规划、图隐式给出的场景（两点代价现算，如欧氏距离）、单链路增长式网络设计。二叉堆实现 <Tex f="O((V + E)\log V)" />；邻接矩阵实现 <Tex f="O(V^2)" /> 在稠密图上更优。
+
+### 6.8 强连通分量：Tarjan 与 Kosaraju
+
+**Tarjan：一遍 DFS + low-link**
+
+```python
+def tarjan_scc(graph):
+    index = 0
+    dfn, low = {}, {}
+    stack, on_stack = [], set()
+    comps = []
+
+    def visit(u):
+        nonlocal index
+        dfn[u] = low[u] = index
+        index += 1
+        stack.append(u)
+        on_stack.add(u)
+        for v in graph[u]:
+            if v not in dfn:
+                visit(v)
+                low[u] = min(low[u], low[v])
+            elif v in on_stack:
+                low[u] = min(low[u], dfn[v])   # 必须是 dfn[v]
+        if dfn[u] == low[u]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                comp.append(w)
+                if w == u:
+                    break
+            comps.append(comp)
+
+    for u in graph:
+        if u not in dfn:
+            visit(u)
+    return comps
+```
+
+<GraphAlgoPlayer algo="tarjan" title="Tarjan 动图：dfn 与 low 找强连通分量" />
+
+**应用场景**：编译器检测模块循环依赖、2-SAT 判定（<Tex f="x" /> 与 <Tex f="\neg x" /> 不能在同一 SCC）、社交网络找互相关注的紧密团伙、网页链接图中的“链接孤岛上互为链接”的子图。复杂度 <Tex f="O(V + E)" />。
+
+**Kosaraju：两遍 DFS + 转置图**
+
+```python
+def kosaraju(graph):
+    visited, order = set(), []
+
+    def dfs1(u):
+        visited.add(u)
+        for v in graph[u]:
+            if v not in visited:
+                dfs1(v)
+        order.append(u)                  # 记录完成时间
+
+    for u in graph:
+        if u not in visited:
+            dfs1(u)
+
+    rev = {u: [] for u in graph}
+    for u in graph:
+        for v in graph[u]:
+            rev[v].append(u)
+
+    visited, comps = set(), []
+    def dfs2(u, comp):
+        visited.add(u)
+        comp.append(u)
+        for v in rev[u]:
+            if v not in visited:
+                dfs2(v, comp)
+
+    for u in reversed(order):            # 按完成时间递减
+        if u not in visited:
+            comp = []
+            dfs2(u, comp)
+            comps.append(comp)
+    return comps
+```
+
+<GraphAlgoPlayer algo="kosaraju" title="Kosaraju 动图：两次 DFS 加转置图" />
+
+**应用场景**：教学与调试（逻辑更直白）、需要天然分阶段执行的分布式图计算、已有转置图只需反查前驱的场景。复杂度同为 <Tex f="O(V + E)" />，但常数大约是 Tarjan 的 1.3 倍。
+
+### 6.9 网络流：Edmonds–Karp 与 Dinic
+
+**最大流最小割定理**说：从源 <Tex f="s" /> 到汇 <Tex f="t" /> 的最大流，等于分隔二者的最小割容量。Ford–Fulkerson 反复在残量图里找增广路；Edmonds–Karp 用 BFS 找最短路增广，得到与容量无关的 <Tex f="O(VE^2)" /> 上界。
+
+```python
+from collections import deque
+
+def edmonds_karp(capacity, s, t):
+    # capacity[u][v] = 容量；自动建立残量图
+    nodes = list(capacity)
+    residual = {u: dict(capacity[u]) for u in nodes}
+    for u in nodes:
+        residual[u].setdefault(u, 0)
+        for v in capacity[u]:
+            residual.setdefault(v, {}).setdefault(u, 0)
+
+    flow = 0
+    while True:
+        parent = {s: None}
+        queue = deque([s])
+        while queue and t not in parent:
+            u = queue.popleft()
+            for v, c in residual[u].items():
+                if c > 0 and v not in parent:
+                    parent[v] = u
+                    queue.append(v)
+        if t not in parent:
+            break
+        aug = float('inf')
+        v = t
+        while v != s:
+            aug = min(aug, residual[parent[v]][v])
+            v = parent[v]
+        v = t
+        while v != s:
+            u = parent[v]
+            residual[u][v] -= aug
+            residual[v][u] += aug
+            v = u
+        flow += aug
+    return flow
+```
+
+<GraphAlgoPlayer algo="edmonds-karp" title="Edmonds–Karp 动图：BFS 找增广路" />
+
+**应用场景**：带宽分配、网络吞吐量评估、二分图最大匹配（建模成“源 → 左部 → 右部 → 汇，容量全为 1”）、图像分割的最小割。
+
+**Dinic：分层图 + 阻塞流（伪代码）**
+
+```text
+DINIC(G, s, t):
+  初始化残量图
+  while BFS 分层能从 s 到达 t:       // level[v] = 从 s 到 v 的最少边数
+    用 DFS 只沿 level[to] = level[u] + 1 的边推送流
+    直到推不出更多流（阻塞流），并用「当前弧指针」跳过已饱和边
+    把本轮流量累加到总流量
+  return 总流量
+```
+
+<GraphAlgoPlayer algo="dinic" title="Dinic 动图：分层图与阻塞流" />
+
+**应用场景**：大规模二分匹配、图像分割、项目选择；一般图复杂度 <Tex f="O(V^2E)" />，单位容量图更快，实践中通常是最快的最大流算法。
+
+### 6.10 欧拉路径与哈密顿问题
+
+**Hierholzer：一笔画**
+
+```python
+def hierholzer(graph):
+    # graph[u] = [(v, edge_id), ...]；同一无向边的两个方向共享 edge_id
+    used = set()
+    start = next(iter(graph))
+    stack, circuit = [start], []
+    while stack:
+        u = stack[-1]
+        advanced = False
+        for v, eid in graph[u]:
+            if eid not in used:
+                used.add(eid)
+                stack.append(v)
+                advanced = True
+                break
+        if not advanced:
+            circuit.append(stack.pop())
+    return circuit[::-1]
+```
+
+<GraphAlgoPlayer algo="hierholzer" title="Hierholzer 动图：一笔画的回退构造" />
+
+**应用场景**：邮递员巡逻路线、垃圾清运、电路板走线检查、基因组组装中的 de Bruijn 图遍历。前提是度数条件满足；复杂度 <Tex f="O(V + E)" />。
+
+**哈密顿回路：状态压缩 DP（小规模精确解）**
+
+```python
+def hamiltonian_cycle_exists(adj):
+    n = len(adj)
+    FULL = (1 << n) - 1
+    dp = [[False] * n for _ in range(1 << n)]
+    dp[1][0] = True                       # 固定从 0 号点出发
+    for mask in range(1 << n):
+        for u in range(n):
+            if not dp[mask][u]:
+                continue
+            for v in range(n):
+                if adj[u][v] and not (mask >> v) & 1:
+                    dp[mask | (1 << v)][v] = True
+    return any(dp[FULL][u] and adj[u][0] for u in range(n))
+```
+
+<GraphAlgoPlayer algo="hamilton" title="哈密顿回路动图：状态压缩 DP 的 mask 推进" />
+
+**应用场景**：小规模旅行商问题（TSP）、巡回访问排班、芯片布线中的最短回路。复杂度 <Tex f="O(2^n \cdot n^2)" />，<Tex f="n" /> 超过 20 就吃不消；一般图判定哈密顿回路是 NP 完全，大规模只能靠 2-opt、Christofides 等近似算法。
+
+## 七、图在现实世界里长什么样
+
+| 场景 | 顶点 / 边 | 核心算法 |
+| :--- | :--- | :--- |
+| 社交网络 | 人 / 关注、互动 | BFS 二度好友、共同邻居、PageRank、Louvain 社区发现 |
+| 地图导航 | 路口 / 路段，带权 | Dijkstra、A*、双向搜索、CH 预处理 |
+| 编译器 | 基本块 / 跳转；任务 / 依赖 | 支配树、SSA φ 函数、图着色、拓扑排序 |
+| 数据库 / 知识图谱 | 实体 / 关系，可带属性 | Cypher / SPARQL 多跳查询、GraphRAG |
+| 网络路由 | 路由器 / 链路 | RIP（距离向量）、OSPF（Dijkstra）、BGP（路径策略） |
+| 推荐系统 | 用户、物品 / 交互 | 二部图、Node2Vec、LightGCN、PinSage |
+| 图神经网络 | 节点 / 边及属性 | 消息传递：GCN、GraphSAGE、GAT |
+
+几个值得展开的点：
+
+**编译器里几乎全是图。** 控制流图（CFG）做可达性分析，从入口不可达的基本块就是死代码；支配树决定 SSA 中 φ 函数的插入位置；寄存器分配把“生命期重叠的变量”连成干涉图，转化成图着色问题。构建系统把任务依赖建成 DAG，拓扑排序给出执行顺序。
+
+**路由协议是三种图算法的实物化。** RIP 只和邻居交换“我到各处的距离”，本质是 Bellman–Ford；OSPF 让每台路由器泛洪链路状态、在本地重建完整拓扑后各跑一次 Dijkstra；BGP 在自治系统之间交换路径向量，追求的是策略而非最短。一句话：RIP 数跳数，OSPF 算最短路，BGP 讲政策。
+
+**推荐系统是二部图的舞台。** 用户—物品交互天然构成二分图，1 跳是用户点过的物品，2 跳是相似用户，3 跳是相似用户点过的新物品。LightGCN 发现 GCN 里的特征变换和非线性激活对协同过滤贡献很小，只保留邻居聚合，反而比复杂模型效果更好。
+
+**GNN 把图变成了可学习的对象。** 每一层做一次消息传递：把邻居特征聚合起来更新自身表示，层数就是感受野的跳数。分子性质预测、引文分类、交通流量预测都可以写成同一个公式。它的难点是深层过平滑和十亿级图的采样训练。
+
+## 八、容易踩的坑
+
+1. **忘记 `visited`**：遍历在有环图上无限往返。
+2. **有向图把方向加反**：<Tex f="A \to B" /> 只加 `graph[A].append(B)`，别顺手补反向。
+3. **无向图漏存 2m 条目**：邻接表按 <Tex f="m" /> 分配会溢出；自环让度增加 2，存储约定要与度函数一致。
+4. **带权边用 0 表示“无边”**：0 可能是合法权值；矩阵用 <Tex f="\infty" /> 哨兵，或干脆用稀疏结构。
+5. **在邻接矩阵上声称 <Tex f="O(V + E)" />**：矩阵遍历就是 <Tex f="O(V^2)" />，界属于表示方式。
+6. **负权图跑 Dijkstra**：静默给错答案，应改用 Bellman–Ford。
+7. **Floyd 的 <Tex f="k" /> 放内层**：DP 语义被破坏，结果错误。
+8. **Tarjan 回边用 `low[v]`**：会把不同 SCC 合并；也不能漏掉“在栈中”检查。
+9. **拓扑排序不报环**：输出点数小于顶点数时必须显式报错，否则返回的是残缺序列。
+10. **把哈密顿当欧拉处理**：一个 NP 完全，一个线性可解，性质不可混用。
+11. **深图递归 DFS 爆栈**：几十万层的链要改显式栈。
+12. **只凭渐近复杂度选表示**：邻接表和 CSR 同为 <Tex f="O(V + E)" />，但实际内存和速度常差几倍。
+
+## 九、小练习
+
+1. 有向图 <Tex f="A \to B" />、<Tex f="A \to C" />、<Tex f="B \to D" />、<Tex f="C \to D" />、<Tex f="D \to A" />，从 A 出发按文中邻居顺序，BFS 与 DFS 的访问顺序分别是什么？这张图是强连通的吗？
+2. 证明：任何图中奇度顶点的个数都是偶数。
+3. 一张 8 个顶点的简单图，最多有多少条边？如果它是树呢？
+4. 为什么社交网络用邻接表或 CSR，而不用邻接矩阵？如果改成用矩阵，多少顶点后内存吃不消？
+5. 两张图的顶点数、边数、度序列都相同，它们一定同构吗？举出反例或说明理由。
+6. 某 DAG 有 5 个点，边为 <Tex f="A \to B" />、<Tex f="A \to C" />、<Tex f="B \to D" />、<Tex f="C \to D" />、<Tex f="D \to E" />。写出一种合法的拓扑序；如果把 <Tex f="E \to A" /> 加进去，拓扑排序还能成功吗？
+
+<details>
+  <summary>参考思路</summary>
+  <p>1. BFS：<code>A → B → C → D</code>；DFS：<code>A → B → D → C</code>。是强连通：A 可到 B、C、D，B 经 D→A 可回到 A，C 同理，D 也能到 A，所以任意两点互相可达。</p>
+  <p>2. 由握手定理 <code>Σd(v) = 2|E|</code> 为偶数；所有偶度顶点之和为偶数，因此奇度顶点之和也必须为偶数，而奇数个奇数相加必为奇数，故奇度顶点个数必为偶数。</p>
+  <p>3. 简单图最多 <code>8 × 7 / 2 = 28</code> 条边；树恰好 <code>8 − 1 = 7</code> 条边。</p>
+  <p>4. 社交图极稀疏：上亿顶点、人均几百好友，矩阵需要 <code>n²</code> 格，空间爆炸；邻接表只存真实边。以 1 亿顶点为例，矩阵需 10<sup>16</sup> 格，即使每格 1 字节也是 10 PB 量级，早就算不过来。</p>
+  <p>5. 不一定。度序列相同只是同构的必要条件，不是充分条件；例如两个不同的 6 点 2-正则图可以都是一个 6 圈，也可以是一个 3 圈加一个 3 圈，度序列都是全 2 但结构不同（分支数不同）。</p>
+  <p>6. 一种合法序：<code>A, B, C, D, E</code>（<code>A, C, B, D, E</code> 也可以）。加入 <code>E → A</code> 后形成环，Kahn 算法输出的点数会小于 5，应报告存在循环依赖。</p>
+</details>

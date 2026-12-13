@@ -1,0 +1,1604 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { categories } from "../utils/categories";
+import { siteBase } from "../utils/site";
+
+const base = siteBase;
+---
+
+<BaseLayout title="文章管理" description="在网页上新增、编辑、查询与删除博客文章。">
+  <section class="mgr-head">
+    <div class="mgr-head-left">
+      <p class="page-kicker"><span class="kicker-leaf">✎</span> 内容工作台</p>
+      <h1>博客文章管理</h1>
+      <p class="mgr-sub">
+        本地 <code>npm run dev</code> 下直接读写 <code>src/content/articles/</code> 源文件并热更新；线上 GitHub Pages 可配置 Token 直连仓库自动提交部署。
+      </p>
+    </div>
+    <div class="mgr-mode-box">
+      <div class="mgr-mode-pill" id="mgr-mode-pill" data-state="loading">
+        <span class="mgr-dot"></span>
+        <span id="mgr-mode-text">正在检测运行环境...</span>
+      </div>
+      <div class="mgr-mode-actions">
+        <select id="mgr-backend-select" class="mgr-select-sm" aria-label="存储模式">
+          <option value="local">本地源文件 (/api/articles)</option>
+          <option value="github">GitHub 仓库 (HBulgat/books)</option>
+        </select>
+        <button type="button" class="mgr-btn-ghost" id="btn-github-cfg">GitHub 设置</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- GitHub Token 配置弹窗 -->
+  <dialog class="mgr-dialog" id="github-cfg-dialog" aria-label="GitHub 仓库直连配置">
+    <div class="mgr-dialog-head">
+      <h3>GitHub 仓库直连配置</h3>
+      <button type="button" class="mgr-btn-ghost" id="btn-cfg-close">关闭</button>
+    </div>
+    <p class="mgr-dialog-desc">
+      在纯静态的 GitHub Pages 上执行增删改查时，网页通过 GitHub REST API 直接读写仓库文件。Token 仅保存在当前浏览器的 <code>localStorage</code>，不会发送到任何第三方服务器。
+    </p>
+    <div class="mgr-cfg-grid">
+      <label>
+        <span>仓库 (owner/repo)</span>
+        <input type="text" id="cfg-repo" value="HBulgat/books" />
+      </label>
+      <label>
+        <span>分支 (branch)</span>
+        <input type="text" id="cfg-branch" value="master" />
+      </label>
+      <label class="mgr-cfg-full">
+        <span>Personal Access Token (需要 Contents 读写权限)</span>
+        <input type="password" id="cfg-token" placeholder="github_pat_... 或 ghp_..." autocomplete="off" />
+      </label>
+    </div>
+    <div class="mgr-dialog-foot">
+      <button type="button" class="mgr-btn-ghost" id="btn-cfg-clear">清除 Token</button>
+      <button type="button" class="mgr-btn-primary" id="btn-cfg-save">保存并刷新列表</button>
+    </div>
+  </dialog>
+
+  <div class="mgr-toast" id="mgr-toast" hidden></div>
+
+  <div class="mgr-workspace" data-base={base}>
+    <!-- 左侧：查询与文章列表 -->
+    <aside class="mgr-sidebar">
+      <div class="mgr-sidebar-top">
+        <button type="button" class="mgr-btn-primary mgr-btn-full" id="btn-new-article">+ 新建文章</button>
+        <input
+          type="search"
+          id="mgr-search"
+          class="mgr-search-input"
+          placeholder="搜索标题、文件名、标签..."
+          aria-label="搜索文章"
+        />
+        <select id="mgr-cat-filter" class="mgr-select" aria-label="按分类筛选">
+          <option value="all">全部分类</option>
+          {categories.map((c) => <option value={c.id}>{c.name}</option>)}
+          <option value="未分类">未分类</option>
+        </select>
+        <div class="mgr-list-meta">
+          <span id="mgr-list-count">0 篇文章</span>
+          <button type="button" class="mgr-link-btn" id="btn-refresh-list">刷新</button>
+        </div>
+      </div>
+
+      <ul class="mgr-article-list" id="mgr-article-list"></ul>
+    </aside>
+
+    <!-- 右侧：编辑器与实时预览 -->
+    <section class="mgr-editor-wrap">
+      <div class="mgr-toolbar">
+        <div class="mgr-toolbar-left">
+          <span class="mgr-editing-badge" id="mgr-editing-badge">新建文章</span>
+          <div class="mgr-seg">
+            <button type="button" class="mgr-seg-btn active" data-edit-mode="form">表单 + 正文</button>
+            <button type="button" class="mgr-seg-btn" data-edit-mode="raw">源码模式</button>
+          </div>
+          <div class="mgr-seg" id="mgr-view-seg">
+            <button type="button" class="mgr-seg-btn" data-view-mode="edit">仅编辑</button>
+            <button type="button" class="mgr-seg-btn active" data-view-mode="split">分栏预览</button>
+            <button type="button" class="mgr-seg-btn" data-view-mode="preview">仅预览</button>
+          </div>
+        </div>
+        <div class="mgr-toolbar-right">
+          <a class="mgr-btn-ghost" id="btn-view-post" href={`${base}articles/`} target="_blank" hidden>查看文章 ↗</a>
+          <button type="button" class="mgr-btn-ghost" id="btn-export-md">导出 .md</button>
+          <button type="button" class="mgr-btn-danger" id="btn-delete-article" hidden>删除</button>
+          <button type="button" class="mgr-btn-primary" id="btn-save-article">保存文章 (⌘S)</button>
+        </div>
+      </div>
+
+      <!-- 表单模式：Frontmatter -->
+      <div id="mgr-form-panel">
+        <div class="mgr-meta-grid">
+          <label class="mgr-field mgr-col-2">
+            <span>文章标题 *</span>
+            <input type="text" id="field-title" placeholder="例如：深入理解 Transformer 注意力机制" />
+          </label>
+          <label class="mgr-field">
+            <span>文件名 (.md / .mdx) *</span>
+            <input type="text" id="field-filename" placeholder="my-new-post.md" />
+          </label>
+          <label class="mgr-field">
+            <span>分类</span>
+            <select id="field-category">
+              {categories.map((c) => <option value={c.id}>{c.name}</option>)}
+              <option value="未分类">未分类</option>
+            </select>
+          </label>
+          <label class="mgr-field mgr-col-2">
+            <span>简介 (description) *</span>
+            <input type="text" id="field-description" placeholder="一两句话概括本文核心内容" />
+          </label>
+          <label class="mgr-field">
+            <span>发布日期</span>
+            <input type="date" id="field-pubdate" />
+          </label>
+          <label class="mgr-field">
+            <span>排序号 (order)</span>
+            <input type="number" id="field-order" value="0" />
+          </label>
+          <label class="mgr-field">
+            <span>所属系列 (series)</span>
+            <input type="text" id="field-series" placeholder="可选，如 Agent 系列" />
+          </label>
+          <label class="mgr-field mgr-col-2">
+            <span>标签 (逗号分隔)</span>
+            <input type="text" id="field-tags" placeholder="例如：Agent, LLM, 架构" />
+          </label>
+          <label class="mgr-field mgr-checkbox-field">
+            <input type="checkbox" id="field-draft" />
+            <span>设为草稿 (draft)</span>
+          </label>
+        </div>
+
+        <div class="mgr-md-bar">
+          <button type="button" class="mgr-md-btn" data-insert="## ">H2</button>
+          <button type="button" class="mgr-md-btn" data-insert="### ">H3</button>
+          <button type="button" class="mgr-md-btn" data-wrap="**">粗体</button>
+          <button type="button" class="mgr-md-btn" data-wrap="`">行内代码</button>
+          <button type="button" class="mgr-md-btn" data-snippet="code">代码块</button>
+          <button type="button" class="mgr-md-btn" data-snippet="quote">引用</button>
+          <button type="button" class="mgr-md-btn" data-snippet="table">表格</button>
+        </div>
+
+        <div class="mgr-split-area" id="mgr-split-area" data-view="split">
+          <textarea
+            id="field-body"
+            class="mgr-body-textarea"
+            placeholder="在这里写 Markdown 正文..."
+            spellcheck="false"
+          ></textarea>
+          <div class="mgr-preview prose" id="mgr-preview"></div>
+        </div>
+      </div>
+
+      <!-- 源码模式：完整 Frontmatter + 正文 -->
+      <div id="mgr-raw-panel" hidden>
+        <textarea
+          id="field-raw"
+          class="mgr-raw-textarea"
+          placeholder="---&#10;title: 标题&#10;...&#10;---&#10;&#10;正文..."
+          spellcheck="false"
+        ></textarea>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  interface ArticleMeta {
+    title: string;
+    description: string;
+    pubDate: string;
+    category: string;
+    series: string;
+    order: number;
+    draft: boolean;
+    tags: string[];
+    extraLines: string[];
+  }
+
+  interface ArticleRecord {
+    filename: string;
+    slug: string;
+    raw: string;
+    sha?: string;
+    meta: ArticleMeta;
+    body: string;
+  }
+
+  const STORAGE_GH_CFG = "books_manage_github_cfg_v1";
+  const STORAGE_BACKEND = "books_manage_backend_v1";
+
+  const workspaceEl = document.querySelector(".mgr-workspace") as HTMLElement;
+  const base = workspaceEl?.dataset.base || "/";
+
+  const modePillEl = document.getElementById("mgr-mode-pill")!;
+  const modeTextEl = document.getElementById("mgr-mode-text")!;
+  const backendSelectEl = document.getElementById("mgr-backend-select") as HTMLSelectElement;
+  const toastEl = document.getElementById("mgr-toast")!;
+
+  const listEl = document.getElementById("mgr-article-list")!;
+  const listCountEl = document.getElementById("mgr-list-count")!;
+  const searchInputEl = document.getElementById("mgr-search") as HTMLInputElement;
+  const catFilterEl = document.getElementById("mgr-cat-filter") as HTMLSelectElement;
+
+  const editingBadgeEl = document.getElementById("mgr-editing-badge")!;
+  const btnViewPostEl = document.getElementById("btn-view-post") as HTMLAnchorElement;
+  const btnDeleteEl = document.getElementById("btn-delete-article") as HTMLButtonElement;
+  const btnSaveEl = document.getElementById("btn-save-article") as HTMLButtonElement;
+
+  const formPanelEl = document.getElementById("mgr-form-panel")!;
+  const rawPanelEl = document.getElementById("mgr-raw-panel")!;
+  const viewSegEl = document.getElementById("mgr-view-seg")!;
+  const splitAreaEl = document.getElementById("mgr-split-area")!;
+  const previewEl = document.getElementById("mgr-preview")!;
+
+  const fTitle = document.getElementById("field-title") as HTMLInputElement;
+  const fFilename = document.getElementById("field-filename") as HTMLInputElement;
+  const fCategory = document.getElementById("field-category") as HTMLSelectElement;
+  const fDescription = document.getElementById("field-description") as HTMLInputElement;
+  const fPubDate = document.getElementById("field-pubdate") as HTMLInputElement;
+  const fOrder = document.getElementById("field-order") as HTMLInputElement;
+  const fSeries = document.getElementById("field-series") as HTMLInputElement;
+  const fTags = document.getElementById("field-tags") as HTMLInputElement;
+  const fDraft = document.getElementById("field-draft") as HTMLInputElement;
+  const fBody = document.getElementById("field-body") as HTMLTextAreaElement;
+  const fRaw = document.getElementById("field-raw") as HTMLTextAreaElement;
+
+  const ghDialog = document.getElementById("github-cfg-dialog") as HTMLDialogElement;
+  const cfgRepo = document.getElementById("cfg-repo") as HTMLInputElement;
+  const cfgBranch = document.getElementById("cfg-branch") as HTMLInputElement;
+  const cfgToken = document.getElementById("cfg-token") as HTMLInputElement;
+
+  let backendMode: "local" | "github" = "local";
+  let editMode: "form" | "raw" = "form";
+  let articles: ArticleRecord[] = [];
+  let currentOriginalFilename: string | null = null;
+  let currentSha: string | undefined = undefined;
+  let currentExtraLines: string[] = [];
+  let filenameManuallyEdited = false;
+
+  function showToast(msg: string, type: "ok" | "err" = "ok") {
+    toastEl.textContent = msg;
+    toastEl.dataset.type = type;
+    toastEl.hidden = false;
+    setTimeout(() => {
+      toastEl.hidden = true;
+    }, 3200);
+  }
+
+  function setModePill(state: "loading" | "ready" | "warn" | "error", text: string) {
+    modePillEl.dataset.state = state;
+    modeTextEl.textContent = text;
+  }
+
+  function todayIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function unquote(v: string): string {
+    const t = v.trim();
+    if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+      return t.slice(1, -1).replace(/\\"/g, '"');
+    }
+    return t;
+  }
+
+  function yamlQuote(v: string): string {
+    return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  }
+
+  function parseFrontmatter(raw: string): { meta: ArticleMeta; body: string } {
+    const meta: ArticleMeta = {
+      title: "",
+      description: "",
+      pubDate: todayIso(),
+      category: "未分类",
+      series: "",
+      order: 0,
+      draft: false,
+      tags: [],
+      extraLines: [],
+    };
+    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    if (!match) return { meta, body: raw };
+
+    const yamlBlock = match[1];
+    const body = match[2] ?? "";
+    const lines = yamlBlock.split(/\r?\n/);
+
+    const knownKeys = new Set(["title", "description", "pubDate", "category", "series", "order", "draft", "tags"]);
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const keyMatch = line.match(/^([a-zA-Z0-9_]+):\s*(.*)$/);
+      if (!keyMatch) {
+        if (line.trim()) meta.extraLines.push(line);
+        i++;
+        continue;
+      }
+      const key = keyMatch[1];
+      const val = keyMatch[2].trim();
+
+      if (!knownKeys.has(key)) {
+        meta.extraLines.push(line);
+        i++;
+        while (i < lines.length && (/^\s+/.test(lines[i]) || /^\s*-/.test(lines[i]))) {
+          meta.extraLines.push(lines[i]);
+          i++;
+        }
+        continue;
+      }
+
+      if (key === "tags") {
+        if (val.startsWith("[") && val.endsWith("]")) {
+          meta.tags = val
+            .slice(1, -1)
+            .split(",")
+            .map((s) => unquote(s))
+            .filter(Boolean);
+          i++;
+        } else if (!val) {
+          const list: string[] = [];
+          i++;
+          while (i < lines.length && /^\s*-\s+/.test(lines[i])) {
+            list.push(unquote(lines[i].replace(/^\s*-\s+/, "")));
+            i++;
+          }
+          meta.tags = list;
+        } else {
+          meta.tags = [unquote(val)];
+          i++;
+        }
+        continue;
+      }
+
+      if (key === "title") meta.title = unquote(val);
+      else if (key === "description") meta.description = unquote(val);
+      else if (key === "pubDate") meta.pubDate = unquote(val).slice(0, 10) || todayIso();
+      else if (key === "category") meta.category = unquote(val) || "未分类";
+      else if (key === "series") meta.series = unquote(val);
+      else if (key === "order") meta.order = Number.parseInt(val, 10) || 0;
+      else if (key === "draft") meta.draft = val === "true";
+      i++;
+    }
+    return { meta, body };
+  }
+
+  function serializeFrontmatter(meta: ArticleMeta, body: string): string {
+    const tagsStr = meta.tags.map((t) => yamlQuote(t)).join(", ");
+    const lines = [
+      "---",
+      `title: ${yamlQuote(meta.title || "未命名文章")}`,
+      `description: ${yamlQuote(meta.description || "")}`,
+      `pubDate: ${meta.pubDate || todayIso()}`,
+      `category: ${yamlQuote(meta.category || "未分类")}`,
+      ...(meta.series ? [`series: ${yamlQuote(meta.series)}`] : []),
+      `order: ${Number.isFinite(meta.order) ? meta.order : 0}`,
+      `draft: ${meta.draft ? "true" : "false"}`,
+      `tags: [${tagsStr}]`,
+      ...meta.extraLines,
+      "---",
+      "",
+    ];
+    return lines.join("\n") + body.replace(/^\r?\n/, "");
+  }
+
+  function readFormMeta(): ArticleMeta {
+    return {
+      title: fTitle.value.trim(),
+      description: fDescription.value.trim(),
+      pubDate: fPubDate.value || todayIso(),
+      category: fCategory.value || "未分类",
+      series: fSeries.value.trim(),
+      order: Number.parseInt(fOrder.value, 10) || 0,
+      draft: fDraft.checked,
+      tags: fTags.value
+        .split(/[,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      extraLines: currentExtraLines,
+    };
+  }
+
+  function getComposedRaw(): string {
+    if (editMode === "raw") return fRaw.value;
+    return serializeFrontmatter(readFormMeta(), fBody.value);
+  }
+
+  // 轻量 Markdown 实时预览渲染（避免引入重型第三方依赖）
+  function escapeHtml(s: string): string {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderInlineMd(s: string): string {
+    let out = escapeHtml(s);
+    out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return out;
+  }
+
+  function renderMarkdownPreview(md: string): string {
+    const lines = md.replace(/\r\n/g, "\n").split("\n");
+    const html: string[] = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (line.startsWith("```")) {
+        const lang = escapeHtml(line.slice(3).trim());
+        const codeLines: string[] = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith("```")) {
+          codeLines.push(escapeHtml(lines[i]));
+          i++;
+        }
+        i++;
+        html.push(`<pre class="mgr-pre"><code class="language-${lang}">${codeLines.join("\n")}</code></pre>`);
+        continue;
+      }
+      if (/^#{1,4}\s+/.test(line)) {
+        const lvl = line.match(/^(#{1,4})/)![1].length;
+        html.push(`<h${lvl}>${renderInlineMd(line.slice(lvl + 1))}</h${lvl}>`);
+        i++;
+        continue;
+      }
+      if (line.startsWith("> ")) {
+        const q: string[] = [];
+        while (i < lines.length && lines[i].startsWith("> ")) {
+          q.push(renderInlineMd(lines[i].slice(2)));
+          i++;
+        }
+        html.push(`<blockquote><p>${q.join("<br />")}</p></blockquote>`);
+        continue;
+      }
+      if (/^[-*]\s+/.test(line)) {
+        const items: string[] = [];
+        while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
+          items.push(`<li>${renderInlineMd(lines[i].replace(/^[-*]\s+/, ""))}</li>`);
+          i++;
+        }
+        html.push(`<ul>${items.join("")}</ul>`);
+        continue;
+      }
+      if (/^\d+\.\s+/.test(line)) {
+        const items: string[] = [];
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+          items.push(`<li>${renderInlineMd(lines[i].replace(/^\d+\.\s+/, ""))}</li>`);
+          i++;
+        }
+        html.push(`<ol>${items.join("")}</ol>`);
+        continue;
+      }
+      if (line.includes("|") && i + 1 < lines.length && /^\|?[\s:-]+\|/.test(lines[i + 1])) {
+        const splitRow = (r: string) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const headers = splitRow(line).map((c) => `<th>${renderInlineMd(c)}</th>`).join("");
+        i += 2;
+        const rows: string[] = [];
+        while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") {
+          rows.push(`<tr>${splitRow(lines[i]).map((c) => `<td>${renderInlineMd(c)}</td>`).join("")}</tr>`);
+          i++;
+        }
+        html.push(`<table><thead><tr>${headers}</tr></thead><tbody>${rows.join("")}</tbody></table>`);
+        continue;
+      }
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+      const pLines: string[] = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() !== "" &&
+        !lines[i].startsWith("```") &&
+        !/^#{1,4}\s+/.test(lines[i]) &&
+        !lines[i].startsWith("> ") &&
+        !/^[-*]\s+/.test(lines[i]) &&
+        !/^\d+\.\s+/.test(lines[i])
+      ) {
+        pLines.push(renderInlineMd(lines[i]));
+        i++;
+      }
+      html.push(`<p>${pLines.join(" ")}</p>`);
+    }
+    return html.join("\n") || '<p class="mgr-preview-empty">开始输入正文即可在此实时预览...</p>';
+  }
+
+  function updatePreview() {
+    previewEl.innerHTML = renderMarkdownPreview(fBody.value);
+  }
+
+  function loadGitHubCfg(): { repo: string; branch: string; token: string } {
+    try {
+      const raw = localStorage.getItem(STORAGE_GH_CFG);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          repo: parsed.repo || "HBulgat/books",
+          branch: parsed.branch || "master",
+          token: parsed.token || "",
+        };
+      }
+    } catch {}
+    return { repo: "HBulgat/books", branch: "master", token: "" };
+  }
+
+  function saveGitHubCfg(cfg: { repo: string; branch: string; token: string }) {
+    localStorage.setItem(STORAGE_GH_CFG, JSON.stringify(cfg));
+  }
+
+  function utf8ToBase64(str: string): string {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64: string): string {
+    const bin = atob(b64.replace(/\n/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function fetchArticlesFromLocal(): Promise<ArticleRecord[]> {
+    const res = await fetch("/api/articles");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "加载失败");
+    return (data.articles || []).map((item: any) => {
+      const parsed = parseFrontmatter(item.raw);
+      return {
+        filename: item.filename,
+        slug: item.slug,
+        raw: item.raw,
+        meta: parsed.meta,
+        body: parsed.body,
+      };
+    });
+  }
+
+  async function fetchArticlesFromGitHub(): Promise<ArticleRecord[]> {
+    const cfg = loadGitHubCfg();
+    const headers: Record<string, string> = { Accept: "application/vnd.github+json" };
+    if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
+    const listUrl = `https://api.github.com/repos/${cfg.repo}/contents/src/content/articles?ref=${encodeURIComponent(cfg.branch)}`;
+    const listRes = await fetch(listUrl, { headers });
+    if (!listRes.ok) {
+      const errData = await listRes.json().catch(() => ({}));
+      throw new Error(errData.message || `GitHub API 返回 ${listRes.status}`);
+    }
+    const items = (await listRes.json()) as any[];
+    const files = items.filter((it) => it.type === "file" && /\.(md|mdx)$/.test(it.name) && it.name !== "new-article-template.md");
+    const records: ArticleRecord[] = [];
+    // 批量并发拉取文件内容
+    const batchSize = 8;
+    for (let i = 0; i < files.length; i += batchSize) {
+      const chunk = files.slice(i, i + batchSize);
+      const loaded = await Promise.all(
+        chunk.map(async (f) => {
+          const r = await fetch(f.url, { headers });
+          const d = await r.json();
+          const raw = d.content ? base64ToUtf8(d.content) : "";
+          const parsed = parseFrontmatter(raw);
+          return {
+            filename: f.name,
+            slug: f.name.replace(/\.(md|mdx)$/, ""),
+            raw,
+            sha: d.sha || f.sha,
+            meta: parsed.meta,
+            body: parsed.body,
+          } as ArticleRecord;
+        })
+      );
+      records.push(...loaded);
+    }
+    return records;
+  }
+
+  async function loadArticles() {
+    setModePill("loading", "正在加载文章列表...");
+    try {
+      if (backendMode === "local") {
+        articles = await fetchArticlesFromLocal();
+        setModePill("ready", `本地源文件直连（共 ${articles.length} 篇）`);
+      } else {
+        const cfg = loadGitHubCfg();
+        articles = await fetchArticlesFromGitHub();
+        setModePill(
+          cfg.token ? "ready" : "warn",
+          cfg.token ? `GitHub 直连 · ${cfg.repo}（共 ${articles.length} 篇）` : `GitHub 只读（未配置 Token，可查看/导出）`
+        );
+      }
+      renderArticleList();
+    } catch (err: any) {
+      setModePill("error", `加载失败：${err?.message || err}`);
+      showToast(`加载失败：${err?.message || err}`, "err");
+    }
+  }
+
+  function renderArticleList() {
+    const q = searchInputEl.value.trim().toLowerCase();
+    const cat = catFilterEl.value;
+    const filtered = articles
+      .filter((a) => {
+        if (cat !== "all" && a.meta.category !== cat) return false;
+        if (!q) return true;
+        return (
+          a.meta.title.toLowerCase().includes(q) ||
+          a.filename.toLowerCase().includes(q) ||
+          a.meta.description.toLowerCase().includes(q) ||
+          a.meta.tags.some((t) => t.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => a.meta.category.localeCompare(b.meta.category) || a.meta.order - b.meta.order || b.meta.pubDate.localeCompare(a.meta.pubDate));
+
+    listCountEl.textContent = `${filtered.length} 篇文章`;
+    listEl.innerHTML = "";
+
+    if (filtered.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "mgr-list-empty";
+      empty.textContent = "没有匹配的文章";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const item of filtered) {
+      const li = document.createElement("li");
+      li.className = item.filename === currentOriginalFilename ? "mgr-article-item active" : "mgr-article-item";
+
+      const mainBtn = document.createElement("button");
+      mainBtn.type = "button";
+      mainBtn.className = "mgr-item-main";
+      mainBtn.innerHTML = `
+        <div class="mgr-item-top">
+          <span class="mgr-item-cat">${escapeHtml(item.meta.category)}</span>
+          ${item.meta.draft ? '<span class="mgr-item-draft">草稿</span>' : ""}
+          <span class="mgr-item-order">#${item.meta.order}</span>
+        </div>
+        <div class="mgr-item-title">${escapeHtml(item.meta.title || item.filename)}</div>
+        <div class="mgr-item-file">${escapeHtml(item.filename)}</div>
+      `;
+      mainBtn.addEventListener("click", () => selectArticle(item));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "mgr-item-del";
+      delBtn.title = `删除 ${item.filename}`;
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteArticle(item.filename, item.sha);
+      });
+
+      li.append(mainBtn, delBtn);
+      listEl.appendChild(li);
+    }
+  }
+
+  function selectArticle(item: ArticleRecord) {
+    currentOriginalFilename = item.filename;
+    currentSha = item.sha;
+    currentExtraLines = [...item.meta.extraLines];
+    filenameManuallyEdited = true;
+
+    fTitle.value = item.meta.title;
+    fFilename.value = item.filename;
+    fCategory.value = item.meta.category || "未分类";
+    fDescription.value = item.meta.description;
+    fPubDate.value = item.meta.pubDate || todayIso();
+    fOrder.value = String(item.meta.order ?? 0);
+    fSeries.value = item.meta.series || "";
+    fTags.value = item.meta.tags.join(", ");
+    fDraft.checked = item.meta.draft;
+    fBody.value = item.body;
+    fRaw.value = item.raw;
+
+    editingBadgeEl.textContent = `编辑中：${item.filename}`;
+    btnDeleteEl.hidden = false;
+    btnViewPostEl.hidden = false;
+    btnViewPostEl.href = `${base}articles/${item.slug}/`;
+    updatePreview();
+    renderArticleList();
+  }
+
+  function startNewArticle() {
+    currentOriginalFilename = null;
+    currentSha = undefined;
+    currentExtraLines = [];
+    filenameManuallyEdited = false;
+
+    fTitle.value = "";
+    fFilename.value = "";
+    fCategory.value = "agent";
+    fDescription.value = "";
+    fPubDate.value = todayIso();
+    fOrder.value = "0";
+    fSeries.value = "";
+    fTags.value = "";
+    fDraft.checked = false;
+    fBody.value = "## 背景与问题\n\n在这里开始正文内容...\n";
+    fRaw.value = getComposedRaw();
+
+    editingBadgeEl.textContent = "新建文章";
+    btnDeleteEl.hidden = true;
+    btnViewPostEl.hidden = true;
+    updatePreview();
+    renderArticleList();
+    fTitle.focus();
+  }
+
+  fTitle.addEventListener("input", () => {
+    if (!currentOriginalFilename && !filenameManuallyEdited) {
+      const slug = fTitle.value
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      fFilename.value = slug ? `${slug}.md` : `post-${todayIso()}.md`;
+    }
+  });
+
+  fFilename.addEventListener("input", () => {
+    filenameManuallyEdited = true;
+  });
+
+  fBody.addEventListener("input", updatePreview);
+
+  async function saveArticle() {
+    if (editMode === "raw") {
+      const parsed = parseFrontmatter(fRaw.value);
+      fTitle.value = parsed.meta.title;
+      fDescription.value = parsed.meta.description;
+      fPubDate.value = parsed.meta.pubDate;
+      fCategory.value = parsed.meta.category;
+      fSeries.value = parsed.meta.series;
+      fOrder.value = String(parsed.meta.order);
+      fDraft.checked = parsed.meta.draft;
+      fTags.value = parsed.meta.tags.join(", ");
+      currentExtraLines = parsed.meta.extraLines;
+      fBody.value = parsed.body;
+    }
+
+    const filename = fFilename.value.trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.(md|mdx)$/.test(filename)) {
+      showToast("文件名不合法：请使用英文/数字/连字符，并以 .md 或 .mdx 结尾", "err");
+      fFilename.focus();
+      return;
+    }
+    if (!fTitle.value.trim()) {
+      showToast("请填写文章标题", "err");
+      fTitle.focus();
+      return;
+    }
+
+    const raw = getComposedRaw();
+    btnSaveEl.disabled = true;
+    btnSaveEl.textContent = "保存中...";
+
+    try {
+      if (backendMode === "local") {
+        const isNew = !currentOriginalFilename;
+        const res = await fetch("/api/articles", {
+          method: isNew ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename,
+            originalFilename: currentOriginalFilename || filename,
+            raw,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(isNew ? `已新建 ${filename}` : `已保存 ${filename}（Astro 开发服务器将自动热更新）`);
+      } else {
+        const cfg = loadGitHubCfg();
+        if (!cfg.token) {
+          ghDialog.showModal();
+          throw new Error("请先配置 GitHub Personal Access Token");
+        }
+        const headers = {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${cfg.token}`,
+          "Content-Type": "application/json",
+        };
+        const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/src/content/articles/${encodeURIComponent(filename)}`;
+        const payload: any = {
+          message: currentOriginalFilename ? `docs: update ${filename} via web manager` : `docs: create ${filename} via web manager`,
+          content: utf8ToBase64(raw),
+          branch: cfg.branch,
+        };
+        if (currentOriginalFilename === filename && currentSha) {
+          payload.sha = currentSha;
+        }
+        const res = await fetch(apiUrl, { method: "PUT", headers, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `GitHub API 返回 ${res.status}`);
+        if (currentOriginalFilename && currentOriginalFilename !== filename && currentSha) {
+          const oldUrl = `https://api.github.com/repos/${cfg.repo}/contents/src/content/articles/${encodeURIComponent(currentOriginalFilename)}`;
+          await fetch(oldUrl, {
+            method: "DELETE",
+            headers,
+            body: JSON.stringify({
+              message: `docs: remove renamed ${currentOriginalFilename}`,
+              sha: currentSha,
+              branch: cfg.branch,
+            }),
+          });
+        }
+        showToast(`已提交 ${filename} 到 GitHub（Actions 将自动重新构建部署）`);
+      }
+
+      currentOriginalFilename = filename;
+      await loadArticles();
+      const updated = articles.find((a) => a.filename === filename);
+      if (updated) selectArticle(updated);
+    } catch (err: any) {
+      showToast(`保存失败：${err?.message || err}`, "err");
+    } finally {
+      btnSaveEl.disabled = false;
+      btnSaveEl.textContent = "保存文章 (⌘S)";
+    }
+  }
+
+  async function deleteArticle(filename: string, sha?: string) {
+    if (!confirm(`确认删除文章「${filename}」？此操作不可撤销。`)) return;
+    try {
+      if (backendMode === "local") {
+        const res = await fetch(`/api/articles?filename=${encodeURIComponent(filename)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(`已删除本地文件 ${filename}`);
+      } else {
+        const cfg = loadGitHubCfg();
+        if (!cfg.token) {
+          ghDialog.showModal();
+          throw new Error("请先配置 GitHub Token");
+        }
+        const targetSha = sha || articles.find((a) => a.filename === filename)?.sha;
+        if (!targetSha) throw new Error("缺少文件 SHA，请刷新列表后重试");
+        const apiUrl = `https://api.github.com/repos/${cfg.repo}/contents/src/content/articles/${encodeURIComponent(filename)}`;
+        const res = await fetch(apiUrl, {
+          method: "DELETE",
+          headers: {
+            Accept: "application/vnd.github+json",
+            Authorization: `Bearer ${cfg.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            message: `docs: delete ${filename} via web manager`,
+            sha: targetSha,
+            branch: cfg.branch,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `GitHub API 返回 ${res.status}`);
+        showToast(`已从 GitHub 删除 ${filename}`);
+      }
+
+      if (currentOriginalFilename === filename) {
+        startNewArticle();
+      }
+      await loadArticles();
+    } catch (err: any) {
+      showToast(`删除失败：${err?.message || err}`, "err");
+    }
+  }
+
+  // 模式切换：表单 vs 源码
+  document.querySelectorAll<HTMLButtonElement>("[data-edit-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextMode = btn.dataset.editMode as "form" | "raw";
+      if (nextMode === editMode) return;
+      if (nextMode === "raw") {
+        fRaw.value = serializeFrontmatter(readFormMeta(), fBody.value);
+      } else {
+        const parsed = parseFrontmatter(fRaw.value);
+        fTitle.value = parsed.meta.title;
+        fDescription.value = parsed.meta.description;
+        fPubDate.value = parsed.meta.pubDate;
+        fCategory.value = parsed.meta.category;
+        fSeries.value = parsed.meta.series;
+        fOrder.value = String(parsed.meta.order);
+        fDraft.checked = parsed.meta.draft;
+        fTags.value = parsed.meta.tags.join(", ");
+        currentExtraLines = parsed.meta.extraLines;
+        fBody.value = parsed.body;
+        updatePreview();
+      }
+      editMode = nextMode;
+      document.querySelectorAll("[data-edit-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+      formPanelEl.hidden = editMode !== "form";
+      rawPanelEl.hidden = editMode !== "raw";
+      viewSegEl.hidden = editMode !== "form";
+    });
+  });
+
+  // 视图切换：仅编辑 / 分栏 / 仅预览
+  document.querySelectorAll<HTMLButtonElement>("[data-view-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const v = btn.dataset.viewMode || "split";
+      splitAreaEl.dataset.view = v;
+      document.querySelectorAll("[data-view-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  // Markdown 快捷插入
+  document.querySelectorAll<HTMLButtonElement>(".mgr-md-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const start = fBody.selectionStart;
+      const end = fBody.selectionEnd;
+      const sel = fBody.value.slice(start, end);
+      let insertText = "";
+      if (btn.dataset.insert) {
+        insertText = `${btn.dataset.insert}${sel || "标题"}`;
+      } else if (btn.dataset.wrap) {
+        const w = btn.dataset.wrap;
+        insertText = `${w}${sel || "内容"}${w}`;
+      } else if (btn.dataset.snippet === "code") {
+        insertText = `\n\`\`\`python\n${sel || 'print("hello")'}\n\`\`\`\n`;
+      } else if (btn.dataset.snippet === "quote") {
+        insertText = `\n> ${sel || "引用说明"}\n`;
+      } else if (btn.dataset.snippet === "table") {
+        insertText = `\n| 列 1 | 列 2 |\n| --- | --- |\n| 值 1 | 值 2 |\n`;
+      }
+      fBody.value = fBody.value.slice(0, start) + insertText + fBody.value.slice(end);
+      fBody.focus();
+      fBody.selectionStart = fBody.selectionEnd = start + insertText.length;
+      updatePreview();
+    });
+  });
+
+  document.getElementById("btn-new-article")?.addEventListener("click", startNewArticle);
+  document.getElementById("btn-refresh-list")?.addEventListener("click", loadArticles);
+  btnSaveEl.addEventListener("click", saveArticle);
+  btnDeleteEl.addEventListener("click", () => {
+    if (currentOriginalFilename) deleteArticle(currentOriginalFilename, currentSha);
+  });
+
+  document.getElementById("btn-export-md")?.addEventListener("click", () => {
+    const filename = fFilename.value.trim() || `post-${todayIso()}.md`;
+    const blob = new Blob([getComposedRaw()], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  searchInputEl.addEventListener("input", renderArticleList);
+  catFilterEl.addEventListener("change", renderArticleList);
+
+  backendSelectEl.addEventListener("change", () => {
+    backendMode = backendSelectEl.value as "local" | "github";
+    localStorage.setItem(STORAGE_BACKEND, backendMode);
+    loadArticles();
+  });
+
+  document.getElementById("btn-github-cfg")?.addEventListener("click", () => {
+    const cfg = loadGitHubCfg();
+    cfgRepo.value = cfg.repo;
+    cfgBranch.value = cfg.branch;
+    cfgToken.value = cfg.token;
+    ghDialog.showModal();
+  });
+  document.getElementById("btn-cfg-close")?.addEventListener("click", () => ghDialog.close());
+  document.getElementById("btn-cfg-clear")?.addEventListener("click", () => {
+    cfgToken.value = "";
+    saveGitHubCfg({ repo: cfgRepo.value.trim() || "HBulgat/books", branch: cfgBranch.value.trim() || "master", token: "" });
+    ghDialog.close();
+    if (backendMode === "github") loadArticles();
+  });
+  document.getElementById("btn-cfg-save")?.addEventListener("click", () => {
+    saveGitHubCfg({
+      repo: cfgRepo.value.trim() || "HBulgat/books",
+      branch: cfgBranch.value.trim() || "master",
+      token: cfgToken.value.trim(),
+    });
+    ghDialog.close();
+    backendMode = "github";
+    backendSelectEl.value = "github";
+    loadArticles();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveArticle();
+    }
+  });
+
+  async function init() {
+    startNewArticle();
+    const savedBackend = localStorage.getItem(STORAGE_BACKEND) as "local" | "github" | null;
+    try {
+      const probe = await fetch("/api/articles");
+      if (probe.ok) {
+        backendMode = savedBackend || "local";
+      } else {
+        backendMode = "github";
+      }
+    } catch {
+      backendMode = "github";
+    }
+    backendSelectEl.value = backendMode;
+    await loadArticles();
+
+    const editSlug = new URLSearchParams(window.location.search).get("edit");
+    if (editSlug) {
+      const target = articles.find((a) => a.slug === editSlug || a.filename === editSlug);
+      if (target) selectArticle(target);
+    }
+  }
+
+  init();
+</script>
+
+<style>
+  .mgr-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding-block: 36px 24px;
+    flex-wrap: wrap;
+  }
+
+  .mgr-head h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(28px, 4vw, 38px);
+  }
+
+  .mgr-sub {
+    max-width: 56ch;
+    margin: 10px 0 0;
+    color: var(--ink-soft);
+    font-size: 13.5px;
+    line-height: 1.75;
+  }
+
+  .mgr-mode-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .mgr-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--paper-bright);
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .mgr-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #b9cfbc;
+  }
+
+  .mgr-mode-pill[data-state="ready"] .mgr-dot { background: #4f9468; }
+  .mgr-mode-pill[data-state="warn"] .mgr-dot { background: #d49a3a; }
+  .mgr-mode-pill[data-state="error"] .mgr-dot { background: #b4534a; }
+
+  .mgr-mode-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .mgr-workspace {
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 18px;
+    padding-bottom: 72px;
+    width: min(100vw - 48px, 1280px);
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .mgr-sidebar {
+    display: flex;
+    flex-direction: column;
+    height: min(76vh, 760px);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper-bright);
+    overflow: hidden;
+  }
+
+  .mgr-sidebar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-sunk);
+  }
+
+  .mgr-search-input,
+  .mgr-select,
+  .mgr-select-sm,
+  .mgr-field input,
+  .mgr-field select,
+  .mgr-cfg-grid input {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+  }
+
+  .mgr-select-sm {
+    width: auto;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .mgr-list-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  .mgr-link-btn {
+    border: none;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mgr-article-list {
+    flex: 1;
+    margin: 0;
+    padding: 8px;
+    list-style: none;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .mgr-article-item {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--paper);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .mgr-article-item:hover {
+    border-color: var(--accent);
+  }
+
+  .mgr-article-item.active {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+  }
+
+  .mgr-item-main {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 10px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink);
+  }
+
+  .mgr-item-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+
+  .mgr-item-cat {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--paper-sunk);
+    color: var(--accent);
+  }
+
+  .mgr-item-draft {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #f5e2c8;
+    color: #8c5a1f;
+  }
+
+  .mgr-item-order {
+    margin-left: auto;
+    color: var(--ink-faint);
+    font-family: var(--mono);
+  }
+
+  .mgr-item-title {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mgr-item-file {
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mgr-item-del {
+    width: 28px;
+    border: none;
+    border-left: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-faint);
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .mgr-item-del:hover {
+    color: #b4534a;
+    background: rgba(180, 83, 74, 0.08);
+  }
+
+  .mgr-list-empty {
+    padding: 24px 12px;
+    text-align: center;
+    color: var(--ink-faint);
+    font-size: 13px;
+  }
+
+  .mgr-editor-wrap {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper-bright);
+    overflow: hidden;
+    min-height: min(76vh, 760px);
+  }
+
+  .mgr-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-sunk);
+    flex-wrap: wrap;
+  }
+
+  .mgr-toolbar-left,
+  .mgr-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .mgr-editing-badge {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-soft);
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mgr-seg {
+    display: inline-flex;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    overflow: hidden;
+    background: var(--paper-bright);
+  }
+
+  .mgr-seg-btn {
+    padding: 4px 10px;
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mgr-seg-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .mgr-btn-primary,
+  .mgr-btn-ghost,
+  .mgr-btn-danger {
+    padding: 6px 12px;
+    border-radius: 7px;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .mgr-btn-primary {
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .mgr-btn-primary:hover { background: var(--accent-hover); }
+  .mgr-btn-full { width: 100%; }
+
+  .mgr-btn-ghost {
+    border: 1px solid var(--line-strong);
+    background: var(--paper-bright);
+    color: var(--ink);
+  }
+
+  .mgr-btn-ghost:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .mgr-btn-danger {
+    border: 1px solid #d39c96;
+    background: #fdf2f0;
+    color: #b4534a;
+  }
+
+  .mgr-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .mgr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mgr-col-2 {
+    grid-column: span 2;
+  }
+
+  .mgr-field span {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    font-weight: 600;
+  }
+
+  .mgr-checkbox-field {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding-top: 18px;
+  }
+
+  .mgr-checkbox-field input {
+    width: auto;
+  }
+
+  .mgr-md-bar {
+    display: flex;
+    gap: 6px;
+    padding: 7px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+    flex-wrap: wrap;
+  }
+
+  .mgr-md-btn {
+    padding: 3px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    background: var(--paper-bright);
+    color: var(--ink-soft);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mgr-md-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .mgr-split-area {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 440px;
+  }
+
+  .mgr-split-area[data-view="edit"] {
+    grid-template-columns: 1fr;
+  }
+
+  .mgr-split-area[data-view="edit"] .mgr-preview {
+    display: none;
+  }
+
+  .mgr-split-area[data-view="preview"] {
+    grid-template-columns: 1fr;
+  }
+
+  .mgr-split-area[data-view="preview"] .mgr-body-textarea {
+    display: none;
+  }
+
+  .mgr-body-textarea,
+  .mgr-raw-textarea {
+    width: 100%;
+    min-height: 440px;
+    padding: 14px 16px;
+    border: none;
+    outline: none;
+    resize: vertical;
+    background: var(--paper-bright);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+
+  .mgr-body-textarea {
+    border-right: 1px solid var(--line);
+  }
+
+  .mgr-preview {
+    padding: 14px 18px;
+    overflow-y: auto;
+    max-height: 540px;
+    font-size: 14.5px;
+    line-height: 1.8;
+  }
+
+  .mgr-preview-empty {
+    color: var(--ink-faint);
+  }
+
+  .mgr-pre {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--paper-sunk);
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+
+  .mgr-toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 99;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: #2e2a24;
+    color: #fff;
+    font-size: 13px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  }
+
+  .mgr-toast[data-type="err"] {
+    background: #9e3d35;
+  }
+
+  .mgr-dialog {
+    width: min(92vw, 520px);
+    padding: 18px 20px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: var(--paper-bright);
+    color: var(--ink);
+  }
+
+  .mgr-dialog::backdrop {
+    background: rgba(21, 30, 24, 0.6);
+    backdrop-filter: blur(4px);
+  }
+
+  .mgr-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .mgr-dialog-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+  }
+
+  .mgr-dialog-desc {
+    margin: 0 0 14px;
+    color: var(--ink-soft);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .mgr-cfg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .mgr-cfg-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .mgr-cfg-full {
+    grid-column: span 2;
+  }
+
+  .mgr-dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  @media (max-width: 960px) {
+    .mgr-workspace {
+      grid-template-columns: 1fr;
+      width: 100%;
+      margin-left: 0;
+      transform: none;
+    }
+
+    .mgr-sidebar {
+      height: 300px;
+    }
+
+    .mgr-meta-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .mgr-split-area {
+      grid-template-columns: 1fr;
+    }
+
+    .mgr-body-textarea {
+      border-right: none;
+      border-bottom: 1px solid var(--line);
+    }
+  }
+</style>
