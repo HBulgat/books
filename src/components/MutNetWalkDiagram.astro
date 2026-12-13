@@ -1,0 +1,181 @@
+---
+interface Props {
+  caption?: string;
+}
+
+const {
+  caption = "图：沿箭头走一次游走，记录沿途地区变化；重复多次，地区转换计数就汇总成传播强度矩阵。",
+} = Astro.props;
+---
+
+<section class="mn-walk" data-mn-walk aria-label="随机游走估计传播强度交互演示">
+  <div class="mn-walk-head">
+    <p class="mn-walk-eyebrow">随机游走演示</p>
+    <h3>从一条路径到传播强度矩阵</h3>
+  </div>
+
+  <div class="mn-walk-stage">
+    <svg viewBox="0 0 720 300" class="mn-walk-svg" role="img" aria-label="带地区标签的图上随机游走" data-svg></svg>
+  </div>
+
+  <div class="mn-walk-controls">
+    <button type="button" data-walk>▶ 游走一次</button>
+    <button type="button" data-reset>重置计数</button>
+    <span class="mn-walk-status" data-status>点“游走一次”开始</span>
+  </div>
+
+  <div class="mn-walk-bottom">
+    <div class="mn-walk-panel">
+      <p class="mn-walk-panel-title">本次路径的地区转换</p>
+      <p class="mn-walk-path" data-path>—</p>
+    </div>
+    <div class="mn-walk-panel">
+      <p class="mn-walk-panel-title">累计转换计数（→ 归一化得强度矩阵）</p>
+      <table class="mn-walk-table" data-table></table>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector('[data-mn-walk]') as HTMLElement | null;
+  if (root) {
+    const svg = root.querySelector('[data-svg]') as SVGSVGElement;
+    const pathEl = root.querySelector('[data-path]') as HTMLElement;
+    const tableEl = root.querySelector('[data-table]') as HTMLElement;
+    const statusEl = root.querySelector('[data-status]') as HTMLElement;
+    const walkBtn = root.querySelector('[data-walk]') as HTMLButtonElement;
+    const resetBtn = root.querySelector('[data-reset]') as HTMLButtonElement;
+    const NS = 'http://www.w3.org/2000/svg';
+
+    const pos: Record<string, [number, number]> = {
+      A: [90, 80], B: [210, 60], C: [150, 180], D: [290, 140],
+      E: [420, 90], F: [560, 70], G: [470, 210], H: [620, 200],
+    };
+    const region: Record<string, string> = {
+      A: '南方', B: '南方', C: '北方', D: '北方', E: '欧洲', F: '欧洲', G: '美国', H: '美国',
+    };
+    const regionColor: Record<string, string> = {
+      南方: 'var(--accent)', 北方: 'var(--sky)', 欧洲: 'var(--wood)', 美国: 'var(--blossom)',
+    };
+    const edges: [string, string][] = [
+      ['A', 'B'], ['A', 'C'], ['B', 'D'], ['C', 'D'], ['D', 'E'],
+      ['E', 'F'], ['E', 'G'], ['G', 'H'], ['F', 'H'],
+    ];
+    const out: Record<string, string[]> = {};
+    edges.forEach(([u, v]) => { (out[u] ||= []).push(v); });
+    const counts: Record<string, number> = {};
+    const regions = ['南方', '北方', '欧洲', '美国'];
+
+    const el = (tag: string, attrs: Record<string, string | number> = {}, text?: string) => {
+      const node = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    const draw = () => {
+      svg.innerHTML = '';
+      const defs = el('defs');
+      const p = el('pattern', { id: 'mn-walk-grid', width: 18, height: 18, patternUnits: 'userSpaceOnUse' });
+      p.appendChild(el('circle', { cx: 2, cy: 2, r: 1, fill: 'var(--line)' }));
+      const m = el('marker', { id: 'mn-walk-arrow', markerWidth: 9, markerHeight: 9, refX: 7, refY: 3, orient: 'auto' });
+      m.appendChild(el('path', { d: 'M0,0 L0,6 L7,3 z', fill: 'var(--line-strong)' }));
+      defs.appendChild(p); defs.appendChild(m); svg.appendChild(defs);
+      svg.appendChild(el('rect', { width: 720, height: 300, rx: 12, fill: 'var(--paper-sunk)' }));
+      svg.appendChild(el('rect', { width: 720, height: 300, rx: 12, fill: 'url(#mn-walk-grid)' }));
+      svg.appendChild(el('rect', { x: 16, y: 16, width: 688, height: 268, rx: 10, fill: 'var(--paper-bright)', stroke: 'var(--line-strong)' }));
+
+      edges.forEach(([u, v]) => {
+        const [x1, y1] = pos[u]; const [x2, y2] = pos[v];
+        const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+        svg.appendChild(el('line', {
+          x1: x1 + (dx / len) * 18, y1: y1 + (dy / len) * 18,
+          x2: x2 - (dx / len) * 18, y2: y2 - (dy / len) * 18,
+          stroke: 'var(--line-strong)', 'stroke-width': 2, 'marker-end': 'url(#mn-walk-arrow)',
+        }));
+      });
+
+      Object.keys(pos).forEach((id) => {
+        const [x, y] = pos[id];
+        const g = el('g', { transform: `translate(${x} ${y})` });
+        g.appendChild(el('circle', { r: 15, fill: regionColor[region[id]] }));
+        g.appendChild(el('text', { y: 4, 'text-anchor': 'middle', class: 'mn-walk-label' }, id));
+        g.appendChild(el('text', { y: 30, 'text-anchor': 'middle', class: 'mn-walk-region' }, region[id]));
+        svg.appendChild(g);
+      });
+    };
+
+    const renderTable = () => {
+      let html = '<tr><th>从 \\ 到</th>' + regions.map((r) => `<th>${r}</th>`).join('') + '</tr>';
+      for (const from of regions) {
+        html += `<tr><th>${from}</th>`;
+        for (const to of regions) html += `<td>${counts[`${from}→${to}`] || 0}</td>`;
+        html += '</tr>';
+      }
+      tableEl.innerHTML = html;
+    };
+
+    const pickStart = () => {
+      const candidates = Object.keys(out);
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    };
+
+    const walkOnce = () => {
+      let cur = pickStart();
+      const path = [cur];
+      const guard = 30;
+      for (let i = 0; i < guard; i++) {
+        const nexts = out[cur];
+        if (!nexts || nexts.length === 0) break;
+        cur = nexts[Math.floor(Math.random() * nexts.length)];
+        path.push(cur);
+      }
+      const regs = path.map((n) => region[n]);
+      const changes: string[] = [];
+      for (let i = 1; i < regs.length; i++) {
+        if (regs[i] !== regs[i - 1]) {
+          const key = `${regs[i - 1]}→${regs[i]}`;
+          counts[key] = (counts[key] || 0) + 1;
+          changes.push(key);
+        }
+      }
+      pathEl.textContent = path.join(' → ') + (changes.length ? `　跨区：${changes.join('，')}` : '　（无跨区转换）');
+      statusEl.textContent = `本次经过 ${path.length} 个节点，${changes.length} 次跨地区转换`;
+      renderTable();
+    };
+
+    walkBtn.addEventListener('click', walkOnce);
+    resetBtn.addEventListener('click', () => {
+      Object.keys(counts).forEach((k) => delete counts[k]);
+      pathEl.textContent = '—';
+      statusEl.textContent = '计数已重置';
+      renderTable();
+    });
+
+    draw();
+    renderTable();
+  }
+</script>
+
+<style>
+  .mn-walk { margin: 26px 0; padding: 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper-bright); box-shadow: var(--shadow); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif; }
+  .mn-walk-head { margin-bottom: 12px; }
+  .mn-walk-eyebrow { margin: 0; font-size: 11px; letter-spacing: 1px; color: var(--accent); font-weight: 700; }
+  .mn-walk-head h3 { margin: 2px 0 0; font-size: 17px; color: var(--ink); }
+  .mn-walk-stage { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+  .mn-walk-svg { display: block; width: 100%; height: auto; }
+  :global(.mn-walk-label) { font-size: 12px; font-weight: 700; fill: var(--paper-bright); }
+  :global(.mn-walk-region) { font-size: 10px; fill: var(--ink-soft); }
+  .mn-walk-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+  .mn-walk-controls button { padding: 6px 14px; font-size: 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+  .mn-walk-controls button:first-child { background: var(--accent); border-color: var(--accent); color: var(--paper-bright); }
+  .mn-walk-status { font-size: 12px; color: var(--ink-soft); }
+  .mn-walk-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .mn-walk-panel { border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px 12px; }
+  .mn-walk-panel-title { margin: 0 0 8px; font-size: 11px; color: var(--ink-soft); }
+  .mn-walk-path { margin: 0; font-size: 12px; color: var(--ink); line-height: 1.6; word-break: break-all; }
+  :global(.mn-walk-table) { width: 100%; border-collapse: collapse; font-size: 11px; }
+  :global(.mn-walk-table th), :global(.mn-walk-table td) { border: 1px solid var(--line-strong); padding: 4px 6px; text-align: center; }
+  :global(.mn-walk-table th) { background: var(--paper-sunk); color: var(--ink-soft); font-weight: 600; }
+  @media (max-width: 620px) { .mn-walk-bottom { grid-template-columns: 1fr; } }
+</style>

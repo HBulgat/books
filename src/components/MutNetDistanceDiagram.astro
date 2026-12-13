@@ -1,0 +1,92 @@
+---
+interface Props {
+  caption?: string;
+}
+
+const {
+  caption = "图：把碱基编码成数字后，一次向量减法同时得到汉明距离与替换类型；进化距离再按转换概率给差异加权。",
+} = Astro.props;
+const uid = `mutnet-dist-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="mutnet-fig">
+  <svg class="mutnet-svg" viewBox="0 0 720 330" role="img" aria-label="碱基编码、向量相减与进化距离加权示意图">
+    <defs>
+      <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="var(--line)" />
+      </pattern>
+    </defs>
+    <rect width="720" height="330" rx="12" fill="var(--paper-sunk)" />
+    <rect width="720" height="330" rx="12" fill={`url(#${uid}-grid)`} />
+
+    <rect x="16" y="16" width="688" height="298" rx="10" fill="var(--paper-bright)" stroke="var(--line-strong)" />
+    <rect x="30" y="28" width="150" height="22" rx="11" fill="var(--blossom-soft)" />
+    <text x="105" y="43" text-anchor="middle" class="mn-kicker" fill="var(--blossom)">碱基编码</text>
+
+    <g class="mn-code">
+      <rect x="30" y="60" width="118" height="34" rx="6" /><text x="89" y="82">A → 1</text>
+      <rect x="158" y="60" width="118" height="34" rx="6" /><text x="217" y="82">C → 2</text>
+      <rect x="286" y="60" width="118" height="34" rx="6" /><text x="345" y="82">G → 4</text>
+      <rect x="414" y="60" width="118" height="34" rx="6" /><text x="473" y="82">T → 8</text>
+      <rect x="542" y="60" width="148" height="34" rx="6" /><text x="616" y="82">gap → 16</text>
+    </g>
+
+    <text x="30" y="126" class="mn-sub">两条序列 → 数字向量 → 相减</text>
+
+    <g class="mn-row" transform="translate(0 0)">
+      <text x="36" y="152" class="mn-rowlab">序列 a</text>
+      <text x="150" y="152" class="mn-char">A</text><text x="196" y="152" class="mn-char">C</text>
+      <text x="242" y="152" class="mn-char">G</text><text x="288" y="152" class="mn-char">T</text>
+      <text x="334" y="152" class="mn-char">A</text><text x="380" y="152" class="mn-char">C</text>
+      <text x="426" y="152" class="mn-char">G</text><text x="472" y="152" class="mn-char">A</text>
+      <text x="518" y="152" class="mn-char">→</text>
+      <text x="566" y="152" class="mn-vec">1 2 4 8 1 2 4 1</text>
+    </g>
+    <g class="mn-row">
+      <text x="36" y="182" class="mn-rowlab">序列 b</text>
+      <text x="150" y="182" class="mn-char">A</text><text x="196" y="182" class="mn-char">C</text>
+      <text x="242" y="182" class="mn-char accent">T</text><text x="288" y="182" class="mn-char">T</text>
+      <text x="334" y="182" class="mn-char">A</text><text x="380" y="182" class="mn-char">C</text>
+      <text x="426" y="182" class="mn-char">G</text><text x="472" y="182" class="mn-char accent">T</text>
+      <text x="518" y="182" class="mn-char">→</text>
+      <text x="566" y="182" class="mn-vec">1 2 8 8 1 2 4 8</text>
+    </g>
+    <g class="mn-row">
+      <text x="36" y="212" class="mn-rowlab">差值 c</text>
+      <text x="150" y="212" class="mn-diff">0</text><text x="196" y="212" class="mn-diff">0</text>
+      <text x="242" y="212" class="mn-diff hot">−4</text><text x="288" y="212" class="mn-diff">0</text>
+      <text x="334" y="212" class="mn-diff">0</text><text x="380" y="212" class="mn-diff">0</text>
+      <text x="426" y="212" class="mn-diff">0</text><text x="472" y="212" class="mn-diff hot">−7</text>
+      <text x="518" y="212" class="mn-char">→</text>
+      <text x="566" y="212" class="mn-vec">2 个非零 = 汉明距离 2</text>
+    </g>
+
+    <line x1="30" y1="232" x2="690" y2="232" stroke="var(--line)" stroke-width="1" />
+    <text x="30" y="256" class="mn-sub">进化距离：给两种差异按转换概率加权</text>
+    <g class="mn-weight">
+      <rect x="30" y="266" width="316" height="36" rx="6" />
+      <text x="188" y="289" text-anchor="middle">C↔T 常见 ⇒ −log p 小 ⇒ 代价低</text>
+      <rect x="358" y="266" width="332" height="36" rx="6" />
+      <text x="524" y="289" text-anchor="middle">A↔T 罕见 ⇒ −log p 大 ⇒ 代价高</text>
+    </g>
+  </svg>
+
+  {caption && <figcaption class="mutnet-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .mutnet-fig { margin: 26px 0; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper-bright); box-shadow: var(--shadow); }
+  .mutnet-svg { display: block; width: 100%; height: auto; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif; }
+  .mn-kicker { font-size: 12.5px; font-weight: 700; fill: var(--ink-soft); }
+  .mn-sub { font-size: 11px; fill: var(--ink-soft); }
+  .mn-code rect { fill: var(--paper-sunk); stroke: var(--line-strong); }
+  .mn-code text { font-size: 12px; font-weight: 700; fill: var(--ink-soft); text-anchor: middle; }
+  .mn-rowlab { font-size: 11px; fill: var(--ink-faint); }
+  .mn-char { font-size: 14px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+  .mn-char.accent { fill: var(--accent-hover); }
+  .mn-vec { font-size: 12px; fill: var(--ink); letter-spacing: 1px; }
+  .mn-diff { font-size: 13px; fill: var(--ink-faint); text-anchor: middle; }
+  .mn-diff.hot { fill: var(--accent-hover); font-weight: 700; }
+  .mn-weight rect { fill: var(--sky-soft); stroke: var(--line-strong); }
+  .mn-weight text { font-size: 11px; fill: var(--sky); }
+</style>

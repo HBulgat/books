@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "import:feishu": "node scripts/import-feishu.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^6.0.3",

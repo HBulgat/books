@@ -25,3 +25,33 @@ import NumberExplorer from "../../components/NumberExplorer.astro";
 ```
 
 `NumberExplorer` 是一个无需后端的轻量滑块示例。后续可以按文章需要新增专用的 Astro 组件，再在 MDX 中导入；组件的交互脚本会随静态页面一起发布。
+
+## 从公开飞书文档导入文章
+
+`import:feishu` 会把公开分享的飞书文档解析成 Markdown 文章，写进 `src/content/articles/`，并把图片下载到 `public/downloads/feishu/<slug>/`。文档需要先在飞书里把链接分享范围设为「互联网获得链接的人可阅读」。
+
+```sh
+npm run import:feishu -- "https://example.feishu.cn/docx/<token>" \
+  --slug my-feishu-note \
+  --title "我的文章标题" \
+  --description "一句话摘要" \
+  --category 技术笔记 \
+  --tags "飞书导入,AI" \
+  --series "系列名" --order 1
+```
+
+生成的文件自带本站 frontmatter（`title`、`description`、`pubDate`、`tags`、`category`、`references`），并把原始飞书链接写进“参考资料”。之后可以像普通文章一样继续编辑，再运行 `npm run build` 发布。
+
+常用选项：
+
+- `--slug`：输出文件名与图片目录名，默认取文档 token。
+- `--date YYYY-MM-DD`：发布日期，默认今天。
+- `--draft`：生成草稿，不会出现在发布站点中。
+- `--overwrite`：覆盖同名文章文件。
+- `--out <path>`：自定义输出文件路径。
+- `--assets-dir <path>` / `--asset-prefix <url>`：自定义图片目录和文章中的图片路径前缀。
+- `-h`：查看全部选项。
+
+支持新版文档 `docx`、旧版 `doc` 和知识库 `wiki` 链接（会自动跟随到实际文档）。正文解析以文档块为准，可以还原标题、列表、待办、引用、代码块、加粗 / 斜体 / 删除线 / 链接和图片。图片会下载到本地并使用相对路径，因此 GitHub Pages 的子路径部署也能正常显示。
+
+限制：匿名页面不返回表格单元格正文，遇到表格会跳过并在终端给出警告；附件只保留文件名提示，不下载附件本体。文档若未对匿名开放、被删除或需要登录，脚本会直接报错，不会尝试绕过权限。

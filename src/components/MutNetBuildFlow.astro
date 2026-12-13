@@ -1,0 +1,190 @@
+---
+interface Props {
+  caption?: string;
+}
+
+const {
+  caption = "图：点步骤看突变网络如何一步步建起来。用一个 8 条序列的小例子，观察子网络合并与方向赋值。",
+} = Astro.props;
+---
+
+<section class="mn-build" data-mn-build aria-label="突变网络建图流程交互演示">
+  <div class="mn-build-head">
+    <p class="mn-build-eyebrow">建图流程演示</p>
+    <h3>从散点到连通有向图</h3>
+  </div>
+
+  <div class="mn-build-steps" role="tablist" aria-label="建图步骤">
+    <button type="button" data-step="0" class="is-active" role="tab" aria-selected="true">1 · 距离矩阵</button>
+    <button type="button" data-step="1" role="tab" aria-selected="false">2 · 初始网络</button>
+    <button type="button" data-step="2" role="tab" aria-selected="false">3 · 连接子网络</button>
+    <button type="button" data-step="3" role="tab" aria-selected="false">4 · 定向</button>
+  </div>
+
+  <div class="mn-build-stage">
+    <svg viewBox="0 0 720 340" class="mn-build-svg" role="img" aria-label="当前建图步骤示意图" data-stage></svg>
+  </div>
+
+  <p class="mn-build-msg" data-msg aria-live="polite"></p>
+</section>
+
+<script>
+  const root = document.querySelector('[data-mn-build]') as HTMLElement | null;
+  if (root) {
+    const stage = root.querySelector('[data-stage]') as SVGSVGElement;
+    const msg = root.querySelector('[data-msg]') as HTMLElement;
+    const buttons = Array.from(root.querySelectorAll('[data-step]')) as HTMLButtonElement[];
+    const NS = 'http://www.w3.org/2000/svg';
+
+    const pos: Record<string, [number, number]> = {
+      A: [130, 96], B: [232, 70], C: [176, 176], D: [300, 150],
+      E: [430, 110], F: [560, 92], G: [500, 212], H: [620, 210],
+    };
+    const colors = ['var(--accent)', 'var(--sky)', 'var(--wood)', 'var(--blossom)', 'var(--wood)', 'var(--blossom)', 'var(--sky)', 'var(--wood)'];
+    const labels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const ids = Object.keys(pos);
+
+    const el = (tag: string, attrs: Record<string, string | number> = {}, text?: string) => {
+      const node = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    const grid = () => {
+      const p = el('pattern', { id: 'mn-build-grid', width: 18, height: 18, patternUnits: 'userSpaceOnUse' });
+      p.appendChild(el('circle', { cx: 2, cy: 2, r: 1, fill: 'var(--line)' }));
+      const defs = el('defs'); defs.appendChild(p);
+      stage.appendChild(defs);
+      stage.appendChild(el('rect', { width: 720, height: 340, rx: 12, fill: 'var(--paper-sunk)' }));
+      stage.appendChild(el('rect', { width: 720, height: 340, rx: 12, fill: 'url(#mn-build-grid)' }));
+      stage.appendChild(el('rect', { x: 16, y: 16, width: 688, height: 308, rx: 10, fill: 'var(--paper-bright)', stroke: 'var(--line-strong)' }));
+    };
+
+    const arrowDef = () => {
+      const m = el('marker', { id: 'mn-build-arrow', markerWidth: 9, markerHeight: 9, refX: 7, refY: 3, orient: 'auto' });
+      m.appendChild(el('path', { d: 'M0,0 L0,6 L7,3 z', fill: 'var(--accent)' }));
+      const defs = stage.querySelector('defs')!; defs.appendChild(m);
+    };
+
+    const drawNodes = (subset: string[] | null = null, rootNode = '') => {
+      const show = subset ?? ids;
+      show.forEach((id) => {
+        const [x, y] = pos[id];
+        const g = el('g', { transform: `translate(${x} ${y})` });
+        const isRoot = id === rootNode;
+        g.appendChild(el('circle', { r: 17, fill: colors[ids.indexOf(id)], stroke: isRoot ? 'var(--accent-hover)' : 'var(--paper-bright)', 'stroke-width': isRoot ? 3 : 2 }));
+        const t = el('text', { y: 4, 'text-anchor': 'middle', class: 'mn-build-label' }, id);
+        g.appendChild(t);
+        if (isRoot) {
+          const r = el('text', { y: 32, 'text-anchor': 'middle', class: 'mn-build-root' }, '根');
+          g.appendChild(r);
+        }
+        stage.appendChild(g);
+      });
+    };
+
+    const drawEdge = (u: string, v: string, directed = false, highlight = false) => {
+      const [x1, y1] = pos[u]; const [x2, y2] = pos[v];
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const pad = 18;
+      const attrs: Record<string, string | number> = {
+        x1: x1 + (dx / len) * pad, y1: y1 + (dy / len) * pad,
+        x2: x2 - (dx / len) * pad, y2: y2 - (dy / len) * pad,
+        stroke: highlight ? 'var(--accent-hover)' : 'var(--line-strong)',
+        'stroke-width': highlight ? 3 : 2,
+      };
+      if (directed) attrs['marker-end'] = 'url(#mn-build-arrow)';
+      stage.appendChild(el('line', attrs));
+    };
+
+    const caption = (text: string, y = 44) => {
+      const t = el('text', { x: 36, y, class: 'mn-build-cap' }, text);
+      stage.appendChild(t);
+    };
+
+    const render = (step: number) => {
+      stage.innerHTML = '';
+      grid();
+
+      if (step === 0) {
+        arrowDef();
+        caption('1 · 两两算距离，填进 n×n 矩阵', 44);
+        const heads = ['', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+        const x0 = 150, y0 = 68, cw = 55, ch = 26;
+        heads.forEach((h, j) => stage.appendChild(el('text', { x: x0 + j * cw + 18, y: y0 - 8, class: 'mn-build-th' }, h)));
+        ids.forEach((id, i) => {
+          stage.appendChild(el('text', { x: x0 - 12, y: y0 + i * ch + 18, 'text-anchor': 'end', class: 'mn-build-th' }, id));
+          heads.slice(1).forEach((_, j) => {
+            const d = i === j ? 0 : 1 + ((i * 3 + j * 5) % 6);
+            stage.appendChild(el('rect', {
+              x: x0 + j * cw, y: y0 + i * ch, width: cw - 4, height: ch - 4, rx: 4,
+              fill: i === j ? 'var(--paper-sunk)' : d <= 2 ? 'var(--sky-soft)' : d <= 4 ? 'var(--wood-soft)' : 'var(--blossom-soft)',
+            }));
+            stage.appendChild(el('text', {
+              x: x0 + j * cw + (cw - 4) / 2, y: y0 + i * ch + 17, 'text-anchor': 'middle', class: 'mn-build-cell',
+            }, String(d)));
+          });
+        });
+        msg.textContent = '每个格子 w(u,v) 是两条序列的距离；对称、对角为 0。这是后面所有连边的依据。';
+      } else if (step === 1) {
+        caption('2 · 每个节点先连最近邻 → 出现多个子网络', 44);
+        const links: [string, string][] = [['A', 'B'], ['A', 'C'], ['D', 'E'], ['F', 'G'], ['G', 'H']];
+        links.forEach(([u, v]) => drawEdge(u, v));
+        drawNodes();
+        stage.appendChild(el('text', { x: 190, y: 226, 'text-anchor': 'middle', class: 'mn-build-group' }, '子网络 ①'));
+        stage.appendChild(el('text', { x: 365, y: 178, 'text-anchor': 'middle', class: 'mn-build-group' }, '②'));
+        stage.appendChild(el('text', { x: 560, y: 256, 'text-anchor': 'middle', class: 'mn-build-group' }, '③'));
+        msg.textContent = '局部贪心连边很快，但图不连通：①②③ 三个岛，后面要把它们接起来。';
+      } else if (step === 2) {
+        caption('3 · 用最近的一对节点把子网络接成一张', 44);
+        const links: [string, string][] = [['A', 'B'], ['A', 'C'], ['D', 'E'], ['F', 'G'], ['G', 'H']];
+        links.forEach(([u, v]) => drawEdge(u, v));
+        drawEdge('C', 'D', false, true);
+        drawEdge('E', 'F', false, true);
+        drawNodes();
+        stage.appendChild(el('text', { x: 360, y: 288, 'text-anchor': 'middle', class: 'mn-build-group' }, '整张图连通'));
+        msg.textContent = '跨子网络的距离定义为两集合中最近节点的距离，取最小的那对连边，迭代到只剩一个连通分量。';
+      } else {
+        arrowDef();
+        caption('4 · 定根 → Dijkstra 距离 → 逐级定方向', 44);
+        const links: [string, string][] = [['A', 'B'], ['C', 'A'], ['C', 'D'], ['D', 'E'], ['E', 'F'], ['F', 'G'], ['G', 'H'], ['E', 'G']];
+        links.forEach(([u, v]) => drawEdge(u, v, true));
+        drawNodes(null, 'H');
+        msg.textContent = '根取采样最早的 H；按离根的图上距离由小指向大，平局再比序列距离、采样时间，得到连通有权有向图。';
+      }
+    };
+
+    const activate = (step: number) => {
+      buttons.forEach((b) => {
+        const on = Number(b.dataset.step) === step;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      render(step);
+    };
+
+    buttons.forEach((b) => b.addEventListener('click', () => activate(Number(b.dataset.step))));
+    activate(0);
+  }
+</script>
+
+<style>
+  .mn-build { margin: 26px 0; padding: 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper-bright); box-shadow: var(--shadow); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif; }
+  .mn-build-head { margin-bottom: 12px; }
+  .mn-build-eyebrow { margin: 0; font-size: 11px; letter-spacing: 1px; color: var(--accent); font-weight: 700; }
+  .mn-build-head h3 { margin: 2px 0 0; font-size: 17px; color: var(--ink); }
+  .mn-build-steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .mn-build-steps button { padding: 6px 12px; font-size: 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--ink-soft); cursor: pointer; }
+  .mn-build-steps button.is-active { background: var(--accent); border-color: var(--accent); color: var(--paper-bright); }
+  .mn-build-stage { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+  .mn-build-svg { display: block; width: 100%; height: auto; }
+  :global(.mn-build-label) { font-size: 12px; font-weight: 700; fill: var(--paper-bright); }
+  :global(.mn-build-root) { font-size: 10px; fill: var(--accent-hover); font-weight: 700; }
+  :global(.mn-build-cap) { font-size: 12px; font-weight: 700; fill: var(--blossom); }
+  :global(.mn-build-th) { font-size: 11px; fill: var(--ink-soft); }
+  :global(.mn-build-cell) { font-size: 11px; fill: var(--ink); }
+  :global(.mn-build-group) { font-size: 11px; fill: var(--ink-soft); }
+  .mn-build-msg { margin: 12px 2px 0; font-size: 13px; color: var(--ink-soft); min-height: 2.6em; line-height: 1.6; }
+</style>
