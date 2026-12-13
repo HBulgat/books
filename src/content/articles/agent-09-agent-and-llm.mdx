@@ -68,7 +68,7 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 ## 前缀缓存与推理模型取舍
 
-在实际跑通 Agent 之后，很快会遇到两个成本和体验的典型拐点：**前缀缓存（Prompt Caching）**和**推理模型（Reasoning Model）的选用**。
+在实际跑通 Agent 之后，很快会遇到两个成本和体验的典型拐点：**前缀缓存（Prompt Caching）** 和**推理模型（Reasoning Model）的选用**。
 
 ### 1. 固定前缀，吃满 50%~90% 的缓存折扣
 
@@ -76,7 +76,7 @@ import ChoiceLab from "../../components/ChoiceLab.astro";
 
 很多初学者不小心踩的坑是：**每轮循环都在 `System Prompt` 第一行塞入 `当前时间：2026-12-08 04:15:04` 或者动态检索出来的记忆。** 只要开头改了一个字符，后面几千个 Token 的工具定义和规则说明缓存全部失效！
 
-正确的做法是把消息排成**“前静后动”**：
+正确的做法是把消息排成 **“前静后动”**：
 - **绝对静止区（放最前）**：`System Prompt` + 全部 `Tools` 定义（保持工具顺序固定，不要每轮动态增删工具）。
 - **追加区（放最后）**：对话历史、工具返回、`当前时间` 和新召回的记忆，统一追加到 `messages` 末尾。
 

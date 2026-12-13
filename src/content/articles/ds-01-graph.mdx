@@ -43,17 +43,17 @@ references:
 ---
 
 import Tex from "../../components/Tex.astro";
+import GraphAnatomyDiagram from "../../components/GraphAnatomyDiagram.astro";
+import GraphModelDiagram from "../../components/GraphModelDiagram.astro";
 import GraphAlgoPlayer from "../../components/GraphAlgoPlayer.astro";
 import GraphRepresentLab from "../../components/GraphRepresentLab.astro";
 import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 
-1736 年，欧拉解决了柯尼斯堡七桥问题：能不能走过七座桥、每座恰好一次，再回到出发点？
+1736 年，欧拉把柯尼斯堡的四块陆地抽象成四个点、七座桥抽象成七条线。七桥问题于是变成一个简单的局部问题：每个点连着几条线？图论由此诞生。
 
-他的突破不在于更仔细地试路线，而在于**把问题抽掉无关细节**：四块陆地变成四个点，七座桥变成七条线。答案只取决于一个很简单的局部量——每个点连着几条线。图论由此诞生。
+今天，地图导航、好友推荐、编译依赖和知识图谱推理，底层都是同一种结构：**图（Graph）**。
 
-两百多年后，你手机里的地图导航、微信的“可能认识的人”、编译器决定先编译哪个文件、大模型知识图谱里的多跳推理，底层跑的都是同一种结构：**图（Graph）**。
-
-这一篇不打算把图写成几段定义。图是数据结构里**定义最丰富的家族之一**：光是“图”这个词的严格含义，就有简单图、多重图、有向图、赋权图、完全图、二部图、平面图、欧拉图、哈密顿图等一大串分支；每一种形状都对应不同的性质、不同的算法，甚至不同的计算难度。我们把整条主线走一遍。
+从简单图、有向图、赋权图，到二部图、平面图、欧拉图，图的定义决定性质，性质决定算法。这一篇按这条主线走一遍。
 
 ## 一、图的定义：从 <Tex f="G = (V, E)" /> 开始
 
@@ -65,14 +65,16 @@ import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 
 <Tex block f="G = (V, E),\quad E \subseteq \binom{V}{2} = \{\{u,v\} \mid u,v \in V,\ u \neq v\}" />
 
+<GraphAnatomyDiagram />
+
 这里 <Tex f="V" />（Vertex Set）是**顶点集**，元素是顶点（vertex），也叫节点（node）；<Tex f="E" />（Edge Set）是**边集**，元素是顶点对，叫作边（edge）。<Tex f="\binom{V}{2}" /> 表示 <Tex f="V" /> 的所有二元子集：每条边连接两个不同顶点，没有方向，也不能出现两条完全相同的边。
 
 - <Tex f="n = |V|" /> 叫图的**阶（order）**，<Tex f="m = |E|" /> 叫边数，也叫图的**大小（size）**。
 - 算法分析里更关心输入规模 <Tex f="n + m" />：一张有一亿个顶点却只有十条边的图，处理起来并不昂贵；只报顶点数会误导复杂度判断。稠密图满足 <Tex f="m = \Theta(n^2)" />，稀疏图满足 <Tex f="m \ll n^2" />。
 - 若 <Tex f="e = \{u, v\}" /> 是一条边，就称 <Tex f="u" /> 和 <Tex f="v" /> 是 <Tex f="e" /> 的**端点（endpoint）**，边 <Tex f="e" /> 与两个顶点**关联（incident）**，并称 <Tex f="u" /> 与 <Tex f="v" /> **邻接（adjacent）**。
-- 顶点 <Tex f="v" /> 的**邻域（neighborhood）**是 <Tex f="N(v) = \{u \mid \{u,v\} \in E\}" />；<Tex f="N[v] = N(v) \cup \{v\}" /> 叫**闭邻域**。注意自环在邻接表中通常只列一次，但在计算度数时按两次处理。
+- 顶点 <Tex f="v" /> 的**邻域（neighborhood）** 是 <Tex f="N(v) = \{u \mid \{u,v\} \in E\}" />；<Tex f="N[v] = N(v) \cup \{v\}" /> 叫**闭邻域**。注意自环在邻接表中通常只列一次，但在计算度数时按两次处理。
 
-**有向图（digraph）**把无序的二元子集换成有序对：
+**有向图（digraph）** 把无序的二元子集换成有序对：
 
 <Tex block f="D = (V, A),\quad A \subseteq V \times V" />
 
@@ -81,7 +83,7 @@ import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 - 若不允许 <Tex f="(v, v)" />，称为无自环有向图；状态机里的“原地转移”就需要允许它。
 - 有向图分别定义**出邻域** <Tex f="N^+(v) = \{u \mid (v,u) \in A\}" /> 和**入邻域** <Tex f="N^-(v) = \{u \mid (u,v) \in A\}" />。
 
-**赋权图（weighted graph）**在边上加一个权函数：
+**赋权图（weighted graph）** 在边上加一个权函数：
 
 <Tex block f="G = (V, E, w),\quad w : E \to W" />
 
@@ -95,6 +97,8 @@ import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 | 伪图（pseudograph） | 多重图 + 允许自环 | 允许 <Tex f="\{v,v\}" /> 或 <Tex f="(v,v)" /> |
 | 混合图（mixed graph） | 同时含边集 <Tex f="E" /> 和弧集 <Tex f="A" /> | 有些关系双向，有些关系单向 |
 | 超图（hypergraph） | <Tex f="H=(V,\mathcal{E})" /> | 一条超边可连接任意多个顶点 |
+
+<GraphModelDiagram />
 
 不同教材对“多重图”和“伪图”是否包含自环的约定不完全一致，读文献时要看它是否显式允许环。数据结构里说“图”，默认通常指**有限、带标签、无自环、无重边**的简单图；其余情况都需要显式声明。
 
@@ -248,7 +252,7 @@ import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 
 在所有顶点度都等于 <Tex f="r" /> 的 **<Tex f="r" />-正则图**中，由握手定理可知 <Tex f="rn" /> 必为偶数，因此不存在奇数阶的奇数度正则图。二部正则图还有一个特点：若 <Tex f="r > 0" />，两侧顶点数必须相等。
 
-最后区分两个常与“完全图”一起出现的概念：图中的**团（clique）**是两两相邻的一组顶点，即诱导子图为完全图；**独立集**是一组两两不相邻的顶点。补图会把团变成独立集。
+最后区分两个常与“完全图”一起出现的概念：图中的**团（clique）** 是两两相邻的一组顶点，即诱导子图为完全图；**独立集**是一组两两不相邻的顶点。补图会把团变成独立集。
 
 ### 3.2 二部图与多部图：天然的“两类对象”模型
 
@@ -282,7 +286,7 @@ import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
 
 ### 3.4 DAG：有向无环图
 
-**DAG（Directed Acyclic Graph）**是有向且不含有向圈的图。判据很干脆：有向图无环，当且仅当它存在**拓扑排序**——一种顶点线性排列，使每条边 <Tex f="u \to v" /> 中 <Tex f="u" /> 都排在 <Tex f="v" /> 前面。
+**DAG（Directed Acyclic Graph）** 是有向且不含有向圈的图。判据很干脆：有向图无环，当且仅当它存在**拓扑排序**——一种顶点线性排列，使每条边 <Tex f="u \to v" /> 中 <Tex f="u" /> 都排在 <Tex f="v" /> 前面。
 
 DAG 允许“菱形”合流结构（一个点被多条路径从同一祖先到达），因此比树更一般。它把偏序关系编码成可达性：若忽略拓扑序中的并列差异，DAG 的传递闭包就是一个偏序；只保留覆盖关系的**传递约简**（如哈斯图）则丢掉可由其他路径推出的边。
 
@@ -445,7 +449,7 @@ CSR 与邻接表渐近复杂度相同，但没有指针跳转，**缓存局部�
 
 ### 5.1 BFS：一圈一圈往外扩
 
-**广度优先搜索（BFS）**从起点按距离分层扩散。它用**队列**保证“先入队的点距离不更远”，因此第一次访问某点时的距离就是从起点出发的最少边数。
+**广度优先搜索（BFS）** 从起点按距离分层扩散。它用**队列**保证“先入队的点距离不更远”，因此第一次访问某点时的距离就是从起点出发的最少边数。
 
 ```python
 from collections import deque
