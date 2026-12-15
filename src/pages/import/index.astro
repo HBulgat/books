@@ -1,0 +1,420 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+---
+
+<BaseLayout title="导入飞书文档" description="在浏览器里把公开飞书文档解析成 Markdown 文章。">
+  <section class="import-page">
+    <header class="import-head">
+      <p class="import-kicker">FEISHU IMPORT</p>
+      <h1>导入飞书文档</h1>
+      <p>粘贴公开分享的飞书文档链接，一键解析成 Markdown，复制或下载 .md 文件即可发布。</p>
+    </header>
+
+    <form id="import-form" class="import-form">
+      <label for="import-url">文档链接</label>
+      <input
+        id="import-url"
+        type="text"
+        autocomplete="off"
+        placeholder="https://example.feishu.cn/docx/..."
+      />
+
+      <div class="import-row">
+        <button type="submit" id="import-btn">解析文档</button>
+        <span id="import-status" class="import-status" aria-live="polite"></span>
+      </div>
+      <p id="import-error" class="import-error" role="alert" hidden></p>
+
+      <details class="import-settings">
+        <summary>代理设置</summary>
+        <label for="import-proxy">代理地址</label>
+        <input
+          id="import-proxy"
+          type="text"
+          autocomplete="off"
+          placeholder="https://feishu-proxy.<你的子域>.workers.dev"
+        />
+        <p class="import-hint">填写一次即可，会保存在本机。</p>
+      </details>
+    </form>
+
+    <section id="import-result" class="import-result" hidden>
+      <h2>生成的 Markdown</h2>
+      <div class="import-meta">
+        <label>标题 <input id="meta-title" type="text" /></label>
+        <label>摘要 <input id="meta-description" type="text" /></label>
+        <label>分类 <input id="meta-category" type="text" value="未分类" /></label>
+        <label>标签 <input id="meta-tags" type="text" value="飞书导入" /></label>
+        <label>日期 <input id="meta-date" type="date" /></label>
+        <label class="import-draft">
+          <input id="meta-draft" type="checkbox" /> draft 草稿
+        </label>
+      </div>
+      <textarea id="markdown-output" rows="20" spellcheck="false"></textarea>
+      <div class="import-actions">
+        <button type="button" id="copy-btn">复制全文</button>
+        <button type="button" id="download-btn">下载 .md</button>
+        <span id="copy-status" class="import-status"></span>
+      </div>
+      <p class="import-note">图片内容由代理提供，需要代理在线。</p>
+    </section>
+  </section>
+</BaseLayout>
+
+<script>
+  import {
+    normalizeFeishuUrl,
+    extractDoc,
+    blocksToMarkdown,
+    buildFrontmatter,
+    firstPlainText,
+    headingTitle,
+    slugFromUrl,
+  } from "../../utils/feishu-browser.js";
+
+  const PROXY_KEY = "feishu-import-proxy";
+
+  const form = document.getElementById("import-form");
+  const urlInput = document.getElementById("import-url");
+  const proxyInput = document.getElementById("import-proxy");
+  const statusEl = document.getElementById("import-status");
+  const errorEl = document.getElementById("import-error");
+  const resultEl = document.getElementById("import-result");
+  const output = document.getElementById("markdown-output");
+  const titleInput = document.getElementById("meta-title");
+  const descriptionInput = document.getElementById("meta-description");
+  const categoryInput = document.getElementById("meta-category");
+  const tagsInput = document.getElementById("meta-tags");
+  const dateInput = document.getElementById("meta-date");
+  const draftInput = document.getElementById("meta-draft");
+  const copyBtn = document.getElementById("copy-btn");
+  const downloadBtn = document.getElementById("download-btn");
+  const copyStatus = document.getElementById("copy-status");
+
+  proxyInput.value = localStorage.getItem(PROXY_KEY) || "";
+  proxyInput.addEventListener("change", () => {
+    localStorage.setItem(PROXY_KEY, proxyInput.value.trim());
+  });
+
+  let parsed = null;
+  let shareUrl = "";
+  let warnings = [];
+
+  const setStatus = (message) => {
+    statusEl.textContent = message;
+  };
+  const showError = (message) => {
+    errorEl.textContent = message;
+    errorEl.hidden = false;
+  };
+  const clearError = () => {
+    errorEl.textContent = "";
+    errorEl.hidden = true;
+  };
+
+  function rebuildMarkdown() {
+    if (!parsed) return;
+    const frontmatter = buildFrontmatter({
+      title: titleInput.value.trim() || "未命名文章",
+      description: descriptionInput.value.trim(),
+      pubDate: dateInput.value || new Date().toISOString().slice(0, 10),
+      tags: tagsInput.value.split(",").map((tag) => tag.trim()).filter(Boolean),
+      category: categoryInput.value.trim(),
+      series: "",
+      order: 0,
+      draft: draftInput.checked,
+      url: shareUrl,
+    });
+    output.value = `${frontmatter}${parsed.markdown}\n`;
+  }
+
+  for (const input of [titleInput, descriptionInput, categoryInput, tagsInput, dateInput]) {
+    input.addEventListener("input", rebuildMarkdown);
+  }
+  draftInput.addEventListener("change", rebuildMarkdown);
+
+  function showResult(result) {
+    resultEl.hidden = false;
+    resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    const slug = slugFromUrl(shareUrl);
+    downloadBtn.setAttribute("download", `${slug}.md`);
+    downloadBtn.removeAttribute("href");
+    output.dataset.slug = slug;
+
+    for (const warning of result.warnings) {
+      console.warn(`飞书导入：${warning}`);
+    }
+    if (result.warnings.length > 0) {
+      setStatus(`完成，${result.warnings.length} 条警告（见控制台）`);
+    }
+    rebuildMarkdown();
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearError();
+    resultEl.hidden = true;
+    setStatus("正在解析链接…");
+
+    shareUrl = normalizeFeishuUrl(urlInput.value);
+    if (!shareUrl) {
+      showError("这不是有效的飞书 / Lark 文档链接，请检查后重试。");
+      setStatus("");
+      return;
+    }
+
+    const proxyBase = proxyInput.value.trim().replace(/\/+$/, "");
+    if (!proxyBase) {
+      showError("请先在「代理设置」中填写代理地址。");
+      setStatus("");
+      return;
+    }
+    localStorage.setItem(PROXY_KEY, proxyBase);
+
+    const button = document.getElementById("import-btn");
+    button.disabled = true;
+    try {
+      setStatus("正在通过代理抓取文档页面…");
+      const response = await fetch(`${proxyBase}/doc?url=${encodeURIComponent(shareUrl)}`);
+      if (!response.ok) {
+        let message = `代理返回 HTTP ${response.status}`;
+        try {
+          const data = await response.json();
+          if (data?.error) message = data.error;
+        } catch {
+          // 非 JSON 响应
+        }
+        throw new Error(message);
+      }
+      const html = await response.text();
+      setStatus("正在解析文档块…");
+      parsed = extractDoc(html);
+
+      const docTitle = headingTitle(parsed.doc) || parsed.meta.title || slugFromUrl(shareUrl);
+      titleInput.value = docTitle;
+      descriptionInput.value = firstPlainText(parsed.doc).replace(/\s+/g, " ").slice(0, 120);
+      dateInput.value = new Date().toISOString().slice(0, 10);
+
+      const imageContext = { proxyBase, shareUrl };
+      const result = blocksToMarkdown(parsed.doc, imageContext);
+      warnings = result.warnings;
+      parsed = { ...parsed, markdown: result.markdown };
+      showResult(result);
+      if (warnings.length === 0) setStatus("完成");
+    } catch (error) {
+      showError(error?.message || String(error));
+      setStatus("");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(output.value);
+      copyStatus.textContent = "已复制";
+    } catch {
+      copyStatus.textContent = "复制失败，请手动全选复制";
+    }
+    setTimeout(() => {
+      copyStatus.textContent = "";
+    }, 1600);
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    const slug = output.dataset.slug || "feishu-article";
+    const blob = new Blob([output.value], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${slug}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+</script>
+
+<style>
+  .import-page {
+    max-width: 860px;
+    margin-inline: auto;
+    padding-block: clamp(36px, 5vw, 64px) 80px;
+  }
+
+  .import-head {
+    margin-bottom: 26px;
+  }
+
+  .import-kicker {
+    margin: 0;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+  }
+
+  .import-head h1 {
+    margin: 6px 0 10px;
+    font-family: var(--serif);
+    font-size: clamp(28px, 5vw, 42px);
+    line-height: 1.2;
+  }
+
+  .import-head p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .import-page code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+  }
+
+  .import-form,
+  .import-result {
+    margin-bottom: 26px;
+    padding: 18px 20px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--paper-bright);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .import-form label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .import-form input:not([type="checkbox"]),
+  .import-meta input:not([type="checkbox"]) {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+  }
+
+  .import-settings {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .import-settings summary {
+    cursor: pointer;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .import-settings label {
+    margin-top: 12px;
+  }
+
+  .import-hint {
+    margin: 4px 0 14px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .import-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  #import-btn,
+  .import-actions button,
+  .import-actions a {
+    padding: 10px 18px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--paper-bright);
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  #import-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .import-status {
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .import-error {
+    margin: 12px 0 0;
+    color: var(--accent);
+    font-size: 13px;
+  }
+
+  .import-result h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+  }
+
+  .import-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 4px 14px;
+    margin-bottom: 14px;
+  }
+
+  .import-meta label {
+    display: block;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  .import-draft {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 8px;
+    align-self: end;
+    padding-block: 10px;
+  }
+
+  #markdown-output {
+    width: 100%;
+    min-height: 320px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    resize: vertical;
+  }
+
+  .import-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .import-note {
+    margin: 14px 0 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+</style>

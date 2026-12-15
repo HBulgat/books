@@ -194,6 +194,22 @@ main,
   color: var(--accent);
 }
 
+@media (max-width: 520px) {
+  .site-header {
+    gap: 12px;
+  }
+
+  .site-nav {
+    gap: 14px;
+  }
+
+  .site-nav a,
+  .nav-vos-btn {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+}
+
 /* 首页 */
 
 .home-intro {
