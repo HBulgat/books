@@ -1,0 +1,195 @@
+---
+interface Props {
+  kind: "growth-curves" | "time-space-tradeoff";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `cmplx-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "growth-curves" && (
+    <svg viewBox="0 0 800 350" class="agsvg-svg" role="img" aria-label="常见时间复杂度随输入规模 n 增长的变化曲线对比图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="350" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="350" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Plot Card -->
+      <rect x="20" y="18" width="510" height="314" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+
+      <!-- Danger / Safe Zones -->
+      <polygon points="74,284 74,46 270,46" fill="#f9ece6" fill-opacity="0.7" />
+      <polygon points="74,284 500,196 500,284" fill="#edf4f0" fill-opacity="0.75" />
+
+      <!-- Axes -->
+      <line x1="74" y1="284" x2="504" y2="284" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
+      <line x1="74" y1="284" x2="74" y2="42" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr)`} />
+      <text x="488" y="306" font-size="11.5" font-weight="700" text-anchor="end" fill="#6b6355">输入规模 n</text>
+      <text x="64" y="54" font-size="11.5" font-weight="700" text-anchor="end" fill="#6b6355">操作</text>
+      <text x="64" y="69" font-size="11.5" font-weight="700" text-anchor="end" fill="#6b6355">次数</text>
+
+      <!-- O(2^n) -->
+      <path d="M 74 282 Q 124 278 156 48" fill="none" stroke="#b54d3a" stroke-width="2.4" />
+      <rect x="162" y="42" width="54" height="20" rx="6" fill="#fbe9e5" stroke="#e4b3a8" />
+      <text x="189" y="56" font-size="11" font-weight="700" text-anchor="middle" fill="#b54d3a">O(2ⁿ)</text>
+
+      <!-- O(n^2) -->
+      <path d="M 74 282 Q 190 264 252 48" fill="none" stroke="#a26850" stroke-width="2.4" />
+      <rect x="258" y="42" width="54" height="20" rx="6" fill="#f4e5d8" stroke="#d9bda9" />
+      <text x="285" y="56" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">O(n²)</text>
+
+      <!-- O(n log n) -->
+      <path d="M 74 282 Q 250 230 436 86" fill="none" stroke="#c9922c" stroke-width="2.4" />
+      <rect x="404" y="62" width="76" height="20" rx="6" fill="#fdf3d7" stroke="#e3c68a" />
+      <text x="442" y="76" font-size="11" font-weight="700" text-anchor="middle" fill="#9a6b15">O(n log n)</text>
+
+      <!-- O(n) -->
+      <line x1="74" y1="282" x2="486" y2="162" stroke="#8a6b4f" stroke-width="2.4" />
+      <rect x="444" y="138" width="46" height="20" rx="6" fill="#f1ece1" stroke="#d6cbb8" />
+      <text x="467" y="152" font-size="11" font-weight="700" text-anchor="middle" fill="#8a6b4f">O(n)</text>
+
+      <!-- O(log n) -->
+      <path d="M 74 282 Q 150 242 486 226" fill="none" stroke="#4a6b5d" stroke-width="2.4" />
+      <rect x="424" y="202" width="66" height="20" rx="6" fill="#e4ede8" stroke="#bfd4c9" />
+      <text x="457" y="216" font-size="11" font-weight="700" text-anchor="middle" fill="#4a6b5d">O(log n)</text>
+
+      <!-- O(1) -->
+      <line x1="74" y1="268" x2="486" y2="268" stroke="#2e2a24" stroke-width="2.2" stroke-dasharray="6 4" />
+      <rect x="444" y="246" width="46" height="20" rx="6" fill="#2e2a24" />
+      <text x="467" y="260" font-size="11" font-weight="700" text-anchor="middle" fill="#fffdf8">O(1)</text>
+
+      <!-- Right Reference Card -->
+      <rect x="546" y="18" width="234" height="314" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+      <text x="564" y="48" font-size="13" font-weight="700" fill="#2e2a24">直觉体感（n = 1000）</text>
+
+      <rect x="564" y="66" width="198" height="36" rx="7" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="576" y="89" font-size="11.5" font-weight="700" fill="#2e2a24">O(1)</text>
+      <text x="750" y="89" font-size="11" text-anchor="end" fill="#4a6b5d">1 次（瞬间）</text>
+
+      <rect x="564" y="110" width="198" height="36" rx="7" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="576" y="133" font-size="11.5" font-weight="700" fill="#4a6b5d">O(log n)</text>
+      <text x="750" y="133" font-size="11" text-anchor="end" fill="#4a6b5d">约 10 次</text>
+
+      <rect x="564" y="154" width="198" height="36" rx="7" fill="#f9f4eb" stroke="#dfd0be" />
+      <text x="576" y="177" font-size="11.5" font-weight="700" fill="#8a6b4f">O(n)</text>
+      <text x="750" y="177" font-size="11" text-anchor="end" fill="#6b6355">1,000 次</text>
+
+      <rect x="564" y="198" width="198" height="36" rx="7" fill="#fdf8ec" stroke="#e3c68a" />
+      <text x="576" y="221" font-size="11.5" font-weight="700" fill="#9a6b15">O(n log n)</text>
+      <text x="750" y="221" font-size="11" text-anchor="end" fill="#6b6355">约 10,000 次</text>
+
+      <rect x="564" y="242" width="198" height="36" rx="7" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="576" y="265" font-size="11.5" font-weight="700" fill="#a26850">O(n²)</text>
+      <text x="750" y="265" font-size="11" text-anchor="end" fill="#a26850">1,000,000 次</text>
+
+      <rect x="564" y="286" width="198" height="34" rx="7" fill="#fbe9e5" stroke="#e4b3a8" />
+      <text x="576" y="307" font-size="11.5" font-weight="700" fill="#b54d3a">O(2ⁿ)</text>
+      <text x="750" y="307" font-size="11" text-anchor="end" fill="#b54d3a">天文数字（算不完）</text>
+    </svg>
+  )}
+
+  {kind === "time-space-tradeoff" && (
+    <svg viewBox="0 0 800 280" class="agsvg-svg" role="img" aria-label="空间换时间对比图：暴力双重循环与哈希表查找两数之和">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <marker id={`${uid}-arr`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="280" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="280" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left: Brute Force -->
+      <rect x="20" y="20" width="356" height="240" rx="10" fill="#fffdf8" stroke="#d9bda9" />
+      <rect x="36" y="34" width="136" height="22" rx="11" fill="#f3e5d8" />
+      <text x="104" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">方案 A：省内存、费时间</text>
+
+      <text x="36" y="84" font-size="13.5" font-weight="700" fill="#2e2a24">双重循环两两配对</text>
+      <text x="36" y="106" font-size="11.5" fill="#6b6355">不记笔记，每次都从头再扫一遍数组找搭档</text>
+
+      <!-- Array boxes -->
+      <rect x="36" y="126" width="52" height="34" rx="6" fill="#fdf7ef" stroke="#a26850" />
+      <text x="62" y="147" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">2</text>
+      <rect x="96" y="126" width="52" height="34" rx="6" fill="#ffffff" stroke="#dfd0be" />
+      <text x="122" y="147" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">7</text>
+      <rect x="156" y="126" width="52" height="34" rx="6" fill="#ffffff" stroke="#dfd0be" />
+      <text x="182" y="147" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">11</text>
+      <rect x="216" y="126" width="52" height="34" rx="6" fill="#ffffff" stroke="#dfd0be" />
+      <text x="242" y="147" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">15</text>
+      <text x="284" y="147" font-size="11" fill="#a26850">两两比对...</text>
+
+      <!-- Metrics -->
+      <rect x="36" y="182" width="154" height="58" rx="8" fill="#fbe9e5" stroke="#e4b3a8" />
+      <text x="113" y="205" font-size="11" text-anchor="middle" fill="#6b6355">时间复杂度</text>
+      <text x="113" y="227" font-size="15" font-weight="700" text-anchor="middle" fill="#b54d3a">O(n²)</text>
+
+      <rect x="204" y="182" width="154" height="58" rx="8" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="281" y="205" font-size="11" text-anchor="middle" fill="#6b6355">空间复杂度</text>
+      <text x="281" y="227" font-size="15" font-weight="700" text-anchor="middle" fill="#4a6b5d">O(1)</text>
+
+      <!-- Middle Arrow -->
+      <path d="M 382 140 L 418 140" fill="none" stroke="#4a4038" stroke-width="2" marker-end={`url(#${uid}-arr)`} />
+      <text x="400" y="126" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">权衡</text>
+
+      <!-- Right: Hash Map -->
+      <rect x="424" y="20" width="356" height="240" rx="10" fill="#fffdf8" stroke="#c8dad1" />
+      <rect x="440" y="34" width="136" height="22" rx="11" fill="#e4ede8" />
+      <text x="508" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#4a6b5d">方案 B：空间换时间</text>
+
+      <text x="440" y="84" font-size="13.5" font-weight="700" fill="#2e2a24">用字典记住看过的数</text>
+      <text x="440" y="106" font-size="11.5" fill="#6b6355">边遍历边查字典，每个元素最多看 1 次</text>
+
+      <!-- Dict box -->
+      <rect x="440" y="126" width="322" height="34" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="601" y="147" font-size="11.5" font-weight="600" text-anchor="middle" fill="#2e2a24">seen = &#123; 2: 0, 7: 1, ... &#125;  →  O(1) 秒查搭档</text>
+
+      <!-- Metrics -->
+      <rect x="440" y="182" width="154" height="58" rx="8" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="517" y="205" font-size="11" text-anchor="middle" fill="#6b6355">时间复杂度</text>
+      <text x="517" y="227" font-size="15" font-weight="700" text-anchor="middle" fill="#4a6b5d">O(n)</text>
+
+      <rect x="608" y="182" width="154" height="58" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="685" y="205" font-size="11" text-anchor="middle" fill="#6b6355">空间复杂度</text>
+      <text x="685" y="227" font-size="15" font-weight="700" text-anchor="middle" fill="#a26850">O(n)</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+</style>

@@ -1,0 +1,170 @@
+---
+title: "时间复杂度与空间复杂度"
+description: "用通俗例子和 Python 代码讲清大 O 表示法、常见时间复杂度、空间复杂度以及空间换时间的工程权衡。"
+pubDate: 2026-12-30
+category: "data-structures"
+subcategory: "basics"
+order: 1
+tags: ["数据结构", "时间复杂度", "空间复杂度", "大O表示法", "Python"]
+draft: false
+references:
+  - title: "Introduction to Algorithms (4th Edition) - Chapter 3: Characterizing Running Times"
+    author: "Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest, Clifford Stein"
+    url: "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/"
+    note: "渐近记号与时间复杂度增长阶的标准数学定义。"
+---
+
+import ComplexityDiagram from "../../components/ComplexityDiagram.astro";
+
+评价一段代码“快不快”“费不费内存”，直接跑一遍掐秒表往往靠不住：同一段代码在老电脑上跑 2 秒，换台新电脑可能只要 0.2 秒；数据只有 10 条时看着很快，数据涨到 100 万条可能直接卡死。
+
+**时间复杂度**和**空间复杂度**就是用来抛开硬件差异，专门衡量“数据量 `n` 变大之后，代码耗时和内存占用涨得有多快”的尺子。
+
+## 大 O 表示法
+
+算法里最常用**大 O 表示法**（Big-O Notation）来描述复杂度，比如 `O(1)`、`O(n)`、`O(n²)`。它算的不是精确到几毫秒或几字节，而是**增长趋势**。
+
+估算大 O 只要记住两条化简规则：
+
+1. **只保留增长最快的那一项**。比如一段代码执行了 `n² + 5n + 10` 次操作，当 `n` 很大时 `n²` 占绝对大头，直接写成 `O(n²)`。
+2. **去掉最高项前面的常数系数**。`3n` 次和 `n` 次都是随 `n` 线性增长，统一写成 `O(n)`；固定执行 100 次和固定执行 1 次都不随 `n` 变化，统一写成 `O(1)`。
+
+平时没有特殊说明时，复杂度默认指**最坏情况**下的上限——相当于给程序性能兜底。
+
+## 时间复杂度
+
+时间复杂度衡量的是：**输入规模 `n` 增大时，基本操作的执行次数增长有多快**。
+
+<ComplexityDiagram
+  kind="growth-curves"
+  caption="图 1：常见时间复杂度随输入规模 n 增大的增长曲线与操作次数体感"
+/>
+
+结合图 1，日常开发里最常遇到这 5 种量级：
+
+| 复杂度 | 名称 | 生活类比 | 典型代码或算法 |
+| --- | --- | --- | --- |
+| `O(1)` | 常数阶 | 按页码直接翻到第 50 页 | 数组下标取值、字典按键查找 |
+| `O(log n)` | 对数阶 | 查词典时每次从中间撕掉一半 | 二分查找、平衡树查询 |
+| `O(n)` | 线性阶 | 从第一页逐页翻到最后一页 | 单层循环遍历数组、链表查找 |
+| `O(n log n)` | 线性对数阶 | 把扑克牌反复对半分再有序合并 | Python 内置 `sort()`、归并排序 |
+| `O(n²)` | 平方阶 | 屋里所有人两两握手 | 双层嵌套循环、冒泡排序 |
+
+用几段简短的 Python 代码感受一下写法和复杂度的对应关系：
+
+```python
+def get_first(nums: list[int]) -> int:
+    """O(1)：不管列表有 10 个还是 100 万个数，都只取一次。"""
+    return nums[0]
+
+
+def binary_search(nums: list[int], target: int) -> int:
+    """O(log n)：每次把搜索范围砍掉一半（要求 nums 已排好序）。"""
+    left, right = 0, len(nums) - 1
+    while left <= right:
+        mid = (left + right) // 2
+        if nums[mid] == target:
+            return mid
+        elif nums[mid] < target:
+            left = mid + 1
+        else:
+            right = mid - 1
+    return -1
+
+
+def find_max(nums: list[int]) -> int:
+    """O(n)：把长度为 n 的列表完整扫一遍。"""
+    best = nums[0]
+    for x in nums:
+        if x > best:
+            best = x
+    return best
+
+
+def has_duplicate_pair(nums: list[int]) -> bool:
+    """O(n²)：两层循环，外层走 n 步，内层平均走 n/2 步。"""
+    n = len(nums)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if nums[i] == nums[j]:
+                return True
+    return False
+```
+
+看一段代码的时间复杂度，有一个很快的经验法则：没有随 `n` 变化的循环是 `O(1)`；单层遍历是 `O(n)`；每次规模折半是 `O(log n)`；两层嵌套遍历通常是 `O(n²)`。
+
+## 空间复杂度
+
+空间复杂度衡量的是：**代码在运行过程中，除了输入数据本身之外，额外开辟的内存空间随 `n` 增长有多快**。
+
+注意两点：
+- **输入参数本身占的内存一般不计入**，只算算法自己新创建的临时变量、数组、字典或集合。
+- **递归调用栈也算空间**。哪怕递归函数里没有建新列表，递归深度达到 `n` 层时，系统保存 `n` 帧函数调用上下文，空间复杂度依然是 `O(n)`。
+
+```python
+def sum_list(nums: list[int]) -> int:
+    """空间复杂度 O(1)：只用了 total 和 x 两个固定变量。"""
+    total = 0
+    for x in nums:
+        total += x
+    return total
+
+
+def double_list(nums: list[int]) -> list[int]:
+    """空间复杂度 O(n)：新建了一个长度为 n 的结果列表。"""
+    return [x * 2 for x in nums]
+
+
+def countdown(n: int) -> int:
+    """空间复杂度 O(n)：递归会连续压入 n 层函数调用栈。"""
+    if n <= 0:
+        return 0
+    return n + countdown(n - 1)
+```
+
+## 时间与空间的权衡
+
+很多时候，时间和空间像跷跷板，无法同时压到最低。工程里最常见的优化思路就是**空间换时间**——多花一点内存建索引或缓存，把原本慢吞吞的重复扫描变成一次直达。
+
+经典的“两数之和”问题（在数组里找两个数，使它们的和等于目标值 `target`）就是最直观的例子：
+
+<ComplexityDiagram
+  kind="time-space-tradeoff"
+  caption="图 2：两数之和问题的两种写法对比——省内存的双重循环 vs 空间换时间的哈希表"
+/>
+
+```python
+def two_sum_slow(nums: list[int], target: int) -> tuple[int, int] | None:
+    """
+    方案 A：双重循环暴力找。
+    时间复杂度 O(n²)，空间复杂度 O(1)（不占额外内存，但数据大时很慢）。
+    """
+    n = len(nums)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if nums[i] + nums[j] == target:
+                return (i, j)
+    return None
+
+
+def two_sum_fast(nums: list[int], target: int) -> tuple[int, int] | None:
+    """
+    方案 B：用字典记录已经遍历过的数字及其下标（空间换时间）。
+    时间复杂度 O(n)，空间复杂度 O(n)（多花一份字典内存，换来单次遍历搞定）。
+    """
+    seen: dict[int, int] = {}  # 存放 {数值: 下标}
+    for i, x in enumerate(nums):
+        need = target - x
+        if need in seen:
+            return (seen[need], i)
+        seen[x] = i
+    return None
+
+
+if __name__ == "__main__":
+    arr = [2, 7, 11, 15]
+    print("方案 A 结果:", two_sum_slow(arr, 9))  # (0, 1)
+    print("方案 B 结果:", two_sum_fast(arr, 9))  # (0, 1)
+```
+
+在现代服务器和个人电脑上，内存通常比用户等待的时间便宜得多，因此大多数业务代码（比如数据库索引、Redis 缓存、Python 字典去重）都会优先选择**空间换时间**。只有在嵌入式设备或超大规模数据受限于内存上限时，才会反过来用时间换空间。

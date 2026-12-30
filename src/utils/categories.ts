@@ -82,6 +82,11 @@ export const categories: Category[] = [
     icon: "◈",
     subcategories: [
       {
+        id: "basics",
+        name: "基础概念",
+        description: "时间复杂度、空间复杂度与算法效率分析基础。",
+      },
+      {
         id: "linear",
         name: "线性结构",
         description: "数组、链表、栈、队列与哈希表的内存布局与常见操作。",
