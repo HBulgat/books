@@ -1,0 +1,247 @@
+---
+interface Props {
+  kind: "tool-sequence" | "tool-training" | "tool-aci-compare";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `agtool-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "tool-sequence" && (
+    <svg viewBox="0 0 800 348" class="agsvg-svg" role="img" aria-label="原生 Tool Calling 协议三方交互时序图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-earth`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="348" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="348" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Lifelines -->
+      <line x1="136" y1="68" x2="136" y2="324" stroke="#cfc5b4" stroke-width="1.6" stroke-dasharray="5 4" />
+      <line x1="400" y1="68" x2="400" y2="324" stroke="#cfc5b4" stroke-width="1.6" stroke-dasharray="5 4" />
+      <line x1="664" y1="68" x2="664" y2="324" stroke="#cfc5b4" stroke-width="1.6" stroke-dasharray="5 4" />
+
+      <!-- Actors -->
+      <rect x="46" y="22" width="180" height="46" rx="9" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="136" y="42" font-size="12.5" font-weight="700" text-anchor="middle" fill="#2e2a24">宿主程序（Host）</text>
+      <text x="136" y="58" font-size="10" text-anchor="middle" fill="#6b6355">维护消息历史与工具执行</text>
+
+      <rect x="310" y="22" width="180" height="46" rx="9" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="400" y="42" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fffdf8">大模型（LLM API）</text>
+      <text x="400" y="58" font-size="10" text-anchor="middle" fill="#e6dfd2">只输出调用意图与参数</text>
+
+      <rect x="574" y="22" width="180" height="46" rx="9" fill="#fffdf8" stroke="#8a6b4f" filter={`url(#${uid}-sh)`} />
+      <text x="664" y="42" font-size="12.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">外部工具（Tool）</text>
+      <text x="664" y="58" font-size="10" text-anchor="middle" fill="#6b6355">本地函数 / API / 数据库</text>
+
+      <!-- Step 1: Host -> LLM -->
+      <path d="M 142 104 L 392 104" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="166" y="80" width="204" height="20" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <text x="268" y="94" font-size="10.5" font-weight="600" text-anchor="middle" fill="#2e2a24">1. 发送 messages + tools Schema</text>
+
+      <!-- Step 2: LLM -> Host -->
+      <path d="M 394 152 L 144 152" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="158" y="128" width="220" height="20" rx="10" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="268" y="142" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">2. 返回 tool_call（可一次多个并行）</text>
+
+      <!-- Step 3: Host -> Tool -->
+      <path d="M 142 200 L 656 200" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="302" y="176" width="216" height="20" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <text x="410" y="190" font-size="10.5" font-weight="600" text-anchor="middle" fill="#2e2a24">3. 宿主解析并校验参数，实际执行调用</text>
+
+      <!-- Step 4: Tool -> Host -->
+      <path d="M 658 248 L 144 248" fill="none" stroke="#8a6b4f" stroke-width="1.8" stroke-dasharray="5 3" marker-end={`url(#${uid}-arr-earth)`} />
+      <rect x="308" y="224" width="204" height="20" rx="10" fill="#f0e9dd" stroke="#dfd0be" />
+      <text x="410" y="238" font-size="10.5" font-weight="600" text-anchor="middle" fill="#8a6b4f">4. 返回执行结果或可操作报错</text>
+
+      <!-- Step 5: Host -> LLM -->
+      <path d="M 142 296 L 392 296" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="158" y="272" width="220" height="20" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <text x="268" y="286" font-size="10.5" font-weight="600" text-anchor="middle" fill="#2e2a24">5. 按 call_id 回传 tool_result 继续推理</text>
+
+      <!-- Note on right -->
+      <rect x="444" y="272" width="296" height="44" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="592" y="291" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">关键点：模型全程不接触外部执行权限</text>
+      <text x="592" y="307" font-size="10" text-anchor="middle" fill="#6b6355">API 协议只传递“调用请求”与“结果回填”的 JSON</text>
+    </svg>
+  )}
+
+  {kind === "tool-training" && (
+    <svg viewBox="0 0 800 264" class="agsvg-svg" role="img" aria-label="模型工具调用能力的训练与推理约束链路">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="264" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="264" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Stage 1 -->
+      <rect x="24" y="24" width="172" height="162" rx="10" fill="#fffdf8" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="38" width="66" height="20" rx="10" fill="#f1ece1" />
+      <text x="71" y="52" font-size="10" font-weight="700" text-anchor="middle" fill="#6b6355">词表与模板</text>
+      <text x="38" y="82" font-size="13" font-weight="700" fill="#2e2a24">特殊控制 Token</text>
+      <text x="38" y="106" font-size="10.5" fill="#6b6355">把 tools 定义与调用</text>
+      <text x="38" y="124" font-size="10.5" fill="#6b6355">用专用分隔符序列化</text>
+      <text x="38" y="142" font-size="10.5" fill="#6b6355">底层仍是 Next-Token</text>
+      <text x="38" y="160" font-size="10.5" fill="#6b6355">文本预测任务</text>
+
+      <path d="M 196 105 L 214 105" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Stage 2 -->
+      <rect x="218" y="24" width="172" height="162" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="232" y="38" width="66" height="20" rx="10" fill="#f0e9dd" />
+      <text x="265" y="52" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">监督微调</text>
+      <text x="232" y="82" font-size="13" font-weight="700" fill="#2e2a24">多轮轨迹 SFT</text>
+      <text x="232" y="106" font-size="10.5" fill="#6b6355">单步 / 并行 / 多轮调用</text>
+      <text x="232" y="124" font-size="10.5" fill="#6b6355">参数缺失时先追问</text>
+      <text x="232" y="142" font-size="10.5" fill="#6b6355">混入“不该调用”的</text>
+      <text x="232" y="160" font-size="10.5" fill="#6b6355">负样本避免乱调工具</text>
+
+      <path d="M 390 105 L 408 105" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Stage 3 -->
+      <rect x="412" y="24" width="172" height="162" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="426" y="38" width="66" height="20" rx="10" fill="#f0e9dd" />
+      <text x="459" y="52" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">后训练对齐</text>
+      <text x="426" y="82" font-size="13" font-weight="700" fill="#2e2a24">环境强化学习</text>
+      <text x="426" y="106" font-size="10.5" fill="#6b6355">在真实或沙箱环境</text>
+      <text x="426" y="124" font-size="10.5" fill="#6b6355">执行调用并拿反馈</text>
+      <text x="426" y="142" font-size="10.5" fill="#6b6355">按任务成败给奖励</text>
+      <text x="426" y="160" font-size="10.5" fill="#6b6355">强化报错后的自纠错</text>
+
+      <path d="M 584 105 L 602 105" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Stage 4 -->
+      <rect x="606" y="24" width="170" height="162" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="620" y="38" width="66" height="20" rx="10" fill="#a26850" />
+      <text x="653" y="52" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">推理期兜底</text>
+      <text x="620" y="82" font-size="13" font-weight="700" fill="#a26850">约束解码（可选）</text>
+      <text x="620" y="106" font-size="10.5" fill="#2e2a24">开启 strict 模式时</text>
+      <text x="620" y="124" font-size="10.5" fill="#2e2a24">把 Schema 编译成</text>
+      <text x="620" y="142" font-size="10.5" fill="#2e2a24">文法状态机屏蔽非法</text>
+      <text x="620" y="160" font-size="10.5" fill="#2e2a24">Token，保证格式合法</text>
+
+      <!-- Bottom Summary Bar -->
+      <rect x="24" y="206" width="752" height="38" rx="8" fill="#2e2a24" />
+      <text x="400" y="229" font-size="11.5" font-weight="600" text-anchor="middle" fill="#f5efe3">训练期（1–3）教会模型“该不该调、怎么填参数”；推理期（4）从采样层保障 Schema 零格式错误</text>
+    </svg>
+  )}
+
+  {kind === "tool-aci-compare" && (
+    <svg viewBox="0 0 800 342" class="agsvg-svg" role="img" aria-label="普通后端 API 与面向模型的 ACI 工具设计正反对照图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+      </defs>
+
+      <rect width="800" height="342" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="342" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left Card: Anti-pattern -->
+      <rect x="24" y="20" width="364" height="302" rx="11" fill="#f5f0e6" stroke="#d8cfc0" />
+      <rect x="40" y="34" width="144" height="24" rx="12" fill="#e6dfd2" />
+      <text x="112" y="50" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">直接照搬后端 API</text>
+      <text x="372" y="50" font-size="10.5" text-anchor="end" fill="#9a9183">模型高频出错</text>
+
+      <!-- Left Item 1 -->
+      <rect x="40" y="72" width="332" height="72" rx="8" fill="#fffdf8" stroke="#e4dccf" />
+      <text x="54" y="93" font-size="11.5" font-weight="700" fill="#6b6355">参数设计</text>
+      <text x="54" y="113" font-size="11" fill="#2e2a24">query(uid, type=1, flag=true, raw=0)</text>
+      <text x="54" y="132" font-size="10.5" fill="#9a9183">枚举魔数、冗余上下文 ID 全丢给模型猜</text>
+
+      <!-- Left Item 2 -->
+      <rect x="40" y="156" width="332" height="72" rx="8" fill="#fffdf8" stroke="#e4dccf" />
+      <text x="54" y="177" font-size="11.5" font-weight="700" fill="#6b6355">返回值</text>
+      <text x="54" y="197" font-size="11" fill="#2e2a24">直接原样返回 40KB JSON / 整页 HTML</text>
+      <text x="54" y="216" font-size="10.5" fill="#9a9183">迅速撑爆上下文，淹没真正有用的字段</text>
+
+      <!-- Left Item 3 -->
+      <rect x="40" y="240" width="332" height="68" rx="8" fill="#fffdf8" stroke="#e4dccf" />
+      <text x="54" y="261" font-size="11.5" font-weight="700" fill="#6b6355">报错信息</text>
+      <text x="54" y="281" font-size="11" fill="#2e2a24">400 Bad Request / 原始长堆栈</text>
+      <text x="54" y="298" font-size="10.5" fill="#9a9183">模型不知道错在哪，只能用同样参数重试</text>
+
+      <!-- Right Card: ACI Best Practice -->
+      <rect x="412" y="20" width="364" height="302" rx="11" fill="#fdf7ef" stroke="#a26850" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="428" y="34" width="148" height="24" rx="12" fill="#a26850" />
+      <text x="502" y="50" font-size="11" font-weight="700" text-anchor="middle" fill="#fffdf8">面向模型的 ACI 设计</text>
+      <text x="760" y="50" font-size="10.5" font-weight="600" text-anchor="end" fill="#a26850">易调用、易自纠</text>
+
+      <!-- Right Item 1 -->
+      <rect x="428" y="72" width="332" height="72" rx="8" fill="#ffffff" stroke="#d9bda9" />
+      <text x="442" y="93" font-size="11.5" font-weight="700" fill="#a26850">参数防呆</text>
+      <text x="442" y="113" font-size="11" fill="#2e2a24">语义化名称 + enum 约束 + 宿主注入 uid</text>
+      <text x="442" y="132" font-size="10.5" fill="#6b6355">把已知状态留在代码里，减少无效组合</text>
+
+      <!-- Right Item 2 -->
+      <rect x="428" y="156" width="332" height="72" rx="8" fill="#ffffff" stroke="#d9bda9" />
+      <text x="442" y="177" font-size="11.5" font-weight="700" fill="#a26850">高信噪比返回</text>
+      <text x="442" y="197" font-size="11" fill="#2e2a24">只留核心字段 + 分页 / 截断与总数提示</text>
+      <text x="442" y="216" font-size="10.5" fill="#6b6355">如“共 120 条，已返回前 10 条，可用 offset 翻页”</text>
+
+      <!-- Right Item 3 -->
+      <rect x="428" y="240" width="332" height="68" rx="8" fill="#ffffff" stroke="#d9bda9" />
+      <text x="442" y="261" font-size="11.5" font-weight="700" fill="#a26850">可操作报错</text>
+      <text x="442" y="281" font-size="11" fill="#2e2a24">指明错误原因 + 给出合法格式示例</text>
+      <text x="442" y="298" font-size="10.5" fill="#6b6355">如“date 需为 YYYY-MM-DD，收到 12/17”</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+</style>

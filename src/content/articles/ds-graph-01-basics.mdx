@@ -1,0 +1,383 @@
+---
+title: "图的基础与存储遍历"
+description: "梳理图的基本定义、常见分类、邻接矩阵与邻接表的 Python 实现，以及 BFS/DFS 遍历机制与经典图算法选型。"
+pubDate: 2026-12-29
+category: "data-structures"
+subcategory: "graph"
+order: 1
+tags: ["数据结构", "图", "BFS", "DFS", "邻接表", "Python"]
+draft: false
+references:
+  - title: "Introduction to Algorithms (4th Edition)"
+    author: "Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest, Clifford Stein"
+    url: "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/"
+    note: "第 20 章对图的表示、广度优先搜索与深度优先搜索给出了标准定义与复杂度证明。"
+  - title: "Algorithms (4th Edition) - Chapter 4: Graphs"
+    author: "Robert Sedgewick, Kevin Wayne"
+    url: "https://algs4.cs.princeton.edu/40graphs/"
+    note: "从工程实现角度拆解无向图、有向图、最小生成树与最短路径的 API 设计。"
+---
+
+import GraphDiagram from "../../components/GraphDiagram.astro";
+import GraphTraversalLab from "../../components/GraphTraversalLab.astro";
+import VideoFigure from "../../components/VideoFigure.astro";
+
+数组和链表处理的是前后相继的一对一关系，树处理的是上下分层的一对多关系。但实际工程里，很多对象之间的连接既没有严格的上下级，也可能互相指向甚至绕回自己——城市道路、包依赖关系、社交关注网络、微服务调用链都是如此。用来描述这类多对多关系的数据结构就是**图（Graph）**。
+
+## 图的基本定义
+
+数学上把图记为 `G = (V, E)`，其中 `V` 是**顶点（Vertex）**的非空集合，`E` 是连接两个顶点的**边（Edge）**的集合。线性表和树都可以看作受约束的图：线性表要求每个节点最多有一个前驱和一个后继；树放宽到了一个父节点对应多个子节点，但仍要求连通且无环；图把这些限制全部去掉，任意两个顶点之间都可以建立连接。
+
+<GraphDiagram
+  kind="structure-evolution"
+  caption="图 1：线性表、树与图的结构对比，以及顶点、有向边、环与度的基本示意"
+/>
+
+阅读图算法代码时，有几个高频术语需要先对齐：
+
+- **度（Degree）**：与某个顶点直接相连的边数。在有向图里拆分为**入度**（指向该顶点的边数）和**出度**（从该顶点出发的边数）。图 1 中顶点 D 的入度为 2，出度为 0。
+- **路径（Path）**：从起点出发沿边连续走到的顶点序列。如果路径上没有重复顶点，称为**简单路径**。
+- **环（Cycle）**：起点和终点重合的路径。图 1 中的 `A → B → C → A` 就是一个有向环。
+- **连通性（Connectivity）**：无向图中任意两个顶点之间都存在路径，就称它是**连通图**；如果图被拆成几块互不相连的子图，每一块叫一个**连通分量**。图 1 中孤立顶点 E 单独构成一个连通分量。
+
+## 图的常见分类
+
+不同性质的图会直接决定后面的存储方式和算法选择。按方向、权重和结构约束，工程里最常见的是以下几类：
+
+<GraphDiagram
+  kind="graph-types"
+  caption="图 2：无向图、有向带权图、有向无环图（DAG）与二分图的典型形态"
+/>
+
+按**边是否有方向**，分为无向图和有向图。无向图的边 `(u, v)` 是对称的，常用于表示好友关系或双向道路；有向图的边 `<u, v>` 只能从 `u` 指向 `v`，常用于表示微博关注、网页超链接或函数调用。
+
+按**边是否带数值**，分为无权图和带权图。无权图只关心通不通，带权图在边上附加了距离、耗时、带宽或费用等权重 `w`。
+
+按**边的疏密程度**，当边数 `E` 远小于 `V²`（例如每个顶点平均只连几个邻居）时称为**稀疏图**；当 `E` 接近 `V²` 时称为**稠密图**；任意两点之间都有边则称为**完全图**。工程中遇到的大多数真实网络（路网、社交网、依赖图）都是稀疏图。
+
+还有两种带结构约束的特殊图在实际系统里出现频率很高：
+
+1. **有向无环图（DAG）**：所有边有方向且图中不存在环。构建流水线、任务调度编排、Git 提交历史和软件包依赖都要求是 DAG，一旦出现环就会触发死锁或循环依赖报错。
+2. **二分图（Bipartite Graph）**：顶点可以分成互不相交的两个集合 `U` 和 `V`，所有边都只连接 `U` 和 `V` 之间的顶点，集合内部没有边。推荐系统里的“用户—商品”交互、网约车里的“乘客—司机”派单都可以建模成二分图。
+
+## 图的存储结构
+
+把图放进内存，核心问题是怎么存顶点和边。同一张图可以映射成不同的数据结构，直接影响内存占用和遍历速度。
+
+<GraphDiagram
+  kind="storage-compare"
+  caption="图 3：同一张 4 顶点有向带权图分别映射为邻接矩阵与邻接表的对照"
+/>
+
+### 邻接矩阵
+
+邻接矩阵用一个 `V × V` 的二维数组 `matrix` 表示图。`matrix[u][v]` 存放从顶点 `u` 到 `v` 的边权；无权图通常填 `1` 和 `0`，带权图用 `float('inf')` 表示两点之间没有直接相连的边，主对角线 `matrix[i][i]` 填 `0`。如果是无向图，矩阵关于主对角线对称。
+
+```python
+class AdjMatrixGraph:
+    """基于邻接矩阵的有向/无向带权图实现。"""
+
+    def __init__(self, num_vertices: int, directed: bool = True) -> None:
+        self.n = num_vertices
+        self.directed = directed
+        # 初始化 n x n 矩阵，默认不可达记为正无穷，顶点到自身距离为 0
+        self.matrix: list[list[float]] = [
+            [0.0 if i == j else float("inf") for j in range(num_vertices)]
+            for i in range(num_vertices)
+        ]
+
+    def add_edge(self, u: int, v: int, weight: float = 1.0) -> None:
+        """添加一条从 u 指向 v、权值为 weight 的边。"""
+        self.matrix[u][v] = weight
+        if not self.directed:
+            # 无向图需要对称写入反向边
+            self.matrix[v][u] = weight
+
+    def has_edge(self, u: int, v: int) -> bool:
+        """O(1) 判断 u 到 v 是否存在直接相连的边。"""
+        return u != v and self.matrix[u][v] != float("inf")
+
+    def neighbors(self, u: int) -> list[tuple[int, float]]:
+        """返回顶点 u 的所有邻居及对应边权，需扫描整行，耗时 O(V)。"""
+        return [
+            (v, w)
+            for v, w in enumerate(self.matrix[u])
+            if v != u and w != float("inf")
+        ]
+
+
+if __name__ == "__main__":
+    # 构造图 3 中的 4 顶点有向带权图
+    g = AdjMatrixGraph(num_vertices=4, directed=True)
+    for u, v, w in [(0, 1, 5), (0, 2, 2), (1, 3, 3), (2, 1, 1), (2, 3, 6)]:
+        g.add_edge(u, v, w)
+
+    print("0 -> 2 是否存在边:", g.has_edge(0, 2))  # True
+    print("顶点 0 的邻居:", g.neighbors(0))         # [(1, 5), (2, 2)]
+```
+
+邻接矩阵写起来最直接，判断两点之间有没有边只需要一次数组下标访问 `O(1)`。缺点是空间固定占 `O(V²)`——如果一个系统有 10 万个顶点，邻接矩阵就会有 `10¹⁰` 个格子，内存根本放不下。另外，哪怕某个顶点只有 2 条边，找它的邻居也得把整行 `V` 个元素扫一遍。
+
+### 邻接表
+
+邻接表为每个顶点维护一个列表，只记录与它实际相连的邻居和边权。在 Python 里，顶点编号连续时可以直接用 `list[list[tuple[int, float]]]`；顶点是字符串（如城市名、服务名）时，直接用 `dict` 或 `defaultdict(list)` 更顺手。
+
+```python
+from collections import defaultdict
+
+
+class AdjListGraph:
+    """基于邻接表的有向/无向带权图实现，支持任意可哈希顶点（如 int 或 str）。"""
+
+    def __init__(self, directed: bool = True) -> None:
+        self.directed = directed
+        # 邻接表：key 为起点，value 为 [(终点, 边权), ...]
+        self.adj: dict[int, list[tuple[int, float]]] = defaultdict(list)
+
+    def add_vertex(self, u: int) -> None:
+        """显式注册顶点，确保没有出边的孤立顶点也在图中。"""
+        _ = self.adj[u]
+
+    def add_edge(self, u: int, v: int, weight: float = 1.0) -> None:
+        """添加一条从 u 到 v 的边，并确保终点 v 已在字典中注册。"""
+        self.adj[u].append((v, weight))
+        _ = self.adj[v]
+        if not self.directed:
+            self.adj[v].append((u, weight))
+
+    def has_edge(self, u: int, v: int) -> bool:
+        """判断 u -> v 是否存在边，需遍历 u 的邻接列表，耗时 O(deg(u))。"""
+        return any(neighbor == v for neighbor, _ in self.adj.get(u, []))
+
+    def neighbors(self, u: int) -> list[tuple[int, float]]:
+        """返回顶点 u 的所有邻居，耗时 O(deg(u))。"""
+        return self.adj.get(u, [])
+
+
+if __name__ == "__main__":
+    # 构造图 3 中的 4 顶点有向带权图
+    g = AdjListGraph(directed=True)
+    for u, v, w in [(0, 1, 5), (0, 2, 2), (1, 3, 3), (2, 1, 1), (2, 3, 6)]:
+        g.add_edge(u, v, w)
+
+    print("顶点 2 的邻居:", g.neighbors(2))  # [(1, 1), (3, 6)]
+    print("顶点 3 的邻居:", g.neighbors(3))  # []
+```
+
+邻接表的空间复杂度降到了 `O(V + E)`，遍历所有邻居只和当前顶点的度数有关，因此在稀疏图和绝大多数工程场景里都是默认首选。如果业务里需要频繁 `O(1)` 查边或删边，可以把每个顶点的邻接列表换成字典 `dict[neighbor, weight]`。
+
+### 边集数组与链式前向星
+
+有些算法并不关心“某个点的邻居有哪些”，而是需要把所有边统一排序或逐条扫描（比如 Kruskal 最小生成树、Bellman-Ford 最短路径）。这时直接用一个一维列表存所有三元组 `(u, v, weight)` 最省事，这种表示叫**边集数组（Edge List）**。
+
+```python
+# 边集数组：每条边用 (起点, 终点, 权值) 表示
+edges: list[tuple[int, int, int]] = [
+    (0, 1, 5),
+    (0, 2, 2),
+    (1, 3, 3),
+    (2, 1, 1),
+    (2, 3, 6),
+]
+
+# 例如 Kruskal 算法需要先按边权从小到大排序
+sorted_edges = sorted(edges, key=lambda edge: edge[2])
+print("按权值排序后的边:", sorted_edges)
+```
+
+在算法竞赛或对内存连续性极度敏感的底层引擎里，还会用到**链式前向星**（或科学计算里的 CSR 压缩稀疏行格式）。它用静态数组模拟邻接表：把所有边紧挨着放进几段连续数组里，用下标代替链表指针，避免了大量小对象分配带来的内存碎片和缓存未命中。
+
+### 存储结构对比
+
+| 存储方式 | 空间复杂度 | 查询边 (u, v) | 遍历 u 的邻居 | 添加一条边 | 适用场景 |
+| --- | --- | --- | --- | --- | --- |
+| 邻接矩阵 | `O(V²)` | `O(1)` | `O(V)` | `O(1)` | 顶点少（通常 `V ≤ 10³`）的稠密图、Floyd 算法 |
+| 邻接表 | `O(V + E)` | `O(deg(u))` | `O(deg(u))` | `O(1)` | 稀疏图、BFS/DFS、Dijkstra、工程默认方案 |
+| 边集数组 | `O(E)` | `O(E)` | `O(E)` | `O(1)` | 按边处理的算法（Kruskal、Bellman-Ford） |
+
+## 图的遍历
+
+遍历是指从某个起点出发，按一定规则不重不漏地访问所有可达顶点。因为图里可能有环，遍历图和遍历树最大的区别在于**必须额外维护一个 `visited` 集合**，记录已经访问过的顶点，否则程序会在环里死循环。
+
+图遍历有两种最基础的策略：**广度优先搜索（BFS）**和**深度优先搜索（DFS）**。
+
+### 广度优先搜索（BFS）
+
+BFS 从起点出发，先把距离为 1 的所有邻居全部访问完，再去访问距离为 2 的邻居，像水面波纹一样逐层向外扩散。它依赖**队列（FIFO）**保证“先发现的顶点先展开”。
+
+<VideoFigure
+  src="/videos/graph-bfs-demo.mp4"
+  tone="bfs"
+  title="广度优先搜索（BFS）动态演示"
+  caption="视频 1：BFS 使用队列按层扩散的完整步进过程（含队列状态、visited 集合与最少步数计算）"
+/>
+
+写 BFS 时有一个容易踩的细节：**顶点在入队时就应该立刻标记为已访问**，而不是等到出队时才标记。如果等到出队再标记，同一层的多个节点可能会把同一个下游邻居重复塞进队列，造成大量无效计算。
+
+```python
+from collections import deque
+
+
+def bfs(
+    adj: dict[str, list[str]], start: str
+) -> tuple[list[str], dict[str, int]]:
+    """
+    广度优先搜索：按层遍历所有可达顶点。
+
+    返回:
+        order: 顶点的访问顺序列表
+        dist: 起点到各可达顶点的最少边数（无权图最短路径长度）
+    """
+    visited: set[str] = {start}         # 起点入队前立即标记，防止重复入队
+    queue: deque[str] = deque([start])  # 使用双端队列，popleft() 为 O(1)
+    order: list[str] = []
+    dist: dict[str, int] = {start: 0}
+
+    while queue:
+        curr = queue.popleft()          # 取出当前层最早入队的顶点
+        order.append(curr)
+
+        for neighbor in adj.get(curr, []):
+            if neighbor not in visited:
+                visited.add(neighbor)   # 入队即标记已访问
+                dist[neighbor] = dist[curr] + 1
+                queue.append(neighbor)
+
+    return order, dist
+
+
+if __name__ == "__main__":
+    # 对应视频 1 中的 6 节点无向图结构
+    graph = {
+        "A": ["B", "C"],
+        "B": ["A", "D"],
+        "C": ["A", "E"],
+        "D": ["B", "F"],
+        "E": ["C", "F"],
+        "F": ["D", "E"],
+    }
+    visit_order, distances = bfs(graph, "A")
+    print("BFS 访问顺序:", visit_order)  # ['A', 'B', 'C', 'D', 'E', 'F']
+    print("到各点最少边数:", distances)   # {'A': 0, 'B': 1, 'C': 1, 'D': 2, 'E': 2, 'F': 3}
+```
+
+因为 BFS 严格按层推进，在**无权图**里，第一次走到某个终点时经过的边数一定是最少的。所以求无权图最短路径（比如社交网络里的几度好友、迷宫最少步数）都会直接用 BFS。
+
+### 深度优先搜索（DFS）
+
+DFS 的策略是一条路走到黑：从起点选一个未访问的邻居继续往下走，直到当前顶点没有未访问的邻居，再回退到上一个分叉口尝试其他分支。
+
+<VideoFigure
+  src="/videos/graph-dfs-demo.mp4"
+  tone="dfs"
+  title="深度优先搜索（DFS）动态演示"
+  caption="视频 2：DFS 使用显式栈沿分支一路深入与去重的完整步进过程（含栈状态与 visited 集合）"
+/>
+
+DFS 最自然的写法是递归，利用函数调用栈自动完成回溯；但 Python 默认递归深度上限只有 1000，面对几万个节点的长链图很容易触发 `RecursionError`。下面同时给出递归版和显式栈迭代版：
+
+```python
+def dfs_recursive(adj: dict[str, list[str]], start: str) -> list[str]:
+    """深度优先搜索（递归版）：代码简洁，适合深度可控的中小图。"""
+    visited: set[str] = set()
+    order: list[str] = []
+
+    def _dfs(u: str) -> None:
+        visited.add(u)
+        order.append(u)
+        for neighbor in adj.get(u, []):
+            if neighbor not in visited:
+                _dfs(neighbor)
+
+    _dfs(start)
+    return order
+
+
+def dfs_iterative(adj: dict[str, list[str]], start: str) -> list[str]:
+    """深度优先搜索（显式栈迭代版）：避免 Python 递归深度限制。"""
+    visited: set[str] = set()
+    stack: list[str] = [start]
+    order: list[str] = []
+
+    while stack:
+        curr = stack.pop()              # 弹出栈顶顶点
+        if curr in visited:
+            # 同一顶点可能被多个前驱压入栈，弹出时需再次去重
+            continue
+        visited.add(curr)
+        order.append(curr)
+
+        # 逆序入栈，保证先弹出邻接表中排在前面的邻居，顺序与递归版一致
+        for neighbor in reversed(adj.get(curr, [])):
+            if neighbor not in visited:
+                stack.append(neighbor)
+
+    return order
+
+
+if __name__ == "__main__":
+    graph = {
+        "A": ["B", "C"],
+        "B": ["A", "D"],
+        "C": ["A", "E"],
+        "D": ["B", "F"],
+        "E": ["C", "F"],
+        "F": ["D", "E"],
+    }
+    print("DFS 递归顺序:", dfs_recursive(graph, "A"))  # ['A', 'B', 'D', 'F', 'E', 'C']
+    print("DFS 迭代顺序:", dfs_iterative(graph, "A"))  # ['A', 'B', 'D', 'F', 'E', 'C']
+```
+
+下面可以在交互画布里切换 BFS 和 DFS、改变起点，单步观察队列与栈里的元素变化：
+
+<GraphTraversalLab />
+
+如果一张图本身不是连通的，从单个起点跑一次 BFS 或 DFS 只能覆盖它所在的连通分量。要遍历整张图，需要在外层再套一层循环，对所有尚未出现在 `visited` 里的顶点逐个发起遍历，顺便还能统计出图里一共有几个连通分量。
+
+### BFS 与 DFS 对比
+
+在邻接表存储下，每个顶点最多入队/入栈一次，每条边最多被检查常数次，所以两种遍历的时间复杂度都是 `O(V + E)`，空间复杂度最坏都是 `O(V)`。两者的差异主要在遍历特性和适用问题上：
+
+| 对比维度 | 广度优先搜索（BFS） | 深度优先搜索（DFS） |
+| --- | --- | --- |
+| 驱动结构 | 队列（先进先出） | 递归调用栈 / 显式栈（后进先出） |
+| 遍历形态 | 逐层向外扩张 | 沿单条分支深入再回溯 |
+| 最坏空间开销 | 取决于图的最大宽度（宽图占内存多） | 取决于图的最大深度（深链易爆栈） |
+| 典型用途 | 无权图最短路径、按层扩散搜索 | 判环、拓扑排序、强连通分量、枚举路径 |
+
+## 经典图算法概览
+
+掌握存储和遍历之后，后续遇到的大多数图问题都可以归类到几个固定方向上。不同问题对应的经典算法如下：
+
+<GraphDiagram
+  kind="algorithm-decision"
+  caption="图 4：按核心问题类型划分的经典图算法选型地图"
+/>
+
+| 问题类型 | 代表算法 | 时间复杂度（邻接表） | 适用前提与说明 |
+| --- | --- | --- | --- |
+| 无权图最短路 / 连通性 | BFS / DFS | `O(V + E)` | 边权相等或只关心是否可达 |
+| 依赖排序 / 环检测 | Kahn 算法 / DFS 后序 | `O(V + E)` | 有向无环图（DAG），无法排完即说明存在环 |
+| 单源最短路径（非负权） | Dijkstra（堆优化） | `O((V + E) log V)` | 所有边权必须 `≥ 0`，工程路网最常用 |
+| 单源最短路径（含负权） | Bellman-Ford | `O(VE)` | 允许负权边，并能检测负权环 |
+| 全源最短路径 | Floyd-Warshall | `O(V³)` | 适合顶点数少（几百以内）的任意两点查询 |
+| 最小生成树（MST） | Kruskal / Prim | `O(E log E)` / `O((V + E) log V)` | 无向带权连通图，选 `V - 1` 条边以最小总权连通全图 |
+| 动态连通性 / 强连通分量 | 并查集 / Tarjan | 近 `O(α(V))` / `O(V + E)` | 无向图高频合并查询用并查集，有向图强连通分量用 Tarjan |
+
+这些算法各自有独立的细节和证明，后续会在本分类下按专题分别展开。
+
+## 图的工程应用与注意事项
+
+图并不只是算法题里的抽象模型，日常开发里很多基础设施底层都在跑图算法：
+
+- **包管理与构建系统**：`pip`、`npm`、Bazel 或 Makefile 解析模块依赖时，先构造 DAG，再用拓扑排序决定安装和编译顺序，同时检查循环依赖。
+- **地图与网络路由**：导航软件把路口和道路建成带权有向图，用 Dijkstra 或结合启发式估价的 A* 算法计算最快路线；OSPF 路由器也靠 Dijkstra 计算最短转发路径。
+- **微服务调用链与监控**：分布式追踪系统（如 Jaeger、OpenTelemetry）把一次请求经过的网关、服务和数据库拼成有向调用图，用来定位瓶颈和故障传播范围。
+- **推荐与风控**：社交网络用二度关系做人脉推荐，风控系统通过账户、设备、IP 构成的关联图识别团伙欺诈和异常子图。
+
+实际在项目里写图代码时，有四个坑比较常见：
+
+1. **漏掉孤立顶点和非连通分量**。如果只靠“读入边列表”来建邻接表，没有任何边的孤立顶点会直接丢失；遍历全图时也别假设从单个起点就能走到所有节点。
+2. **BFS 标记时机写错**。在出队时才把节点放进 `visited`，遇到稠密图或网格图会导致队列长度指数级膨胀，务必在入队时立即标记。
+3. **Python 递归 DFS 爆栈**。默认 `sys.getrecursionlimit()` 是 1000，一旦数据规模上到几千个节点且图呈链状，递归 DFS 会直接崩溃，生产代码里优先写显式栈迭代版。
+4. **超大图场景下的内存与局部性**。Python 的 `dict` 和 `list` 对象头开销大，当顶点数达到百万级、边数达到千万级时，纯 Python 邻接表会占用大量内存，通常需要切到 `scipy.sparse`（CSR 稀疏矩阵）、NetworkX 的底层替代品（如 `rustworkx`、`graph-tool`）或专门的图数据库（如 Neo4j）。

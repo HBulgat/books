@@ -1,0 +1,88 @@
+---
+title: "Agent 的发展历程"
+description: "梳理 Agent 从早期符号系统、提示词驱动、原生工具调用到自主执行与协议标准化的四个演进阶段。"
+pubDate: 2026-12-17
+category: "agent"
+subcategory: "intro"
+order: 2
+tags: ["Agent", "ReAct", "Function Calling", "MCP"]
+draft: false
+references:
+  - title: "ReAct: Synergizing Reasoning and Acting in Language Models"
+    author: "Shunyu Yao et al."
+    url: "https://arxiv.org/abs/2210.03629"
+    note: "提出将语言推理轨迹与外部环境动作交错执行的 ReAct 范式。"
+  - title: "Function calling and other API updates"
+    author: "OpenAI"
+    url: "https://openai.com/index/function-calling-and-other-api-updates/"
+    note: "首次在商用大模型 API 中引入原生 Function Calling 能力。"
+  - title: "Introducing the Model Context Protocol"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/news/model-context-protocol"
+    note: "提出统一模型与外部工具、数据源交互的开源协议 MCP。"
+---
+
+import AgentHistoryDiagram from "../../components/AgentHistoryDiagram.astro";
+import ReactLoop from "../../components/agent/ReactLoop.astro";
+
+这两年大家聊到 Agent，默认指的都是大模型智能体。如果把时间线拉长来看，如今 Agent 工程里反复提到的循环、工具协议、上下文管理和沙箱控制，并不是凭空冒出来的，而是跟着模型能力的变化一步步长出来的。
+
+<AgentHistoryDiagram
+  kind="agent-timeline"
+  caption="图 1：Agent 从早期符号与强化学习系统到当前自主执行与协议阶段的演进时间线"
+/>
+
+## 早期智能体
+
+在大语言模型出现之前，人工智能领域就已经研究了几十年 Agent，主流路线大致分两条。
+
+一条是**符号主义智能体**，比如经典规划系统（STRIPS）和 BDI（Belief-Desire-Intention，信念-愿望-意图）架构。开发者需要把领域知识写成形式化逻辑和规则库，程序再基于当前状态做搜索和推理。这类系统的推导过程完全透明，但每换一个业务场景，就得重新建模整个知识库，维护成本极高，遇到模糊或未预料的输入基本无法处理。
+
+另一条是**强化学习（RL）智能体**，典型代表是棋类程序 AlphaGo、游戏 AI 以及部分机器人控制算法。它们把环境抽象成状态空间、动作空间和奖励函数，在模拟器里通过数百万次试错学出策略网络。在规则清晰、反馈可量化的封闭环境里，强化学习能达到远超人类的水平；可一旦脱离训练环境，或者任务目标改成一句自然语言需求，模型就很难直接泛化，往往需要重新设计奖励函数再训一遍。
+
+早期智能体解决不了开放世界里的通用任务，卡住的正是“常识理解”和“自然语言推理”这一层。
+
+## 提示词驱动阶段
+
+2022 年底到 2023 年上半年，大语言模型在指令遵循和思维链（Chain-of-Thought）上的表现跨过了一个门槛，模型开始能用自然语言拆解陌生问题，LLM Agent 随即进入第一波探索期。
+
+这一阶段最有代表性的工作是 2022 年 10 月发表的 **ReAct**（Reasoning and Acting）论文。它没有改模型结构，而是通过 Few-shot 示例让模型按 `Thought → Action → Observation` 的交替格式输出文本：先写一段推理说明要查什么，再输出特定格式的动作字符串；外部程序拦截这个字符串去调搜索引擎或维基百科，把查到的结果拼回上下文里，让模型接着推理。
+
+<ReactLoop />
+
+2023 年春季，AutoGPT、BabyAGI 等开源项目把这套思路直接接上了本地终端、文件系统和网页搜索，放进一个持续运行的循环里，试图让 GPT-4 自己拆解目标、执行命令并写文件。演示视频传播很广，但真拿去跑实际任务，问题很快就暴露出来：
+
+- 模型本身没有针对工具调用做专门训练，开发者不得不在 Prompt 里反复强调“必须只输出合法 JSON”或“严格按 `Action: tool[arg]` 格式回复”，外面再套一层脆弱的正则表达式解析。只要模型多解释了一句客套话，或者漏了一个引号，整个循环就会报错中断。
+- 早期模型的多步规划和自纠错能力很弱。遇到报错时，程序经常反复执行同一条无效命令，或者在子目标里越跑越偏，把 Token 额度烧完也交不出可用结果。
+
+这个阶段验证了“用 LLM 做决策大脑”这条路走得通，但离稳定可用还差得很远。
+
+## 原生工具调用阶段
+
+转折点出现在 2023 年 6 月，OpenAI 在 API 中正式推出 **Function Calling**，随后各家主流模型厂商相继跟进，并补齐了并行工具调用和基于 JSON Schema 的结构化输出（Structured Outputs）。
+
+这改变了 Agent 的实现方式。调用外部函数不再靠 Prompt 软约束和正则碰运气，而是变成模型在后训练阶段就学过的原生能力：开发者在请求参数里声明工具名称、描述和参数 Schema，模型需要外部数据时，会直接返回结构化的调用请求，由宿主程序执行后再把结果以固定角色消息回传。
+
+接口稳定下来之后，2023 年下半年到 2024 年，工程重心很快转到了**应用编排**上。LangChain、LlamaIndex、AutoGen 以及后来的 LangGraph 等框架相继流行。很多团队吸取了 AutoGPT 失控的教训，不再把流程全权交给自由循环，而是把业务拆成状态机或有向图——该查库查库，该走 RAG 走 RAG，只在需要做分类、路由或局部重试的节点调用模型。
+
+这一时期，大量面向客服、知识检索、文档提取的 Workflow 系统率先在生产环境落地。但新的痛点也很快浮现：
+
+1. 工具接入碎片化。每开发一个 Agent 应用，都要把 Slack、GitHub、数据库和内部 API 的鉴权与 Schema 封装重写一遍。M 个模型客户端对接 N 个外部工具，产生了大量重复的胶水代码。
+2. 长链路自主性依然受限。一旦步骤超过五六轮，或者中途出现预料之外的报错，常规模型很容易丢失早期约束，或者被越积越长的工具返回值干扰注意力。
+
+## 自主执行与协议阶段
+
+2024 年底之后，Agent 的演进同时在模型、接口和工程三层推进。
+
+模型侧的变化来自推理模型和 Agentic 后训练。通过在代码、数学等可验证环境里做强化学习，新一代模型不再只做单步补全，而是会在动手前做多步推演，并在遇到报错时根据日志和堆栈回溯修正。软件工程领域最先跑通了这类高自主循环——以 Claude Code、Cursor 为代表的 Coding Agent 可以在终端里检索仓库、跨文件修改、运行测试并按报错继续修复，连续执行十几轮也不容易失控。
+
+接口侧的变化是工具连接与领域经验的标准化。2024 年 11 月，Anthropic 开源了 **MCP（Model Context Protocol）**，用统一的客户端-服务端协议把宿主应用和外部数据源解耦：工具方按 MCP 暴露一次接口，不同客户端就能直接接入，把 M × N 的适配工作压成 M + N。除了底层接口，社区也开始用 **Skill**（技能包）封装特定任务的操作规范和步骤，让 Agent 按需加载，避免把所有规则一次性塞进系统提示词。
+
+工程侧的趋势则是编排框架变薄、外围系统变重。当模型自身具备较强的规划和工具调用能力后，叠多层抽象框架和复杂提示词模板的收益在下降。现在不少实战系统的核心循环只有几十行代码，真正拉开差距的，是上下文管理（**Context Engineering**）以及沙箱隔离、权限分级、预算熔断、Trace 观测和回归评测这套外围设施（**Harness**）。
+
+<AgentHistoryDiagram
+  kind="agent-bottleneck-shift"
+  caption="图 3：四个阶段在决策方式、工具接入与主要工程瓶颈上的迁移"
+/>
+
+回头看图 3 这条演变轨迹，Agent 的核心瓶颈其实一直在往外移：最早卡在模型听不懂开放任务，后来卡在模型按不住输出格式，再后来卡在工具重复对接和长程易跑偏；等这几关陆续被原生 Tool Calling、推理模型和 MCP 填平之后，当下工程里最需要花精力解决的，已经变成上下文管理和安全可控的执行环境。

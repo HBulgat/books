@@ -9,11 +9,11 @@ const articles = await getCollection("articles", ({ data }) => !data.draft);
 const countByCategory = (id: string) => articles.filter((article) => article.data.category === id).length;
 ---
 
-<BaseLayout title="分类" description="按主题浏览技术笔记。">
+<BaseLayout title="分类" description="按主题与子专题浏览技术笔记。">
   <section class="page-heading">
     <p class="page-kicker"><span class="kicker-leaf">❧</span> Browse by topic</p>
     <h1>按主题探索</h1>
-    <p class="page-lede">从 C 语言到大模型，再到 Agent 与数据库——每个主题都有自己的颜色，像花园里不同的花。</p>
+    <p class="page-lede">每个一级分类下按知识模块拆成二级子专题，方便按顺序系统阅读，也方便按需检索。</p>
   </section>
 
   <div class="category-list">
@@ -28,6 +28,13 @@ const countByCategory = (id: string) => articles.filter((article) => article.dat
           <span class="category-card-body">
             <span class="category-card-name">{category.name}</span>
             <span class="category-card-desc">{category.description}</span>
+            {category.subcategories && category.subcategories.length > 0 && (
+              <span class="category-sub-list">
+                {category.subcategories.map((sub) => (
+                  <span class="category-sub-pill">{sub.name}</span>
+                ))}
+              </span>
+            )}
           </span>
           <span class="category-card-count">{countByCategory(category.id)} 篇 →</span>
         </a>
@@ -38,9 +45,9 @@ const countByCategory = (id: string) => articles.filter((article) => article.dat
       <span class="category-card-icon" aria-hidden="true">＋</span>
       <span class="category-card-body">
         <span class="category-card-name">更多分类</span>
-        <span class="category-card-desc">算法、工具、读书笔记……想到就写，写好就放进来。</span>
+        <span class="category-card-desc">先聚焦写透 Agent 专题，后续再逐步扩充其他方向。</span>
       </span>
-      <span class="category-card-count">即将开写</span>
+      <span class="category-card-count">规划中</span>
     </div>
   </div>
 </BaseLayout>

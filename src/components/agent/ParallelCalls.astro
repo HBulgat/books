@@ -1,0 +1,43 @@
+---
+import Example from "./Example.astro";
+---
+<Example title="并行查天气，哪条结果属于上海？" caption="图 2　模拟两次 get_weather 调用。切换完成顺序，沿连线看每个调用 ID 对应的结果。">
+  <div class="calls">
+    <label><input type="checkbox" checked /> 北京先返回</label>
+    <div class="match">
+      <b>发出顺序</b><i></i><b>完成顺序</b>
+      <div class="sh">上海<small>call_A</small></div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <g class="cross">
+          <path class="sh" d="M0 25 C50 25 50 75 100 75"/>
+          <path class="bj" d="M0 75 C50 75 50 25 100 25"/>
+        </g>
+        <g class="straight">
+          <path class="sh" d="M0 25 H100"/>
+          <path class="bj" d="M0 75 H100"/>
+        </g>
+      </svg>
+      <div class="sh result">22°C · 多云<small>call_A</small></div>
+      <div class="bj">北京<small>call_B</small></div>
+      <div class="bj result">8°C · 晴<small>call_B</small></div>
+    </div>
+  </div>
+</Example>
+
+<style>
+  .match { display: grid; grid-template-columns: 1fr 26% 1fr; grid-template-rows: auto 76px 76px; text-align: center; margin-top: 12px; align-items: center; }
+  .match div { border: 1px solid; border-radius: 7px; padding: 7px 0; font-weight: 600; }
+  small { display: block; font: 13px/1.6 monospace; }
+  svg { grid-area: 2 / 2 / 4 / 3; width: 100%; height: 100%; }
+  path { fill: none; stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .sh { color: var(--green); }
+  .bj { color: var(--accent-hover); }
+  .cross, .calls:has(:checked) .straight { display: none; }
+  .calls:has(:checked) .cross { display: inline; }
+  .calls:has(:checked) .bj.result { grid-area: 2 / 3; }
+  .calls:has(:checked) .sh.result { grid-area: 3 / 3; }
+  @media (prefers-reduced-motion: no-preference) {
+    path { animation: connect .6s ease-out; }
+    @keyframes connect { from { stroke-dasharray: 0 500; } to { stroke-dasharray: 500 500; } }
+  }
+</style>

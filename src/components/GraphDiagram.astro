@@ -1,0 +1,625 @@
+---
+interface Props {
+  kind:
+    | "structure-evolution"
+    | "graph-types"
+    | "storage-compare"
+    | "traversal-compare"
+    | "algorithm-decision";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `graphsvg-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "structure-evolution" && (
+    <svg viewBox="0 0 800 320" class="agsvg-svg" role="img" aria-label="线性表、树与图的结构对比及图的核心术语标注">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="320" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="320" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Panel 1: Linear -->
+      <rect x="20" y="22" width="190" height="276" rx="10" fill="#fffdf8" stroke="#e6dfd2" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="36" width="84" height="22" rx="11" fill="#f1ece1" />
+      <text x="78" y="51" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">线性表 · 1 对 1</text>
+
+      <circle cx="52" cy="148" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="52" y="152" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">A</text>
+      <path d="M 66 148 L 96 148" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <circle cx="115" cy="148" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="115" y="152" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+      <path d="M 129 148 L 159 148" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <circle cx="178" cy="148" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="178" y="152" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+
+      <text x="115" y="246" font-size="11" text-anchor="middle" fill="#6b6355">每个节点最多 1 个前驱</text>
+      <text x="115" y="264" font-size="11" text-anchor="middle" fill="#6b6355">和 1 个后继，无分支</text>
+
+      <!-- Panel 2: Tree -->
+      <rect x="224" y="22" width="204" height="276" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="240" y="36" width="76" height="22" rx="11" fill="#e4ede8" />
+      <text x="278" y="51" font-size="11" font-weight="700" text-anchor="middle" fill="#4a6b5d">树 · 1 对多</text>
+
+      <!-- Tree edges -->
+      <line x1="326" y1="106" x2="278" y2="152" stroke="#4a4038" stroke-width="1.6" />
+      <line x1="326" y1="106" x2="374" y2="152" stroke="#4a4038" stroke-width="1.6" />
+      <line x1="278" y1="166" x2="256" y2="206" stroke="#4a4038" stroke-width="1.6" />
+      <line x1="278" y1="166" x2="300" y2="206" stroke="#4a4038" stroke-width="1.6" />
+
+      <!-- Tree nodes -->
+      <circle cx="326" cy="96" r="14" fill="#4a6b5d" />
+      <text x="326" y="100" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">A</text>
+      <circle cx="278" cy="158" r="14" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="278" y="162" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+      <circle cx="374" cy="158" r="14" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="374" y="162" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+      <circle cx="256" cy="212" r="13" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.6" />
+      <text x="256" y="216" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">D</text>
+      <circle cx="300" cy="212" r="13" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.6" />
+      <text x="300" y="216" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">E</text>
+
+      <text x="326" y="254" font-size="11" text-anchor="middle" fill="#6b6355">严格分层、有唯一根节点</text>
+      <text x="326" y="272" font-size="11" text-anchor="middle" fill="#6b6355">任意两点间无环</text>
+
+      <!-- Panel 3: Graph with Terminology -->
+      <rect x="442" y="22" width="338" height="276" rx="10" fill="#fdf7ef" stroke="#d9bda9" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="458" y="36" width="84" height="22" rx="11" fill="#f3e5d8" />
+      <text x="500" y="51" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">图 · 多对多</text>
+      <text x="762" y="51" font-size="10.5" text-anchor="end" fill="#8a6b4f">G = (V, E)</text>
+
+      <!-- Cycle highlight -->
+      <polygon points="502,118 612,102 586,192" fill="#f3e5d8" fill-opacity="0.45" stroke="none" />
+      <text x="564" y="148" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">环 (Cycle)</text>
+
+      <!-- Graph directed edges -->
+      <path d="M 518 116 L 594 104" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 608 118 L 592 174" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 573 182 L 515 130" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 628 104 L 694 128" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 602 192 L 694 146" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Graph nodes -->
+      <circle cx="502" cy="118" r="16" fill="#2e2a24" />
+      <text x="502" y="122" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fffdf8">A</text>
+
+      <circle cx="612" cy="102" r="16" fill="#ffffff" stroke="#a26850" stroke-width="2" />
+      <text x="612" y="106" font-size="12.5" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+
+      <circle cx="586" cy="192" r="16" fill="#ffffff" stroke="#a26850" stroke-width="2" />
+      <text x="586" y="196" font-size="12.5" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+
+      <circle cx="712" cy="136" r="16" fill="#ffffff" stroke="#4a6b5d" stroke-width="2" />
+      <text x="712" y="140" font-size="12.5" font-weight="700" text-anchor="middle" fill="#2e2a24">D</text>
+
+      <!-- Isolated node E -->
+      <circle cx="732" cy="212" r="14" fill="#f5f0e6" stroke="#9a9183" stroke-width="1.5" stroke-dasharray="3 2" />
+      <text x="732" y="216" font-size="11.5" font-weight="700" text-anchor="middle" fill="#6b6355">E</text>
+
+      <!-- Annotations -->
+      <text x="486" y="88" font-size="10.5" fill="#6b6355">顶点 (Vertex)</text>
+      <text x="668" y="96" font-size="10.5" fill="#6b6355">有向边 (Edge)</text>
+      <text x="712" y="168" font-size="10" text-anchor="middle" fill="#4a6b5d">入度=2, 出度=0</text>
+      <text x="732" y="240" font-size="10" text-anchor="middle" fill="#9a9183">孤立顶点</text>
+
+      <!-- Footer inside graph panel -->
+      <rect x="458" y="252" width="306" height="32" rx="6" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="611" y="272" font-size="10.5" text-anchor="middle" fill="#6b6355">任意节点可互连，允许成环，也不要求全图连通</text>
+    </svg>
+  )}
+
+  {kind === "graph-types" && (
+    <svg viewBox="0 0 800 360" class="agsvg-svg" role="img" aria-label="四种常见图类型：无向图、有向带权图、有向无环图与二分图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.05" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="360" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="360" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Card 1: Undirected -->
+      <rect x="20" y="18" width="372" height="154" rx="10" fill="#fffdf8" stroke="#e6dfd2" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="30" width="68" height="20" rx="10" fill="#f1ece1" />
+      <text x="68" y="44" font-size="10.5" font-weight="700" text-anchor="middle" fill="#6b6355">无向图</text>
+      <text x="114" y="44" font-size="11" fill="#6b6355">边没有方向，关系对称（如好友关系）</text>
+
+      <line x1="90" y1="112" x2="176" y2="82" stroke="#4a4038" stroke-width="1.8" />
+      <line x1="90" y1="112" x2="176" y2="142" stroke="#4a4038" stroke-width="1.8" />
+      <line x1="176" y1="82" x2="262" y2="112" stroke="#4a4038" stroke-width="1.8" />
+      <line x1="176" y1="142" x2="262" y2="112" stroke="#4a4038" stroke-width="1.8" />
+      <line x1="176" y1="82" x2="176" y2="142" stroke="#4a4038" stroke-width="1.8" />
+
+      <circle cx="90" cy="112" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="90" y="116" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">0</text>
+      <circle cx="176" cy="82" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="176" y="86" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">1</text>
+      <circle cx="176" cy="142" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="176" y="146" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">2</text>
+      <circle cx="262" cy="112" r="14" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="262" y="116" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">3</text>
+      <text x="328" y="116" font-size="10.5" text-anchor="middle" fill="#8a6b4f">(u, v) = (v, u)</text>
+
+      <!-- Card 2: Directed Weighted -->
+      <rect x="408" y="18" width="372" height="154" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="422" y="30" width="84" height="20" rx="10" fill="#f3e5d8" />
+      <text x="464" y="44" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">有向带权图</text>
+      <text x="518" y="44" font-size="11" fill="#6b6355">边带方向与代价（如路网距离、延迟）</text>
+
+      <path d="M 484 108 L 560 85" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 484 116 L 560 139" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 590 86 L 664 108" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 590 138 L 664 116" fill="none" stroke="#a26850" stroke-width="1.8" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Weights -->
+      <rect x="510" y="74" width="22" height="16" rx="4" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="521" y="86" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">4</text>
+      <rect x="510" y="132" width="22" height="16" rx="4" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="521" y="144" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">2</text>
+      <rect x="618" y="74" width="22" height="16" rx="4" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="629" y="86" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">7</text>
+      <rect x="618" y="132" width="22" height="16" rx="4" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="629" y="144" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">1</text>
+
+      <circle cx="470" cy="112" r="14" fill="#2e2a24" />
+      <text x="470" y="116" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">A</text>
+      <circle cx="576" cy="82" r="14" fill="#ffffff" stroke="#a26850" stroke-width="1.8" />
+      <text x="576" y="86" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+      <circle cx="576" cy="142" r="14" fill="#ffffff" stroke="#a26850" stroke-width="1.8" />
+      <text x="576" y="146" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+      <circle cx="680" cy="112" r="14" fill="#ffffff" stroke="#a26850" stroke-width="1.8" />
+      <text x="680" y="116" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">D</text>
+      <text x="736" y="116" font-size="10.5" text-anchor="middle" fill="#a26850">带权边 w</text>
+
+      <!-- Card 3: DAG -->
+      <rect x="20" y="188" width="372" height="154" rx="10" fill="#fffdf8" stroke="#c8dad1" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="200" width="112" height="20" rx="10" fill="#e4ede8" />
+      <text x="90" y="214" font-size="10.5" font-weight="700" text-anchor="middle" fill="#4a6b5d">有向无环图 (DAG)</text>
+      <text x="158" y="214" font-size="11" fill="#6b6355">单向推进、无循环依赖（如构建流水线）</text>
+
+      <path d="M 88 278 L 146 254" fill="none" stroke="#4a6b5d" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 88 286 L 146 310" fill="none" stroke="#4a6b5d" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 206 254 L 260 278" fill="none" stroke="#4a6b5d" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 206 310 L 260 286" fill="none" stroke="#4a6b5d" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 318 282 L 344 282" fill="none" stroke="#4a6b5d" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="38" y="266" width="50" height="30" rx="6" fill="#4a6b5d" />
+      <text x="63" y="285" font-size="11" font-weight="700" text-anchor="middle" fill="#fffdf8">拉代码</text>
+      <rect x="152" y="236" width="54" height="30" rx="6" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.5" />
+      <text x="179" y="255" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">编译</text>
+      <rect x="152" y="296" width="54" height="30" rx="6" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.5" />
+      <text x="179" y="315" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">Lint</text>
+      <rect x="266" y="266" width="52" height="30" rx="6" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.5" />
+      <text x="292" y="285" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">单测</text>
+      <rect x="350" y="266" width="32" height="30" rx="6" fill="#e4ede8" stroke="#4a6b5d" />
+      <text x="366" y="285" font-size="10.5" font-weight="700" text-anchor="middle" fill="#4a6b5d">发布</text>
+
+      <!-- Card 4: Bipartite -->
+      <rect x="408" y="188" width="372" height="154" rx="10" fill="#fffdf8" stroke="#e6dfd2" filter={`url(#${uid}-sh)`} />
+      <rect x="422" y="200" width="68" height="20" rx="10" fill="#f0e9dd" />
+      <text x="456" y="214" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">二分图</text>
+      <text x="502" y="214" font-size="11" fill="#6b6355">顶点分两集合，边只跨集合（如用户-商品）</text>
+
+      <!-- Left set U & Right set V -->
+      <rect x="454" y="232" width="66" height="98" rx="10" fill="#f9f4eb" stroke="#dfd0be" stroke-dasharray="4 3" />
+      <rect x="650" y="232" width="66" height="98" rx="10" fill="#f3f7f5" stroke="#c8dad1" stroke-dasharray="4 3" />
+      <text x="487" y="247" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">集合 U</text>
+      <text x="683" y="247" font-size="10" font-weight="700" text-anchor="middle" fill="#4a6b5d">集合 V</text>
+
+      <line x1="500" y1="268" x2="670" y2="268" stroke="#6b6355" stroke-width="1.6" />
+      <line x1="500" y1="268" x2="670" y2="310" stroke="#6b6355" stroke-width="1.6" />
+      <line x1="500" y1="310" x2="670" y2="268" stroke="#6b6355" stroke-width="1.6" />
+
+      <circle cx="487" cy="268" r="13" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="487" y="272" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">U1</text>
+      <circle cx="487" cy="310" r="13" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="487" y="314" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">U2</text>
+
+      <circle cx="683" cy="268" r="13" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="683" y="272" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">V1</text>
+      <circle cx="683" cy="310" r="13" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="683" y="314" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">V2</text>
+    </svg>
+  )}
+
+  {kind === "storage-compare" && (
+    <svg viewBox="0 0 800 340" class="agsvg-svg" role="img" aria-label="同一有向带权图映射为邻接矩阵与邻接表的对照示意图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="340" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="340" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left: Original Graph (4 nodes 0,1,2,3) -->
+      <rect x="20" y="20" width="214" height="300" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="34" y="34" width="112" height="22" rx="11" fill="#f1ece1" />
+      <text x="90" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#2e2a24">原始有向带权图</text>
+
+      <!-- Edges: 0->1(5), 0->2(2), 1->3(3), 2->1(1), 2->3(6) -->
+      <path d="M 86 110 L 154 110" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 70 126 L 70 202" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 174 126 L 174 202" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 84 208 L 158 124" fill="none" stroke="#a26850" stroke-width="1.7" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 86 220 L 154 220" fill="none" stroke="#4a4038" stroke-width="1.7" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Weight pills -->
+      <text x="122" y="102" font-size="11" font-weight="700" text-anchor="middle" fill="#8a6b4f">5</text>
+      <text x="56" y="168" font-size="11" font-weight="700" text-anchor="middle" fill="#8a6b4f">2</text>
+      <text x="188" y="168" font-size="11" font-weight="700" text-anchor="middle" fill="#8a6b4f">3</text>
+      <text x="114" y="162" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">1</text>
+      <text x="122" y="240" font-size="11" font-weight="700" text-anchor="middle" fill="#8a6b4f">6</text>
+
+      <!-- Nodes -->
+      <circle cx="70" cy="110" r="16" fill="#2e2a24" />
+      <text x="70" y="114" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">0</text>
+      <circle cx="174" cy="110" r="16" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="174" y="114" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">1</text>
+      <circle cx="70" cy="220" r="16" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="70" y="224" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">2</text>
+      <circle cx="174" cy="220" r="16" fill="#ffffff" stroke="#8a6b4f" stroke-width="1.8" />
+      <text x="174" y="224" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">3</text>
+
+      <text x="127" y="286" font-size="10.5" text-anchor="middle" fill="#6b6355">V = 4 个顶点，E = 5 条边</text>
+
+      <!-- Middle: Adjacency Matrix -->
+      <rect x="248" y="20" width="240" height="300" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="262" y="34" width="114" height="22" rx="11" fill="#f3e5d8" />
+      <text x="319" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">邻接矩阵 O(V²)</text>
+
+      <!-- Column headers -->
+      <text x="316" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">0</text>
+      <text x="356" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">1</text>
+      <text x="396" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">2</text>
+      <text x="436" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">3</text>
+
+      <!-- Row headers -->
+      <text x="278" y="122" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">0</text>
+      <text x="278" y="160" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">1</text>
+      <text x="278" y="198" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">2</text>
+      <text x="278" y="236" font-size="11" font-weight="700" text-anchor="middle" fill="#6b6355">3</text>
+
+      <!-- 4x4 Grid cells -->
+      <!-- Row 0: 0, 5, 2, ∞ -->
+      <rect x="296" y="98" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="316" y="121" font-size="11.5" text-anchor="middle" fill="#9a9183">0</text>
+      <rect x="336" y="98" width="40" height="38" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="356" y="121" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">5</text>
+      <rect x="376" y="98" width="40" height="38" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="396" y="121" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">2</text>
+      <rect x="416" y="98" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="436" y="121" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+
+      <!-- Row 1: ∞, 0, ∞, 3 -->
+      <rect x="296" y="136" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="316" y="159" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="336" y="136" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="356" y="159" font-size="11.5" text-anchor="middle" fill="#9a9183">0</text>
+      <rect x="376" y="136" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="396" y="159" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="416" y="136" width="40" height="38" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="436" y="159" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">3</text>
+
+      <!-- Row 2: ∞, 1, 0, 6 -->
+      <rect x="296" y="174" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="316" y="197" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="336" y="174" width="40" height="38" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="356" y="197" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">1</text>
+      <rect x="376" y="174" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="396" y="197" font-size="11.5" text-anchor="middle" fill="#9a9183">0</text>
+      <rect x="416" y="174" width="40" height="38" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="436" y="197" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">6</text>
+
+      <!-- Row 3: ∞, ∞, ∞, 0 -->
+      <rect x="296" y="212" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="316" y="235" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="336" y="212" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="356" y="235" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="376" y="212" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="396" y="235" font-size="11.5" text-anchor="middle" fill="#9a9183">∞</text>
+      <rect x="416" y="212" width="40" height="38" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="436" y="235" font-size="11.5" text-anchor="middle" fill="#9a9183">0</text>
+
+      <text x="368" y="286" font-size="10.5" text-anchor="middle" fill="#6b6355">查边 O(1)，但大量 ∞ 格浪费空间</text>
+
+      <!-- Right: Adjacency List -->
+      <rect x="502" y="20" width="278" height="300" rx="10" fill="#fffdf8" stroke="#c8dad1" filter={`url(#${uid}-sh)`} />
+      <rect x="516" y="34" width="124" height="22" rx="11" fill="#e4ede8" />
+      <text x="578" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#4a6b5d">邻接表 O(V + E)</text>
+
+      <!-- Row 0 -->
+      <rect x="520" y="96" width="34" height="32" rx="6" fill="#2e2a24" />
+      <text x="537" y="116" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">0</text>
+      <path d="M 554 112 L 574 112" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="580" y="96" width="72" height="32" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="616" y="116" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">(1, w=5)</text>
+      <path d="M 652 112 L 672 112" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="678" y="96" width="72" height="32" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="714" y="116" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">(2, w=2)</text>
+
+      <!-- Row 1 -->
+      <rect x="520" y="140" width="34" height="32" rx="6" fill="#f1ece1" stroke="#dfd0be" />
+      <text x="537" y="160" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">1</text>
+      <path d="M 554 156 L 574 156" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="580" y="140" width="72" height="32" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="616" y="160" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">(3, w=3)</text>
+
+      <!-- Row 2 -->
+      <rect x="520" y="184" width="34" height="32" rx="6" fill="#f1ece1" stroke="#dfd0be" />
+      <text x="537" y="204" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">2</text>
+      <path d="M 554 200 L 574 200" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="580" y="184" width="72" height="32" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="616" y="204" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">(1, w=1)</text>
+      <path d="M 652 200 L 672 200" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="678" y="184" width="72" height="32" rx="6" fill="#f3f7f5" stroke="#4a6b5d" />
+      <text x="714" y="204" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">(3, w=6)</text>
+
+      <!-- Row 3 -->
+      <rect x="520" y="228" width="34" height="32" rx="6" fill="#f1ece1" stroke="#dfd0be" />
+      <text x="537" y="248" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">3</text>
+      <path d="M 554 244 L 574 244" fill="none" stroke="#9a9183" stroke-width="1.5" stroke-dasharray="3 2" />
+      <text x="598" y="248" font-size="11" fill="#9a9183">[ 空 ]</text>
+
+      <text x="641" y="286" font-size="10.5" text-anchor="middle" fill="#6b6355">只存实际存在的边，遍历邻居高效</text>
+    </svg>
+  )}
+
+  {kind === "traversal-compare" && (
+    <svg viewBox="0 0 800 330" class="agsvg-svg" role="img" aria-label="广度优先搜索 BFS 与深度优先搜索 DFS 的遍历顺序与队列栈对比图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-green`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a6b5d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="330" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="330" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left: BFS -->
+      <rect x="20" y="20" width="372" height="290" rx="10" fill="#fffdf8" stroke="#c8dad1" filter={`url(#${uid}-sh)`} />
+      <rect x="36" y="34" width="136" height="22" rx="11" fill="#e4ede8" />
+      <text x="104" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#4a6b5d">广度优先 BFS · 队列</text>
+
+      <!-- Layer arcs -->
+      <path d="M 118 76 Q 118 148 118 220" fill="none" stroke="#c8dad1" stroke-width="1.2" stroke-dasharray="4 3" />
+      <path d="M 224 76 Q 224 148 224 220" fill="none" stroke="#c8dad1" stroke-width="1.2" stroke-dasharray="4 3" />
+      <path d="M 326 76 Q 326 148 326 220" fill="none" stroke="#c8dad1" stroke-width="1.2" stroke-dasharray="4 3" />
+
+      <text x="64" y="82" font-size="10" font-weight="700" text-anchor="middle" fill="#4a6b5d">第 0 层</text>
+      <text x="170" y="82" font-size="10" font-weight="700" text-anchor="middle" fill="#4a6b5d">第 1 层</text>
+      <text x="276" y="82" font-size="10" font-weight="700" text-anchor="middle" fill="#4a6b5d">第 2 层</text>
+      <text x="358" y="82" font-size="10" font-weight="700" text-anchor="middle" fill="#4a6b5d">第 3 层</text>
+
+      <!-- Edges -->
+      <line x1="64" y1="152" x2="170" y2="114" stroke="#4a6b5d" stroke-width="1.8" />
+      <line x1="64" y1="152" x2="170" y2="190" stroke="#4a6b5d" stroke-width="1.8" />
+      <line x1="170" y1="114" x2="276" y2="114" stroke="#4a6b5d" stroke-width="1.8" />
+      <line x1="170" y1="190" x2="276" y2="190" stroke="#4a6b5d" stroke-width="1.8" />
+      <line x1="276" y1="114" x2="358" y2="152" stroke="#4a6b5d" stroke-width="1.8" />
+      <line x1="276" y1="190" x2="358" y2="152" stroke="#cfc5b4" stroke-width="1.4" stroke-dasharray="3 3" />
+
+      <!-- Nodes -->
+      <circle cx="64" cy="152" r="15" fill="#4a6b5d" />
+      <text x="64" y="156" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">A</text>
+      <text x="64" y="181" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#1</text>
+
+      <circle cx="170" cy="114" r="15" fill="#e4ede8" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="170" y="118" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+      <text x="170" y="142" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#2</text>
+
+      <circle cx="170" cy="190" r="15" fill="#e4ede8" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="170" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+      <text x="170" y="218" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#3</text>
+
+      <circle cx="276" cy="114" r="15" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="276" y="118" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">D</text>
+      <text x="276" y="142" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#4</text>
+
+      <circle cx="276" cy="190" r="15" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="276" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">E</text>
+      <text x="276" y="218" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#5</text>
+
+      <circle cx="358" cy="152" r="15" fill="#ffffff" stroke="#4a6b5d" stroke-width="1.8" />
+      <text x="358" y="156" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">F</text>
+      <text x="358" y="181" font-size="9.5" text-anchor="middle" fill="#4a6b5d">#6</text>
+
+      <!-- BFS footer -->
+      <rect x="36" y="242" width="340" height="52" rx="8" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="50" y="263" font-size="11" font-weight="700" fill="#4a6b5d">访问顺序：A → B → C → D → E → F</text>
+      <text x="50" y="282" font-size="10.5" fill="#6b6355">先进先出（FIFO），首次到达终点即是最少边数路径</text>
+
+      <!-- Right: DFS -->
+      <rect x="408" y="20" width="372" height="290" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="424" y="34" width="144" height="22" rx="11" fill="#f3e5d8" />
+      <text x="496" y="49" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">深度优先 DFS · 递归/栈</text>
+
+      <!-- Edges with arrows showing deep dive -->
+      <path d="M 466 146 L 542 118" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 572 114 L 646 114" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 678 120 L 730 144" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 730 160 L 678 184" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 648 190 L 574 190" fill="none" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+      <line x1="452" y1="152" x2="558" y2="190" stroke="#cfc5b4" stroke-width="1.4" stroke-dasharray="3 3" />
+
+      <!-- Nodes -->
+      <circle cx="452" cy="152" r="15" fill="#a26850" />
+      <text x="452" y="156" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">A</text>
+      <text x="452" y="181" font-size="9.5" text-anchor="middle" fill="#a26850">#1</text>
+
+      <circle cx="558" cy="114" r="15" fill="#fdf7ef" stroke="#a26850" stroke-width="1.8" />
+      <text x="558" y="118" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">B</text>
+      <text x="558" y="92" font-size="9.5" text-anchor="middle" fill="#a26850">#2</text>
+
+      <circle cx="664" cy="114" r="15" fill="#fdf7ef" stroke="#a26850" stroke-width="1.8" />
+      <text x="664" y="118" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">D</text>
+      <text x="664" y="92" font-size="9.5" text-anchor="middle" fill="#a26850">#3</text>
+
+      <circle cx="746" cy="152" r="15" fill="#fdf7ef" stroke="#a26850" stroke-width="1.8" />
+      <text x="746" y="156" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">F</text>
+      <text x="746" y="181" font-size="9.5" text-anchor="middle" fill="#a26850">#4</text>
+
+      <circle cx="664" cy="190" r="15" fill="#ffffff" stroke="#a26850" stroke-width="1.8" />
+      <text x="664" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">E</text>
+      <text x="664" y="218" font-size="9.5" text-anchor="middle" fill="#a26850">#5</text>
+
+      <circle cx="558" cy="190" r="15" fill="#ffffff" stroke="#a26850" stroke-width="1.8" />
+      <text x="558" y="194" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">C</text>
+      <text x="558" y="218" font-size="9.5" text-anchor="middle" fill="#a26850">#6</text>
+
+      <!-- DFS footer -->
+      <rect x="424" y="242" width="340" height="52" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="438" y="263" font-size="11" font-weight="700" fill="#a26850">访问顺序：A → B → D → F → E → C</text>
+      <text x="438" y="282" font-size="10.5" fill="#6b6355">后进先出（LIFO），沿一条分支探到底再回溯</text>
+    </svg>
+  )}
+
+  {kind === "algorithm-decision" && (
+    <svg viewBox="0 0 800 336" class="agsvg-svg" role="img" aria-label="按问题类型选择经典图算法的决策地图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="336" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="336" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Root -->
+      <rect x="24" y="138" width="128" height="60" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="88" y="164" font-size="13.5" font-weight="700" text-anchor="middle" fill="#fffdf8">图算法问题</text>
+      <text x="88" y="184" font-size="10.5" text-anchor="middle" fill="#e6dfd2">按核心目标分流</text>
+
+      <!-- Branch Lines -->
+      <path d="M 152 168 L 182 168 L 182 48 L 210 48" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 182 168 L 182 108 L 210 108" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 182 168 L 210 168" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 182 168 L 182 228 L 210 228" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 182 168 L 182 288 L 210 288" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Row 1: Traversal / Unweighted SP -->
+      <rect x="216" y="24" width="166" height="48" rx="8" fill="#ffffff" stroke="#c8dad1" filter={`url(#${uid}-sh)`} />
+      <text x="299" y="45" font-size="12" font-weight="700" text-anchor="middle" fill="#4a6b5d">可达性与最少边数</text>
+      <text x="299" y="62" font-size="10.5" text-anchor="middle" fill="#6b6355">无权图遍历 / 步数最短</text>
+      <path d="M 382 48 L 414 48" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="420" y="24" width="356" height="48" rx="8" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="436" y="45" font-size="12" font-weight="700" fill="#2e2a24">BFS / DFS</text>
+      <text x="436" y="62" font-size="10.5" fill="#6b6355">时间 O(V + E)；BFS 求无权最短路，DFS 判环与找路径</text>
+
+      <!-- Row 2: Dependency order -->
+      <rect x="216" y="84" width="166" height="48" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="299" y="105" font-size="12" font-weight="700" text-anchor="middle" fill="#8a6b4f">先后依赖排序</text>
+      <text x="299" y="122" font-size="10.5" text-anchor="middle" fill="#6b6355">有向无环图（DAG）</text>
+      <path d="M 382 108 L 414 108" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="420" y="84" width="356" height="48" rx="8" fill="#fffdf8" stroke="#dfd0be" />
+      <text x="436" y="105" font-size="12" font-weight="700" fill="#2e2a24">拓扑排序（Kahn 算法 / DFS 后序）</text>
+      <text x="436" y="122" font-size="10.5" fill="#6b6355">时间 O(V + E)；同时可检测有向图是否存在循环依赖</text>
+
+      <!-- Row 3: Weighted shortest path -->
+      <rect x="216" y="144" width="166" height="48" rx="8" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="299" y="165" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">带权最短路径</text>
+      <text x="299" y="182" font-size="10.5" text-anchor="middle" fill="#6b6355">单源 / 多源最小代价</text>
+      <path d="M 382 168 L 414 168" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="420" y="144" width="356" height="48" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="436" y="165" font-size="12" font-weight="700" fill="#2e2a24">Dijkstra · Bellman-Ford · Floyd-Warshall</text>
+      <text x="436" y="182" font-size="10.5" fill="#6b6355">非负权用 Dijkstra；有负权用 Bellman-Ford；全源用 Floyd</text>
+
+      <!-- Row 4: MST -->
+      <rect x="216" y="204" width="166" height="48" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="299" y="225" font-size="12" font-weight="700" text-anchor="middle" fill="#8a6b4f">最小代价连通全图</text>
+      <text x="299" y="242" font-size="10.5" text-anchor="middle" fill="#6b6355">无向带权连通图</text>
+      <path d="M 382 228 L 414 228" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="420" y="204" width="356" height="48" rx="8" fill="#fffdf8" stroke="#dfd0be" />
+      <text x="436" y="225" font-size="12" font-weight="700" fill="#2e2a24">最小生成树（Kruskal / Prim）</text>
+      <text x="436" y="242" font-size="10.5" fill="#6b6355">稀疏图按边排序用 Kruskal；稠密图按点扩张用 Prim</text>
+
+      <!-- Row 5: Connectivity / SCC -->
+      <rect x="216" y="264" width="166" height="48" rx="8" fill="#ffffff" stroke="#c8dad1" filter={`url(#${uid}-sh)`} />
+      <text x="299" y="285" font-size="12" font-weight="700" text-anchor="middle" fill="#4a6b5d">连通分量与动态合并</text>
+      <text x="299" y="302" font-size="10.5" text-anchor="middle" fill="#6b6355">分组 / 强连通 / 桥与割点</text>
+      <path d="M 382 288 L 414 288" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="420" y="264" width="356" height="48" rx="8" fill="#f3f7f5" stroke="#c8dad1" />
+      <text x="436" y="285" font-size="12" font-weight="700" fill="#2e2a24">并查集（Union-Find）· Tarjan 算法</text>
+      <text x="436" y="302" font-size="10.5" fill="#6b6355">无向图动态判连通首选并查集；有向图强连通分量用 Tarjan</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+</style>

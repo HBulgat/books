@@ -1,0 +1,470 @@
+---
+title: "Tool（工具调用）"
+description: "详拆原生 Tool Calling 机制、OpenAI / Anthropic / Gemini 四套 JSON 协议格式、非原生模型的提示词实现、训练原理与接口设计。"
+pubDate: 2026-12-17
+category: "agent"
+subcategory: "plugin"
+order: 1
+tags: ["Tool", "Function Calling", "OpenAI", "Anthropic", "Gemini"]
+draft: false
+references:
+  - title: "Function calling | OpenAI API"
+    author: "OpenAI"
+    url: "https://developers.openai.com/api/docs/guides/function-calling"
+    note: "OpenAI Responses API 与 Chat Completions API 的工具定义与回传协议参考。"
+  - title: "Tool use with Claude"
+    author: "Anthropic"
+    url: "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview"
+    note: "Anthropic Messages API 的 input_schema、tool_use 与 tool_result 协议规范。"
+  - title: "Generating content - Gemini API"
+    author: "Google"
+    url: "https://aistudio.google.com/api-reference/generate-content"
+    note: "Gemini API 的 functionDeclarations、functionCall 与 functionResponse 格式说明。"
+  - title: "Building effective agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/building-effective-agents"
+    note: "附录中关于面向模型的工具接口设计（ACI）与防呆原则。"
+---
+
+import AgentToolDiagram from "../../components/AgentToolDiagram.astro";
+import ParallelCalls from "../../components/agent/ParallelCalls.astro";
+
+大模型本身只能读写文本（或多模态 Token），没法直接查数据库、跑终端命令或调外部接口。所谓 **Tool（工具调用）**，就是宿主程序和模型之间的一套结构化约定：宿主把可用函数的说明书交给模型，模型只负责输出“想调哪个函数、传什么参数”，真正执行代码并把结果送回去的，始终是宿主程序。
+
+## Tool 调用机制
+
+一次完整的工具调用至少包含两轮模型请求。第一轮宿主把用户问题连同工具的 JSON Schema 一并提交；如果模型判断需要外部信息，就不会直接回答，而是返回一个或多个结构化的工具调用请求（并行调用时一次可能返回多条）。宿主程序根据返回的调用 ID 逐一执行本地函数或远程 API，再把执行结果按对应 ID 填回上下文，发起第二轮请求，让模型基于真实数据生成回复或继续下一轮调用。
+
+<AgentToolDiagram
+  kind="tool-sequence"
+  caption="图 1：宿主程序、大模型 API 与外部工具之间的原生 Tool Calling 时序"
+/>
+
+读下面的协议时，可以先找三处信息：工具怎么声明、调用参数放在哪里、结果怎么和请求对应。
+
+## 主流 API 协议与 JSON 格式
+
+下面统一用同一个 `get_weather(city, unit)` 天气查询函数，对比目前工程里最常用的四套协议：**OpenAI Chat Completions**、**OpenAI Responses**、**Anthropic Messages** 和 **Google Gemini**。
+
+| 协议 | 工具定义字段 | 参数格式 | 结果回传方式 |
+| --- | --- | --- | --- |
+| OpenAI Chat Completions | `tools[].function.parameters` | JSON 字符串（`arguments`） | 独立 `role: "tool"` 消息 + `tool_call_id` |
+| OpenAI Responses | `tools[].parameters`（扁平） | JSON 字符串（`arguments`） | `function_call_output` 项 + `call_id` |
+| Anthropic Messages | `tools[].input_schema` | JSON 对象（`input`） | `user` 内的 `tool_result` 块 + `tool_use_id` |
+| Google Gemini | `tools[].functionDeclarations` | JSON 对象（`args`） | `user` 内的 `functionResponse` + `name`/`id` |
+
+<ParallelCalls />
+
+### OpenAI Chat Completions 协议
+
+这是目前兼容生态最广的协议（多数开源推理引擎如 vLLM、SGLang 和第三方网关默认兼容这套格式）。特点是工具定义套了一层 `function` 对象，模型返回的 `arguments` 是**转义后的 JSON 字符串**，调用方必须自己 `JSON.parse`。
+
+1. 请求体声明工具（`POST /v1/chat/completions`）：
+
+```json
+{
+  "model": "gpt-4o",
+  "messages": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "查询指定城市的实时天气",
+        "strict": true,
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "city": { "type": "string", "description": "城市名称，如 Shanghai" },
+            "unit": { "type": "string", "enum": ["celsius", "fahrenheit"] }
+          },
+          "required": ["city", "unit"],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "tool_choice": "auto"
+}
+```
+
+2. 模型返回的调用意图（`finish_reason` 为 `"tool_calls"`）：
+
+```json
+{
+  "choices": [
+    {
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_9xK2a1",
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Shanghai\",\"unit\":\"celsius\"}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+3. 宿主执行完毕后，把上一轮的 `assistant` 消息和新的 `tool` 消息一起发回：
+
+```json
+{
+  "messages": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call_9xK2a1",
+          "type": "function",
+          "function": {
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Shanghai\",\"unit\":\"celsius\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_9xK2a1",
+      "content": "{\"temp\":22,\"condition\":\"多云\"}"
+    }
+  ]
+}
+```
+
+### OpenAI Responses 协议
+
+Responses API 是 OpenAI 推出的新一代统一接口（`POST /v1/responses`），把原来的 `messages` 改成了事件项列表 `input` / `output`。和 Chat Completions 相比有三处明显改动：工具定义去掉了多余的 `function` 嵌套变成扁平结构；调用请求直接作为 `output` 里的独立项 `type: "function_call"` 出现；回传结果则是 `type: "function_call_output"` 项，通过 `call_id` 关联（如果用了 `previous_response_id`，只需传新增项，不必重传完整历史）。
+
+1. 请求体声明工具：
+
+```json
+{
+  "model": "gpt-5.4",
+  "input": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "get_weather",
+      "description": "查询指定城市的实时天气",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "city": { "type": "string", "description": "城市名称，如 Shanghai" },
+          "unit": { "type": "string", "enum": ["celsius", "fahrenheit"] }
+        },
+        "required": ["city", "unit"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
+```
+
+2. 模型返回的 `output` 项：
+
+```json
+{
+  "id": "resp_01abc",
+  "output": [
+    {
+      "type": "function_call",
+      "id": "fc_01",
+      "call_id": "call_9xK2a1",
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Shanghai\",\"unit\":\"celsius\"}"
+    }
+  ]
+}
+```
+
+3. 宿主回传执行结果（把 `function_call` 项和 `function_call_output` 项追加到 `input`，或结合 `previous_response_id` 仅提交输出项）：
+
+```json
+{
+  "model": "gpt-5.4",
+  "input": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" },
+    {
+      "type": "function_call",
+      "id": "fc_01",
+      "call_id": "call_9xK2a1",
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Shanghai\",\"unit\":\"celsius\"}"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_9xK2a1",
+      "output": "{\"temp\":22,\"condition\":\"多云\"}"
+    }
+  ]
+}
+```
+
+### Anthropic Messages 协议
+
+Anthropic（`POST /v1/messages`）的设计全部围绕**内容块（content blocks）**展开。工具 Schema 字段叫 `input_schema` 而不是 `parameters`；模型返回的 `tool_use` 块里 `input` 直接是原生 JSON 对象，省去二次反序列化；回传结果也没有单独的 `tool` 角色，而是放在一条 `role: "user"` 消息的 `content` 数组里，还自带 `is_error` 布尔字段标记失败。
+
+1. 请求体声明工具：
+
+```json
+{
+  "model": "claude-sonnet-4-6",
+  "max_tokens": 1024,
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "查询指定城市的实时天气",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": { "type": "string", "description": "城市名称，如 Shanghai" },
+          "unit": { "type": "string", "enum": ["celsius", "fahrenheit"] }
+        },
+        "required": ["city"]
+      }
+    }
+  ],
+  "messages": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" }
+  ]
+}
+```
+
+2. 模型返回的 `tool_use` 块（`stop_reason` 为 `"tool_use"`）：
+
+```json
+{
+  "stop_reason": "tool_use",
+  "content": [
+    {
+      "type": "text",
+      "text": "我来查一下上海当前的天气。"
+    },
+    {
+      "type": "tool_use",
+      "id": "toolu_01A09q90qw",
+      "name": "get_weather",
+      "input": {
+        "city": "Shanghai",
+        "unit": "celsius"
+      }
+    }
+  ]
+}
+```
+
+3. 宿主回传 `tool_result` 块（必须紧跟在包含 `tool_use` 的 `assistant` 消息之后）：
+
+```json
+{
+  "messages": [
+    { "role": "user", "content": "上海今天天气怎么样？用摄氏度。" },
+    {
+      "role": "assistant",
+      "content": [
+        { "type": "text", "text": "我来查一下上海当前的天气。" },
+        {
+          "type": "tool_use",
+          "id": "toolu_01A09q90qw",
+          "name": "get_weather",
+          "input": { "city": "Shanghai", "unit": "celsius" }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "toolu_01A09q90qw",
+          "content": "{\"temp\":22,\"condition\":\"多云\"}",
+          "is_error": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+### Google Gemini 协议
+
+Gemini REST API（`POST /v1beta/models/{model}:generateContent`）采用驼峰命名。消息数组叫 `contents`，里面每一项叫 `parts`；自定义函数统一挂在 `tools[].functionDeclarations` 下；模型返回的 `functionCall` 与宿主回传的 `functionResponse` 里的参数和返回值都是直接的 JSON 对象（新版本协议同时支持可选的 `id` 字段，用于区分同一轮内对同一个函数的多次并行调用）。
+
+1. 请求体声明工具：
+
+```json
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [{ "text": "上海今天天气怎么样？用摄氏度。" }]
+    }
+  ],
+  "tools": [
+    {
+      "functionDeclarations": [
+        {
+          "name": "get_weather",
+          "description": "查询指定城市的实时天气",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": { "type": "string", "description": "城市名称，如 Shanghai" },
+              "unit": { "type": "string", "enum": ["celsius", "fahrenheit"] }
+            },
+            "required": ["city"]
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+2. 模型返回的 `functionCall` part：
+
+```json
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "functionCall": {
+              "id": "fc_01",
+              "name": "get_weather",
+              "args": {
+                "city": "Shanghai",
+                "unit": "celsius"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+3. 宿主回传 `functionResponse` part（`role` 为 `"user"`，`response` 为 JSON 对象）：
+
+```json
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [{ "text": "上海今天天气怎么样？用摄氏度。" }]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "id": "fc_01",
+            "name": "get_weather",
+            "args": { "city": "Shanghai", "unit": "celsius" }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "id": "fc_01",
+            "name": "get_weather",
+            "response": {
+              "temp": 22,
+              "condition": "多云"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+做多模型适配层时，写一套内部统一数据结构（`ToolDef` / `ToolCall` / `ToolResult`），只在最边缘的 Provider Adapter 里做字段映射即可，不要让各家协议的 JSON 结构渗透到业务循环里。
+
+## 非原生模型的提示词调用
+
+如果遇到早期开源模型、端侧小模型，或者只暴露了纯文本补全接口的私有部署服务，模型并没有原生的 `tools` 参数，同样可以通过**提示词约定 + 停止词拦截 + 文本解析**实现工具调用。
+
+具体分三步：
+
+1. **把工具清单和输出协议写进 System Prompt**。明确告诉模型有哪些工具、参数结构是什么，以及想调用时必须输出什么格式的标记块。相比裸 JSON，套一层 XML 标签（例如 `<tool_call>...</tool_call>`）更容易用正则稳定提取，即使模型前面先写了几句思考文本也不会干扰解析。
+
+```text
+你可以调用以下工具获取外部信息：
+- get_weather: 查询指定城市实时天气。参数 JSON: {"city": "string", "unit": "celsius|fahrenheit"}
+
+当你需要调用工具时，请严格输出如下格式，然后立刻停止，不要自己编造工具结果：
+<tool_call>
+{"name": "get_weather", "arguments": {"city": "Shanghai", "unit": "celsius"}}
+</tool_call>
+```
+
+2. **配合 `stop`（停止序列）截断输出**。在请求参数里把 `</tool_call>`（或者 ReAct 风格的 `Observation:`）设为停止词。这一点非常关键——没有停止词的话，模型很可能顺着文本惯性自己编出一段假的 `<tool_response>` 接着往下胡说。
+3. **宿主侧解析并回填**。收到输出后提取标签内的 JSON，执行对应函数，再把结果包成 `<tool_response>{"temp": 22, "condition": "多云"}</tool_response>` 作为下一条 `user` 消息发回模型。
+
+这套做法的优点是不挑模型、零协议门槛；缺点也很直接：工具一多，提示词模板会变得冗长；小模型容易在 JSON 里漏引号、多打 Markdown 代码块围栏或幻觉出不存在的参数名。实际落地时，宿主解析层通常需要加上容错（去除多余的 ```` ```json ```` 围栏、宽松 JSON 修复），并在解析失败时把报错提示原样发回让模型重写一次。
+
+## 工具调用的训练原理
+
+原生 Tool Calling 之所以比手写 Prompt 稳定得多，不是因为模型内部多出了一套“代码执行引擎”，而是通过特定的**词表模板、监督微调（SFT）、环境强化学习（RL）**以及可选的**推理期约束解码**联合做出来的。
+
+<AgentToolDiagram
+  kind="tool-training"
+  caption="图 3：原生 Tool Calling 从词表序列化、后训练到推理期约束解码的实现链路"
+/>
+
+在底层，你通过 API 传进去的 `tools` JSON 并不会走什么神秘通道，推理服务端的 Chat Template 依然会把它们序列化成一段特定格式的文本，只是用上了模型词表里预留的**特殊控制 Token**（比如开源模型里常见的 `<|tool_call|>`、`<|tool_response|>` 等）。相比普通文本标记，特殊 Token 不会和用户正文撞车，模型非常容易区分哪里是普通对话、哪里进入了工具调用模式。
+
+训练层面主要靠两步。第一步是 **SFT（监督微调）**：构建大量多轮工具使用轨迹，覆盖单工具调用、并行调用、链式多步调用、参数不全时先向用户追问，以及大量“其实不需要调工具、直接回答即可”的负样本——如果没有负样本，模型会变得过度热衷调工具，连常识问答都要搜一下。第二步是 **环境强化学习（RL）**：把模型放到沙箱或模拟工具环境里真跑，根据格式是否合法、工具是否调对、报错后能否修正参数以及最终任务是否完成来给奖励信号。这也是新一代推理模型遇到报错能自己换参数重试的原因。
+
+到了推理期，如果开启了 OpenAI 或 Anthropic 的 `strict: true`（严格模式），服务端还会额外把你的 JSON Schema 编译成一个文法状态机（Context-Free Grammar / 有限状态自动机）。每生成一个 Token 前，采样器都会把不符合当前 Schema 语法的候选 Token 概率直接置零。模型只要按约束采样，就不可能输出缺括号、错字段名或非法类型的 JSON。
+
+## Tool 接口设计
+
+接口协议调通之后，决定 Agent 能不能把工具用对的，往往是 **Tool Schema 本身的设计质量**。Anthropic 在工程文章里把这层叫做 **ACI（Agent-Computer Interface）**——后端 API 是给人写代码调的，Tool 是给大模型读说明书临时调用的，两者的设计标准不一样。
+
+<AgentToolDiagram
+  kind="tool-aci-compare"
+  caption="图 4：照搬普通后端 API 与面向模型的 ACI 工具设计对比"
+/>
+
+照着图 4，有三条经验在实战里最立竿见影：
+
+1. **把模型容易猜错的东西做成硬约束**。能用 `enum` 枚举就不要给宽泛的 `string`；日期、文件路径、单位这类容易有歧义的参数，直接在 `description` 里写清格式和例子（例如 `YYYY-MM-DD`、`仓库根目录起的相对路径`）。更重要的是，如果 `user_id`、`tenant_id` 或当前工作目录是宿主程序本来就知道的，就直接从代码上下文注入，不要暴露在 Schema 里让模型自己传——既省 Token 又防越权。
+2. **控制工具数量与粒度**。不要把一个微服务的 80 个 REST 接口原封不动全注册成 Tool。工具一多，光 Schema 就会吃掉上万 Token，而且相似接口之间极易让模型选错。高频连用的几个细粒度操作（比如先查用户 ID 再查订单列表）通常值得合并成一个语义完整的复合工具；确实需要接入上百个工具时，采用按需检索（Tool Search）或分阶段暴露，而不是一次性全塞进上下文。
+3. **写好使用边界，而不只是功能复述**。在 `description` 里补一句“什么情况下用它、什么情况下不要用它”，比多写三句废话管用得多。比如同时提供 `grep_search` 和 `semantic_search` 时，写明“已知精确符号名或报错字符串时用 `grep_search`，模糊概念查找时再用 `semantic_search`”。
+
+## 返回值与工程实践
+
+工具执行完之后，返回值会原封不动进入下一轮上下文，这里最容易踩三个工程坑。
+
+首先是**返回值膨胀**。查一次数据库返回 500 行记录，或者抓一个网页把整段 HTML 和导航栏全塞回 `tool_result`，一两轮就能把上下文灌满，不仅 Token 账单暴涨，还会把真正关键的几行信息埋在噪声里。工具层应该主动裁剪字段，只保留模型决策需要的内容，超长输出强制截断并附带翻页提示（例如“共匹配 142 条，当前显示前 15 条，传入 `offset=15` 查看后续”）。
+
+其次是**把报错写成可操作指令**。不要把裸的 `500 Internal Server Error` 或几十行框架堆栈直接抛给模型。捕获已知错误后，把原因和修正方式用一两句话返回（例如 `参数错误：start_date 晚于 end_date，请调整日期范围后重试`），模型通常下一轮就能自己修好。
+
+最后是**宿主侧的兜底校验与幂等保护**。即使开启了原生 Tool Calling，宿主执行工具前仍然要做完整的参数校验、权限分级和超时控制；对于发邮件、扣款、写库、删文件这类带副作用的工具，必须做好幂等键设计并在 Harness 层拦截审批。模型输出只是建议，安全边界永远只能守在代码这一侧。

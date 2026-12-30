@@ -1,0 +1,351 @@
+---
+interface Props {
+  kind: "agent-loop" | "llm-vs-workflow-vs-agent" | "agent-scenario-matrix" | "agent-selection";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `agintro-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "agent-loop" && (
+    <svg viewBox="0 0 800 310" class="agsvg-svg" role="img" aria-label="Agent 感知、决策、执行与反馈闭环示意图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="310" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="310" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Input Goal -->
+      <rect x="24" y="88" width="118" height="72" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="83" y="119" font-size="13.5" font-weight="700" text-anchor="middle" fill="#2e2a24">任务目标</text>
+      <text x="83" y="140" font-size="11" text-anchor="middle" fill="#6b6355">User Goal</text>
+
+      <path d="M 142 124 L 182 124" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Loop Boundary -->
+      <rect x="188" y="24" width="446" height="262" rx="14" fill="#fffdf8" stroke="#d9bda9" stroke-dasharray="6 4" />
+      <rect x="206" y="38" width="136" height="22" rx="11" fill="#f3e5d8" />
+      <text x="274" y="53" font-size="11" font-weight="700" text-anchor="middle" fill="#a26850">动态执行循环（Loop）</text>
+
+      <!-- LLM Brain -->
+      <rect x="210" y="84" width="152" height="80" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="286" y="116" font-size="14" font-weight="700" text-anchor="middle" fill="#fffdf8">LLM 决策</text>
+      <text x="286" y="138" font-size="11" text-anchor="middle" fill="#e6dfd2">结合上下文决定下一步</text>
+
+      <!-- Action Arrow -->
+      <path d="M 362 124 L 434 124" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="370" y="98" width="56" height="20" rx="10" fill="#f2e9dd" />
+      <text x="398" y="112" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">Action</text>
+
+      <!-- Tools & Environment -->
+      <rect x="440" y="84" width="172" height="80" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="440" y="84" width="4" height="80" rx="2" fill="#8a6b4f" />
+      <text x="528" y="116" font-size="13.5" font-weight="700" text-anchor="middle" fill="#2e2a24">工具与外部环境</text>
+      <text x="528" y="138" font-size="11" text-anchor="middle" fill="#6b6355">文件 / 终端 / 数据库 / API</text>
+
+      <!-- Feedback Arrow -->
+      <path d="M 526 164 L 526 226 L 286 226 L 286 170" fill="none" stroke="#a26850" stroke-width="1.8" class="agsvg-flow" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="316" y="206" width="180" height="38" rx="8" fill="#fdf7ef" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="406" y="223" font-size="11.5" font-weight="700" text-anchor="middle" fill="#a26850">Observation（真实反馈）</text>
+      <text x="406" y="238" font-size="10" text-anchor="middle" fill="#6b6355">返回结果 / 报错信息写回上下文</text>
+
+      <!-- Final Output -->
+      <path d="M 634 124 L 664 124" fill="none" stroke="#4a4038" stroke-width="1.8" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="670" y="88" width="108" height="72" rx="10" fill="#8a6b4f" filter={`url(#${uid}-sh)`} />
+      <text x="724" y="119" font-size="13.5" font-weight="700" text-anchor="middle" fill="#fffdf8">最终结果</text>
+      <text x="724" y="140" font-size="11" text-anchor="middle" fill="#f5efe3">条件满足退出</text>
+    </svg>
+  )}
+
+  {kind === "llm-vs-workflow-vs-agent" && (
+    <svg viewBox="0 0 800 374" class="agsvg-svg" role="img" aria-label="Chatbot、Workflow 与 Agent 控制流对比图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.05" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="374" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="374" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Row 1: Chatbot -->
+      <rect x="20" y="18" width="760" height="102" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <rect x="36" y="51" width="124" height="36" rx="8" fill="#f1ece1" />
+      <text x="98" y="74" font-size="12.5" font-weight="700" text-anchor="middle" fill="#2e2a24">Chatbot</text>
+
+      <rect x="190" y="34" width="108" height="44" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="244" y="53" font-size="12" font-weight="700" text-anchor="middle" fill="#2e2a24">用户提问</text>
+      <text x="244" y="69" font-size="10.5" text-anchor="middle" fill="#6b6355">手动给上下文</text>
+
+      <path d="M 298 48 L 368 48" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 374 64 L 304 64" fill="none" stroke="#6b6355" stroke-width="1.5" stroke-dasharray="4 3" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="374" y="34" width="120" height="44" rx="8" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="434" y="53" font-size="12.5" font-weight="700" text-anchor="middle" fill="#fffdf8">LLM 文本回复</text>
+      <text x="434" y="69" font-size="10.5" text-anchor="middle" fill="#e6dfd2">不直接操作外部</text>
+
+      <rect x="518" y="34" width="104" height="44" rx="8" fill="#f5f0e6" stroke="#ded6c8" />
+      <text x="570" y="53" font-size="11.5" font-weight="600" text-anchor="middle" fill="#6b6355">人工验证执行</text>
+      <text x="570" y="69" font-size="10.5" text-anchor="middle" fill="#9a9183">再复制结果追问</text>
+      <path d="M 494 56 L 512 56" fill="none" stroke="#6b6355" stroke-width="1.4" stroke-dasharray="3 3" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <text x="406" y="102" font-size="10.5" text-anchor="middle" fill="#6b6355">多轮对话由人一步步推进，不主动执行外部动作</text>
+
+      <text x="644" y="62" font-size="11.5" font-weight="700" fill="#6b6355">人控制流程</text>
+      <text x="644" y="81" font-size="11" fill="#9a9183">纯对话交互</text>
+
+      <!-- Row 2: Workflow -->
+      <rect x="20" y="132" width="760" height="96" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+      <rect x="36" y="162" width="124" height="36" rx="8" fill="#f0e9dd" />
+      <text x="98" y="185" font-size="12.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">Workflow</text>
+
+      <rect x="190" y="158" width="92" height="44" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="236" y="177" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">Step 1</text>
+      <text x="236" y="193" font-size="10.5" text-anchor="middle" fill="#6b6355">固定检索</text>
+      <path d="M 282 180 L 308 180" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="314" y="158" width="102" height="44" rx="8" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="365" y="177" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">Step 2</text>
+      <text x="365" y="193" font-size="10.5" text-anchor="middle" fill="#e6dfd2">LLM 生成</text>
+      <path d="M 416 180 L 442 180" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="448" y="158" width="92" height="44" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="494" y="177" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">Step 3</text>
+      <text x="494" y="193" font-size="10.5" text-anchor="middle" fill="#6b6355">格式校验</text>
+      <path d="M 540 180 L 566 180" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="572" y="160" width="54" height="40" rx="8" fill="#8a6b4f" />
+      <text x="599" y="184" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">输出</text>
+
+      <text x="644" y="174" font-size="11.5" font-weight="700" fill="#8a6b4f">代码控制路径</text>
+      <text x="644" y="193" font-size="11" fill="#6b6355">步骤写死，稳定可控</text>
+
+      <!-- Row 3: Agent -->
+      <rect x="20" y="240" width="760" height="116" rx="10" fill="#fffdf8" stroke="#d9bda9" />
+      <rect x="36" y="280" width="124" height="36" rx="8" fill="#f3e5d8" />
+      <text x="98" y="303" font-size="12.5" font-weight="700" text-anchor="middle" fill="#a26850">Agent</text>
+
+      <rect x="190" y="274" width="76" height="44" rx="8" fill="#ffffff" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <text x="228" y="301" font-size="12" text-anchor="middle" fill="#2e2a24">目标</text>
+      <path d="M 266 296 L 292 296" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Dynamic box -->
+      <rect x="298" y="254" width="246" height="88" rx="10" fill="#fdf7ef" stroke="#d9bda9" stroke-dasharray="5 3" />
+      <rect x="314" y="268" width="84" height="40" rx="8" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="356" y="292" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">LLM 决策</text>
+
+      <path d="M 398 282 L 436 282" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 442 298 L 404 298" fill="none" stroke="#a26850" stroke-width="1.5" class="agsvg-flow" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <rect x="442" y="268" width="86" height="40" rx="8" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="485" y="292" font-size="12" font-weight="700" text-anchor="middle" fill="#a26850">工具 / 环境</text>
+      <text x="421" y="330" font-size="10.5" font-weight="600" text-anchor="middle" fill="#a26850">根据反馈自主循环 N 轮</text>
+
+      <path d="M 544 296 L 566 296" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <rect x="572" y="276" width="54" height="40" rx="8" fill="#a26850" />
+      <text x="599" y="300" font-size="11.5" font-weight="700" text-anchor="middle" fill="#fffdf8">输出</text>
+
+      <text x="644" y="290" font-size="11.5" font-weight="700" fill="#a26850">模型控制路径</text>
+      <text x="644" y="309" font-size="11" fill="#6b6355">动态选工具，灵活但贵</text>
+    </svg>
+  )}
+
+  {kind === "agent-scenario-matrix" && (
+    <svg viewBox="0 0 800 340" class="agsvg-svg" role="img" aria-label="Agent 场景适配矩阵：反馈清晰度与错误可逆性">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="340" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="340" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Y Axis -->
+      <line x1="88" y1="286" x2="88" y2="30" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <text x="46" y="76" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">高可逆</text>
+      <text x="46" y="94" font-size="10.5" text-anchor="middle" fill="#6b6355">出错好回滚</text>
+      <text x="46" y="230" font-size="11.5" font-weight="700" text-anchor="middle" fill="#a26850">低可逆</text>
+      <text x="46" y="248" font-size="10.5" text-anchor="middle" fill="#6b6355">出错代价高</text>
+
+      <!-- X Axis -->
+      <line x1="88" y1="286" x2="764" y2="286" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <text x="256" y="312" font-size="11.5" font-weight="600" text-anchor="middle" fill="#6b6355">环境反馈弱（主观判断为主）</text>
+      <text x="594" y="312" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">环境反馈强（编译 / 单测 / 规则校验）</text>
+
+      <!-- Quadrant Dividers -->
+      <line x1="426" y1="36" x2="426" y2="286" stroke="#cfc5b4" stroke-width="1.2" stroke-dasharray="5 4" />
+      <line x1="88" y1="162" x2="758" y2="162" stroke="#cfc5b4" stroke-width="1.2" stroke-dasharray="5 4" />
+
+      <!-- Top-Left: High Reversible + Weak Feedback -->
+      <rect x="104" y="44" width="306" height="104" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="120" y="58" width="118" height="20" rx="10" fill="#f0e9dd" />
+      <text x="179" y="72" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">适合调研与初稿</text>
+      <text x="120" y="102" font-size="12.5" font-weight="700" fill="#2e2a24">跨源深度调研（Deep Research）</text>
+      <text x="120" y="124" font-size="11.5" fill="#6b6355">资料汇总、周报与邮件草稿，最后人工审阅</text>
+
+      <!-- Top-Right: High Reversible + Strong Feedback -->
+      <rect x="442" y="44" width="310" height="104" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="458" y="58" width="124" height="20" rx="10" fill="#a26850" />
+      <text x="520" y="72" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">最适合自主循环</text>
+      <text x="458" y="102" font-size="12.5" font-weight="700" fill="#2e2a24">软件研发与排错（Coding Agent）</text>
+      <text x="458" y="124" font-size="11.5" fill="#6b6355">单测和编译器给硬反馈，Git 随时回滚</text>
+
+      <!-- Bottom-Left: Low Reversible + Weak Feedback -->
+      <rect x="104" y="176" width="306" height="96" rx="10" fill="#f5f0e6" stroke="#ded6c8" />
+      <rect x="120" y="190" width="118" height="20" rx="10" fill="#e6dfd2" />
+      <text x="179" y="204" font-size="10.5" font-weight="700" text-anchor="middle" fill="#6b6355">暂不适合放手</text>
+      <text x="120" y="232" font-size="12.5" font-weight="700" fill="#2e2a24">无明确标准的开放决策</text>
+      <text x="120" y="254" font-size="11.5" fill="#6b6355">高风险战略判断、脆弱长链路 GUI 提交</text>
+
+      <!-- Bottom-Right: Low Reversible + Strong Feedback -->
+      <rect x="442" y="176" width="310" height="96" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="458" y="190" width="136" height="20" rx="10" fill="#f3e5d8" />
+      <text x="526" y="204" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">草稿自动 + 人工审批</text>
+      <text x="458" y="232" font-size="12.5" font-weight="700" fill="#2e2a24">高危写操作与对外交互</text>
+      <text x="458" y="254" font-size="11.5" fill="#6b6355">改生产库、发外部邮件、权限与资金操作</text>
+    </svg>
+  )}
+
+  {kind === "agent-selection" && (
+    <svg viewBox="0 0 800 280" class="agsvg-svg" role="img" aria-label="从确定性代码到 Agent 的技术选型路径图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="280" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="280" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Step 1 -->
+      <rect x="24" y="34" width="168" height="114" rx="10" fill="#fffdf8" stroke="#ded6c8" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="48" width="52" height="18" rx="9" fill="#f1ece1" />
+      <text x="64" y="61" font-size="10" font-weight="700" text-anchor="middle" fill="#6b6355">LEVEL 1</text>
+      <text x="38" y="88" font-size="13.5" font-weight="700" fill="#2e2a24">普通代码</text>
+      <text x="38" y="110" font-size="11" fill="#6b6355">规则明确、逻辑固定</text>
+      <text x="38" y="128" font-size="11" fill="#6b6355">不需要引入大模型</text>
+
+      <path d="M 192 91 L 214 91" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Step 2 -->
+      <rect x="220" y="34" width="168" height="114" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="234" y="48" width="52" height="18" rx="9" fill="#f0e9dd" />
+      <text x="260" y="61" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">LEVEL 2</text>
+      <text x="234" y="88" font-size="13.5" font-weight="700" fill="#2e2a24">Chatbot / RAG</text>
+      <text x="234" y="110" font-size="11" fill="#6b6355">问答、总结或知识检索</text>
+      <text x="234" y="128" font-size="11" fill="#6b6355">不需要自动操作外部</text>
+
+      <path d="M 388 91 L 410 91" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Step 3 -->
+      <rect x="416" y="34" width="168" height="114" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="430" y="48" width="52" height="18" rx="9" fill="#f0e9dd" />
+      <text x="456" y="61" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">LEVEL 3</text>
+      <text x="430" y="88" font-size="13.5" font-weight="700" fill="#2e2a24">Workflow</text>
+      <text x="430" y="110" font-size="11" fill="#6b6355">多步骤但分支可穷举</text>
+      <text x="430" y="128" font-size="11" fill="#6b6355">优先稳定与低成本</text>
+
+      <path d="M 584 91 L 606 91" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Step 4 -->
+      <rect x="612" y="34" width="164" height="114" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="626" y="48" width="52" height="18" rx="9" fill="#a26850" />
+      <text x="652" y="61" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">LEVEL 4</text>
+      <text x="626" y="88" font-size="13.5" font-weight="700" fill="#a26850">Agent 循环</text>
+      <text x="626" y="110" font-size="11" fill="#2e2a24">步骤无法提前写死</text>
+      <text x="626" y="128" font-size="11" fill="#2e2a24">环境能给明确反馈</text>
+
+      <!-- Bottom Cost/Risk Bar -->
+      <rect x="24" y="176" width="752" height="78" rx="10" fill="#fffdf8" stroke="#e6dfd2" />
+      <text x="44" y="202" font-size="12" font-weight="700" fill="#2e2a24">复杂度与代价变化方向</text>
+      <line x1="200" y1="198" x2="740" y2="198" stroke="#a26850" stroke-width="2" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <text x="44" y="232" font-size="11.5" fill="#8a6b4f">确定性高 · 延迟低 · 易排查</text>
+      <text x="400" y="232" font-size="11.5" text-anchor="middle" fill="#6b6355">按需逐级上探，优先最简方案</text>
+      <text x="756" y="232" font-size="11.5" font-weight="600" text-anchor="end" fill="#a26850">错误累积 · Token 飙升 · 难复现</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  .agsvg-flow {
+    stroke-dasharray: 6 5;
+    animation: agintro-dash 1.2s linear infinite;
+  }
+
+  @keyframes agintro-dash {
+    to {
+      stroke-dashoffset: -22;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .agsvg-flow {
+      animation: none;
+    }
+  }
+</style>

@@ -1,0 +1,230 @@
+---
+title: "Memory（记忆系统）"
+description: "厘清 Agent 长期记忆的分类与边界，对比纯文件、向量抽取与分层图谱三种架构，并给出冲突合并、混合检索实战代码与评测方法。"
+pubDate: 2026-12-17
+category: "agent"
+subcategory: "plugin"
+order: 4
+tags: ["Memory", "MemGPT", "Mem0", "LongMemEval"]
+draft: false
+references:
+  - title: "MemGPT: Towards LLMs as Operating Systems"
+    author: "Charles Packer et al."
+    url: "https://arxiv.org/abs/2310.08560"
+    note: "提出仿操作系统内存分层（Main Context / Recall / Archival）让模型自主换页管理记忆。"
+  - title: "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory"
+    author: "Prateek Chhikara et al."
+    url: "https://arxiv.org/abs/2504.19413"
+    note: "系统阐述对话事实抽取、冲突更新（ADD/UPDATE/DELETE）与图谱扩展管线。"
+  - title: "LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory"
+    author: "Di Wu et al. (ICLR 2025)"
+    url: "https://arxiv.org/abs/2410.10813"
+    note: "覆盖跨会话检索、事实更新、时间线推理与未知拒答的长程记忆评测基准。"
+  - title: "How Claude remembers your project"
+    author: "Anthropic (Claude Code Docs)"
+    url: "https://code.claude.com/docs/en/memory"
+    note: "基于本地 Markdown 文件与 MEMORY.md 索引上限的轻量级自动记忆机制。"
+---
+
+import AgentMemoryDiagram from "../../components/AgentMemoryDiagram.astro";
+import MemoryScore from "../../components/agent/MemoryScore.astro";
+
+大语言模型推理本身是无状态的。哪怕窗口扩到几十万甚至上百万 Token，关掉会话重开一个窗口，Agent 还是会忘记你上周强调过的代码规范、项目里那个绕不开的环境坑，或者你昨天刚改掉的技术选型。**Memory（记忆系统）**要解决的不是“把聊天记录原封不动全存下来”，而是让 Agent 在跨会话的长期交互里，能持续沉淀有效事实、及时覆盖过时信息，并在需要时只把最相关的几条拉回上下文。
+
+## Memory 分类与边界
+
+工程上经常把 Context、Memory 和 RAG 混着叫，但三者在生命周期和数据读写方式上完全不同。
+
+<AgentMemoryDiagram
+  kind="memory-taxonomy"
+  caption="图 1：短期工作记忆（Context）、三类长期记忆（Memory）与外部静态知识库（RAG）的边界"
+/>
+
+先区分**短期工作记忆**和**长期记忆**。短期工作记忆就是当前请求里的 **Context 窗口**，类比计算机的内存（RAM）——推理时模型直接可见，窗口快满就得裁剪压缩，会话结束即释放。长期记忆落在窗口之外的持久化存储里，按内容性质通常拆成三类（借鉴了认知心理学划分）：
+
+- **语义记忆（Semantic Memory）**：相对稳定的事实与偏好，比如“后端统一用 Go 1.23”“回答里不要用 emoji”“项目使用 PostgreSQL 而不是 MySQL”。
+- **情景记忆（Episodic Memory）**：带时间线的历史事件和过往任务轨迹，比如“上周排查线上 OOM 是连接池泄漏导致的，最后靠升级驱动解决”。
+- **程序性记忆（Procedural Memory）**：从反复纠错里总结出来的操作步骤和避坑规则，比如“改完数据库 Schema 后必须先跑一遍 `sqlc generate` 再跑单测”。在实际产品里，稳定的程序性记忆沉淀成熟后，往往会直接晋升成 `Skill` 或写入 `CLAUDE.md`。
+
+再区分 **Memory 和 RAG**。虽然两者底层经常都用向量检索，但 RAG 面向的是大规模**静态或外部公共资料**（产品文档、API 手册、代码仓库），由离线流水线切块建索引，Agent 只读不改；Memory 面向的是**随每次对话动态演化的私有状态**，核心难点不在“查文档”，而在“决定哪句话值得记、新事实和旧事实矛盾时怎么覆写、过期的记忆什么时候失效”。
+
+## 主流记忆架构对比
+
+目前落地在生产环境里的记忆方案，大致收敛到三条技术路线，复杂程度从低到高差异很大。
+
+<AgentMemoryDiagram
+  kind="memory-architectures"
+  caption="图 2：纯文件 Markdown、抽取加向量库、分层自管理与时序图谱三种主流架构对比"
+/>
+
+| 架构路线 | 典型代表 | 核心优点 | 主要局限 | 适用场景 |
+| --- | --- | --- | --- | --- |
+| 纯文件 / Markdown | Claude Code `MEMORY.md` | 零数据库运维，人类可直接翻看修改 | 条目超几百条后难精确召回 | Coding Agent、本地个人助理 |
+| 异步抽取 + 向量库 | Mem0 等记忆服务 | 支持海量多用户，自动去重省 Token | 抽取模型可能漏细节或误删旧事实 | 多租户客服、陪伴/通用 SaaS |
+| 分层自管理 / 时序图谱 | MemGPT (Letta)、Graphiti | 擅长多跳实体关系与时间线变更推理 | 链路重、写入延迟与调优成本高 | 长周期复杂项目、强时序知识库 |
+
+**第一条路线是纯文件 / Markdown**。这是近两年在本地 Coding Agent 里反转呼声最高的方案——不需要起任何向量数据库，直接把记忆写成项目或用户目录下的 Markdown 文件。比如 Claude Code 的 Auto Memory 机制，每次会话启动只加载 `MEMORY.md` 的前 200 行（或 25KB）作为目录索引，具体主题的笔记拆分在独立 `.md` 文件里，模型需要时自己用文件工具按需读或 `grep` 搜索。这套做法最大的优势是**完全透明**：记错了、过期了，开发者打开编辑器改两行就行，还能跟着仓库进 Git 版本管理。
+
+**第二条路线是异步抽取 + 向量库**（以 Mem0 论文架构为代表）。当产品面对成千上万的终端用户、每个用户有几百轮对话时，单靠几份 Markdown 撑不住。做法是在每轮对话结束后异步跑一个小模型做两步处理：第一步从对话里抽取出脱敏、去寒暄的原子事实；第二步用向量检索捞出该用户最相似的 Top-K 旧记忆，再让模型裁决执行 `ADD`（新增）、`UPDATE`（更新覆盖）、`DELETE`（作废）还是 `NOOP`（重复跳过）。用户下次提问时，只按相关性召回几条注入上下文，大幅压低 Token 开销。
+
+**第三条路线是分层自管理与时序图谱**。MemGPT（现 Letta）最早把操作系统的虚拟内存思路搬进了 Agent：把上下文比作 RAM，把外部全量对话和归档库比作硬盘，直接给模型提供 `core_memory_replace`、`archival_memory_search` 等工具，让模型自己决定把什么内容“换页”进主上下文。而面向强时间线场景（例如“用户去年在北京工作，今年 3 月搬到了上海”），纯文本向量检索极易同时捞出两条互相矛盾的句子，引入**时序知识图谱**（给每条关系边打上 `valid_from` 和 `valid_to` 有效区间，覆盖旧事实时只关闭旧边而不物理删除）才能把时间线理顺。
+
+选型上遵循最简原则：单用户或单仓库的本地 Agent，优先用 Markdown 索引 + 文件检索；多用户高并发应用再上异步抽取 + 关系/向量混合库；确实存在大量跨实体多跳和时间线追溯需求，再引入图谱。
+
+## 记忆写入与检索管线实战
+
+无论底层用 SQLite、PostgreSQL（`pgvector`）还是专用记忆服务，一套能稳定跑在线上的记忆模块，核心都要解决**写入冲突裁决**和**带时间衰减的混合检索**两件事。
+
+<AgentMemoryDiagram
+  kind="memory-pipeline"
+  caption="图 3：记忆写入时的冲突裁决归档通道与请求期作用域隔离混合召回通道"
+/>
+
+下面给出一份零外部依赖、可直接运行的 Python 核心实现，用 SQLite 存储记忆条目，演示三个关键工程细节：
+
+1. **严格的作用域隔离（`scope_id`）**：每条记忆绑定 `user_id:project_id`，查询强制带 `WHERE scope_id = ? AND status = 'active'`，杜绝跨用户或跨项目串记忆。
+2. **版本化覆盖而非物理覆盖**：触发 `UPDATE` 时，把旧记录状态置为 `superseded` 并记录 `valid_to` 时间，再插入新记录；出了错随时可回溯，也能保留历史审计链路。
+3. **语义相似度 + 关键词命中 + 指数时间衰减的混合排序 + 最低分截断**：防止把半年前一条毫不相干的低分记忆硬塞进当前上下文。
+
+```python
+import json
+import math
+import sqlite3
+import time
+from dataclasses import dataclass
+
+@dataclass
+class MemoryItem:
+    id: int
+    content: str
+    memory_type: str
+    importance: float
+    updated_at: float
+
+class MemoryStore:
+    def __init__(self, db_path: str = ":memory:"):
+        self.conn = sqlite3.connect(db_path)
+        self.conn.execute("""
+            CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                scope_id TEXT NOT NULL,
+                memory_type TEXT NOT NULL,
+                content TEXT NOT NULL,
+                embedding TEXT NOT NULL,
+                importance REAL DEFAULT 0.5,
+                status TEXT DEFAULT 'active',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL,
+                valid_to REAL
+            )
+        """)
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_scope_status ON memories(scope_id, status)"
+        )
+
+    @staticmethod
+    def _cosine(a: list[float], b: list[float]) -> float:
+        dot = sum(x * y for x, y in zip(a, b))
+        na = math.sqrt(sum(x * x for x in a))
+        nb = math.sqrt(sum(y * y for y in b))
+        return dot / (na * nb) if na and nb else 0.0
+
+    def reconcile_write(
+        self,
+        scope_id: str,
+        candidate_text: str,
+        candidate_vec: list[float],
+        memory_type: str,
+        action: str,
+        target_id: int | None = None,
+        importance: float = 0.6,
+    ) -> str:
+        """
+        根据上游 LLM 裁决结果执行 ADD / UPDATE / DELETE / NOOP。
+        UPDATE 和 DELETE 采用软失效（标 valid_to），保留历史可追溯性。
+        """
+        now = time.time()
+        if action == "NOOP":
+            return "skipped"
+
+        if action in ("UPDATE", "DELETE") and target_id is not None:
+            self.conn.execute(
+                """
+                UPDATE memories
+                SET status = 'superseded', valid_to = ?, updated_at = ?
+                WHERE id = ? AND scope_id = ? AND status = 'active'
+                """,
+                (now, now, target_id, scope_id),
+            )
+
+        if action in ("ADD", "UPDATE"):
+            self.conn.execute(
+                """
+                INSERT INTO memories
+                (scope_id, memory_type, content, embedding, importance, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+                """,
+                (scope_id, memory_type, candidate_text, json.dumps(candidate_vec), importance, now, now),
+            )
+
+        self.conn.commit()
+        return action.lower()
+
+    def search(
+        self,
+        scope_id: str,
+        query_text: str,
+        query_vec: list[float],
+        top_k: int = 5,
+        min_score: float = 0.45,
+        half_life_days: float = 30.0,
+    ) -> list[tuple[float, MemoryItem]]:
+        """混合打分：语义相似度 + 关键词命中 + 时间衰减 + 重要度，低于阈值直接丢弃。"""
+        now = time.time()
+        rows = self.conn.execute(
+            """
+            SELECT id, content, memory_type, embedding, importance, updated_at
+            FROM memories
+            WHERE scope_id = ? AND status = 'active'
+            """,
+            (scope_id,),
+        ).fetchall()
+
+        query_terms = [t.lower() for t in query_text.split() if len(t) > 1]
+        scored: list[tuple[float, MemoryItem]] = []
+
+        for row_id, content, mtype, emb_json, importance, updated_at in rows:
+            sim = self._cosine(query_vec, json.loads(emb_json))
+            # 简单词面加权，弥补向量对精确专有名词、报错码、ID 召回弱的短板
+            lexical_hit = 1.0 if any(t in content.lower() for t in query_terms) else 0.0
+            age_days = max(0.0, (now - updated_at) / 86400.0)
+            recency = math.exp(-math.log(2) * age_days / half_life_days)
+
+            final_score = 0.60 * sim + 0.15 * lexical_hit + 0.15 * recency + 0.10 * importance
+            if final_score >= min_score:
+                scored.append((round(final_score, 4), MemoryItem(row_id, content, mtype, importance, updated_at)))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return scored[:top_k]
+```
+
+<MemoryScore />
+
+真正把召回的记忆拼进 Prompt 时，建议每条都带上明确的时间戳，例如 `[2026-11-08] 项目后端迁移至 Go 1.23`，并提醒模型“记忆只是过往记录，如果和当前用户本轮明确说的内容冲突，以本轮用户输入为准”。
+
+## 工程坑与记忆评测
+
+在线上运行记忆系统，最头疼的往往不是“存不进去”，而是**记错之后反复害人**。下面四个坑几乎所有团队都会遇到：
+
+1. **记忆污染（Memory Poisoning）与自我强化**。如果某次对话里模型产生了幻觉、给出了错误的排查结论，或者误把用户随口举的一个测试例子当成了长期偏好写进库里，后续每次新会话都会把这条错误记忆重新召回，导致错误永久固化。缓解手段是**只从用户明确陈述或工具已验证的事实中抽取记忆**，绝不把模型未经验证的猜测存成长期事实；重要记忆还应提供给用户可见、可删的入口。
+2. **过度召回干扰当前任务**。不设 `min_score` 阈值、每次请求固定塞 10 条 Top-K 记忆，结果用户今天只是问个无关的语法问题，上下文里却混进来一堆上个月的业务背景，反而把模型带偏。召回原则是**宁缺毋滥**，分数不够直接一条都不注入。
+3. **只记结论不记更新，导致新旧事实打架**。用户三个月前说“我们准备用 MySQL”，上个月改成“已经全量切到 PostgreSQL 了”。如果写入管线只做 `INSERT` 不做冲突裁决，向量检索会把两句话一起捞出来，模型只能猜一个。必须在写入期做 `UPDATE` 归档，并在检索结果里保留时间信息。
+4. **多租户与隐私边界泄漏**。绝对不能在多个用户之间共享同一个未过滤的向量索引，同时要避免在未获得明确授权的情况下自动提取密码、密钥、敏感个人身份信息写入明文记忆库。
+
+如果要量化验证记忆模块到底好不好用，不要只测“我告诉你我叫张三，新开一轮问你我叫什么”这种单跳送分题。可以参考 ICLR 2025 的 **LongMemEval**（以及 LoCoMo）思路，至少覆盖五个维度的合成长对话用例：
+
+- **单点与多会话综合召回**：事实分散在 20–40 个不同会话里，测试跨会话拼装信息的能力（例如统计过去几次会话里提到的全部待办开销）。
+- **知识更新与矛盾覆盖**：先在前序会话注入旧事实，后续会话明确修正，测系统能否准确按最新事实回答，而不是被旧记忆带偏。
+- **时序推理**：测试“上周三之前用的是哪个版本”“按时间顺序排一下几次架构变更”这类依赖时间戳和发生顺序的问题。
+- **未知拒答（Abstention）**：故意问一个历史会话里从未提过的细节，检验模型是老实说“记录里没有”，还是借着召回来的擦边记忆开始一本正经地编造。
+- **读取准确率与成本开销**：LongMemEval 的实验里有一个很实在的发现——即使检索器 100% 召回了正确记忆，模型在杂乱的文本里“读漏或读错”依然很常见；把召回的记忆整理成带日期的结构化短条目，往往比堆整段原始聊天记录更能提升最终准确率，同时把 Token 消耗压低一个数量级。

@@ -1,7 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { categories, getCategory } from "../utils/categories";
+import { categories, getCategory, getSubcategory } from "../utils/categories";
 import { siteBase } from "../utils/site";
 
 const base = siteBase;
@@ -10,6 +10,11 @@ const articles = (await getCollection("articles", ({ data }) => !data.draft))
 
 const recentArticles = articles.slice(0, 6);
 const countByCategory = (id: string) => articles.filter((article) => article.data.category === id).length;
+const countBySubcategory = (categoryId: string, subId: string) =>
+  articles.filter((article) => article.data.category === categoryId && article.data.subcategory === subId).length;
+
+const totalSubcategories = categories.reduce((sum, cat) => sum + (cat.subcategories?.length ?? 0), 0);
+const primaryCategory = categories.length === 1 && categories[0].subcategories?.length ? categories[0] : undefined;
 
 const formatDate = (date: Date) =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
@@ -25,28 +30,45 @@ const formatDate = (date: Date) =>
       <div class="cover-body">
         <p class="intro-eyebrow">Reading Notes</p>
         <h1>把想明白的事，<br />慢慢写下来。</h1>
-        <p class="intro-lede">关于 C 语言、大语言模型、Agent 与数据库的阅读笔记。<br />每一篇都尽量写清楚「为什么」。</p>
+        <p class="intro-lede">先从 Agent 专题开始，把原理、结构与工程细节拆开写清楚。<br />少说空话，每篇聚焦一个具体问题。</p>
       </div>
       <div class="cover-bottom">
         <div class="cover-stat"><strong>{articles.length}</strong><span>篇文章</span></div>
-        <div class="cover-stat"><strong>{categories.length}</strong><span>个主题</span></div>
+        <div class="cover-stat">
+          <strong>{totalSubcategories > 0 ? totalSubcategories : categories.length}</strong>
+          <span>{totalSubcategories > 0 ? "个子专题" : "个主题"}</span>
+        </div>
         <div class="cover-stat"><strong>∞</strong><span>持续更新</span></div>
       </div>
       <span class="cover-deco" aria-hidden="true">❧</span>
     </div>
     <div class="intro-side">
-      <p class="side-label">本期目录 / CONTENTS</p>
+      <p class="side-label">
+        {primaryCategory ? `${primaryCategory.name} 目录 / CONTENTS` : "本期目录 / CONTENTS"}
+      </p>
       <ol class="side-list">
         {
-          categories.map((category, i) => (
-            <li style={`--cat-color: ${category.color}; --cat-soft: ${category.soft};`}>
-              <a href={`${base}categories/${category.id}/`}>
-                <span class="side-num">{String(i + 1).padStart(2, "0")}</span>
-                <span class="side-name">{category.name}</span>
-                <span class="side-count">{countByCategory(category.id)} 篇</span>
-              </a>
-            </li>
-          ))
+          primaryCategory ? (
+            primaryCategory.subcategories!.map((sub, i) => (
+              <li style={`--cat-color: ${primaryCategory.color}; --cat-soft: ${primaryCategory.soft};`}>
+                <a href={`${base}categories/${primaryCategory.id}/${sub.id}/`}>
+                  <span class="side-num">{String(i + 1).padStart(2, "0")}</span>
+                  <span class="side-name">{sub.name}</span>
+                  <span class="side-count">{countBySubcategory(primaryCategory.id, sub.id)} 篇</span>
+                </a>
+              </li>
+            ))
+          ) : (
+            categories.map((category, i) => (
+              <li style={`--cat-color: ${category.color}; --cat-soft: ${category.soft};`}>
+                <a href={`${base}categories/${category.id}/`}>
+                  <span class="side-num">{String(i + 1).padStart(2, "0")}</span>
+                  <span class="side-name">{category.name}</span>
+                  <span class="side-count">{countByCategory(category.id)} 篇</span>
+                </a>
+              </li>
+            ))
+          )
         }
       </ol>
       <p class="side-note">慢慢写，慢慢读。<br />每一篇都值得被认真对待。</p>
@@ -58,7 +80,7 @@ const formatDate = (date: Date) =>
       <h2 id="categories-heading"><span class="heading-leaf">❧</span> 探索主题</h2>
       <a href={`${base}categories/`}>所有分类 →</a>
     </div>
-    <div class="category-list">
+    <div class={`category-list ${categories.length === 1 ? "is-single" : ""}`}>
       {
         categories.map((category) => (
           <a
@@ -70,6 +92,13 @@ const formatDate = (date: Date) =>
             <span class="category-card-body">
               <span class="category-card-name">{category.name}</span>
               <span class="category-card-desc">{category.description}</span>
+              {category.subcategories && category.subcategories.length > 0 && (
+                <span class="category-sub-list">
+                  {category.subcategories.map((sub) => (
+                    <span class="category-sub-pill">{sub.name}</span>
+                  ))}
+                </span>
+              )}
             </span>
             <span class="category-card-count">{countByCategory(category.id)} 篇 <span aria-hidden="true">→</span></span>
           </a>
@@ -88,17 +117,20 @@ const formatDate = (date: Date) =>
       <ol class="post-list">
         {recentArticles.map((article, index) => {
           const category = getCategory(article.data.category);
+          const sub = getSubcategory(article.data.category, article.data.subcategory);
           return (
             <li
               class="post-list-item"
               style={`--item-index: ${index}; --cat-color: ${category.color}; --cat-soft: ${category.soft}; --cat-tint: ${category.tint};`}
             >
               <span class="post-number" aria-hidden="true">
-                {String(article.data.order).padStart(2, "0")}
+                {String(article.data.order || index + 1).padStart(2, "0")}
               </span>
               <div class="post-content">
                 <div class="post-tags">
-                  <span class="post-category-tag">{category.name}</span>
+                  <span class="post-category-tag">
+                    {category.name}{sub ? ` · ${sub.name}` : ""}
+                  </span>
                   <time class="post-date" datetime={article.data.pubDate.toISOString().slice(0, 10)}>
                     {formatDate(article.data.pubDate)}
                   </time>

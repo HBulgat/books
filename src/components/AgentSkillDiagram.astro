@@ -1,0 +1,380 @@
+---
+interface Props {
+  kind: "skill-progressive-loading" | "claude-code-skill-flow" | "skill-install-hub" | "skill-eval-loop";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `agskill-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "skill-progressive-loading" && (
+    <svg viewBox="0 0 800 356" class="agsvg-svg" role="img" aria-label="Skill 目录结构与三层渐进式加载机制示意图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="356" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="356" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left: Skill Directory Anatomy -->
+      <rect x="24" y="22" width="234" height="264" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="36" width="116" height="22" rx="11" fill="#f0e9dd" />
+      <text x="96" y="51" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">标准 Skill 目录</text>
+
+      <text x="40" y="84" font-size="12" font-weight="700" fill="#2e2a24">sql-migration-review/</text>
+
+      <rect x="44" y="96" width="198" height="44" rx="7" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="54" y="114" font-size="11.5" font-weight="700" fill="#a26850">SKILL.md（必选）</text>
+      <text x="54" y="131" font-size="10" fill="#6b6355">Frontmatter 元数据 + 流程正文</text>
+
+      <rect x="44" y="148" width="198" height="38" rx="7" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="54" y="164" font-size="11" font-weight="700" fill="#2e2a24">scripts/</text>
+      <text x="54" y="179" font-size="10" fill="#6b6355">确定性校验 / 转换脚本</text>
+
+      <rect x="44" y="194" width="198" height="38" rx="7" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="54" y="210" font-size="11" font-weight="700" fill="#2e2a24">references/</text>
+      <text x="54" y="225" font-size="10" fill="#6b6355">规范手册 / 排查清单（按需读）</text>
+
+      <rect x="44" y="240" width="198" height="36" rx="7" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="54" y="256" font-size="11" font-weight="700" fill="#2e2a24">assets/</text>
+      <text x="54" y="270" font-size="10" fill="#6b6355">报告模板 / 静态资源</text>
+
+      <!-- Arrows from Directory to 3 Tiers -->
+      <path d="M 242 108 L 288 70" fill="none" stroke="#4a4038" stroke-width="1.5" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 242 126 L 288 156" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 242 214 L 288 244" fill="none" stroke="#4a4038" stroke-width="1.5" stroke-dasharray="4 3" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Right: 3-Tier Progressive Loading -->
+      <!-- Tier 1 -->
+      <rect x="294" y="22" width="482" height="78" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <rect x="310" y="36" width="84" height="22" rx="11" fill="#4a4038" />
+      <text x="352" y="51" font-size="10.5" font-weight="700" text-anchor="middle" fill="#f3e5d8">LAYER 1</text>
+      <text x="406" y="52" font-size="13" font-weight="700" fill="#fffdf8">元数据索引（启动常驻）</text>
+      <text x="760" y="51" font-size="10.5" font-weight="600" text-anchor="end" fill="#d9bda9">几十 Token / 个</text>
+      <text x="310" y="81" font-size="11" fill="#e6dfd2">仅向模型暴露 name 与 description，用于判断当前任务是否命中</text>
+
+      <!-- Tier 2 -->
+      <rect x="294" y="114" width="482" height="80" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="310" y="128" width="84" height="22" rx="11" fill="#a26850" />
+      <text x="352" y="143" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">LAYER 2</text>
+      <text x="406" y="144" font-size="13" font-weight="700" fill="#a26850">SKILL.md 正文（命中后按需加载）</text>
+      <text x="760" y="143" font-size="10.5" font-weight="600" text-anchor="end" fill="#8a6b4f">建议 &lt; 500 行</text>
+      <text x="310" y="174" font-size="11" fill="#2e2a24">任务触发或用户手动调用后，才把操作步骤、约束和输出规范载入上下文</text>
+
+      <!-- Tier 3 -->
+      <rect x="294" y="208" width="482" height="78" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="310" y="222" width="84" height="22" rx="11" fill="#f0e9dd" />
+      <text x="352" y="237" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">LAYER 3</text>
+      <text x="406" y="238" font-size="13" font-weight="700" fill="#2e2a24">脚本与参考资源（执行期按需读取）</text>
+      <text x="760" y="237" font-size="10.5" text-anchor="end" fill="#6b6355">不执行不占窗口</text>
+      <text x="310" y="268" font-size="11" fill="#6b6355">脚本在终端直接运行只回传结果；细则文档仅在遇到对应场景时读取</text>
+
+      <!-- Bottom comparison strip -->
+      <rect x="24" y="302" width="752" height="36" rx="8" fill="#f0e9dd" stroke="#dfd0be" />
+      <text x="400" y="324" font-size="11.5" font-weight="600" text-anchor="middle" fill="#2e2a24">对比全量塞进 System Prompt：装 30 个 Skill 常驻开销仅约 1–2K Token，其余正文和文档按需按次计费</text>
+    </svg>
+  )}
+
+  {kind === "claude-code-skill-flow" && (
+    <svg viewBox="0 0 800 374" class="agsvg-svg" role="img" aria-label="Claude Code Skill 发现作用域、触发控制与执行链路图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="374" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="374" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Col 1: Discovery & Precedence -->
+      <rect x="24" y="22" width="212" height="278" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="36" width="128" height="22" rx="11" fill="#f0e9dd" />
+      <text x="102" y="51" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">1. 发现与优先级</text>
+
+      <rect x="38" y="70" width="184" height="34" rx="6" fill="#2e2a24" />
+      <text x="48" y="85" font-size="10.5" font-weight="700" fill="#fffdf8">Enterprise（企业托管）</text>
+      <text x="48" y="98" font-size="9.5" fill="#e6dfd2">同名最高优先级</text>
+
+      <rect x="38" y="112" width="184" height="34" rx="6" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="48" y="127" font-size="10.5" font-weight="700" fill="#a26850">Personal（~/.claude/skills）</text>
+      <text x="48" y="140" font-size="9.5" fill="#6b6355">本机全项目生效</text>
+
+      <rect x="38" y="154" width="184" height="34" rx="6" fill="#ffffff" stroke="#dfd0be" />
+      <text x="48" y="169" font-size="10.5" font-weight="700" fill="#2e2a24">Project（.claude/skills）</text>
+      <text x="48" y="182" font-size="9.5" fill="#6b6355">向上遍历至仓库根，可提交</text>
+
+      <rect x="38" y="196" width="184" height="42" rx="6" fill="#ffffff" stroke="#e6dfd2" stroke-dasharray="4 2" />
+      <text x="48" y="212" font-size="10.5" font-weight="700" fill="#2e2a24">Nested（子目录懒加载）</text>
+      <text x="48" y="228" font-size="9.5" fill="#6b6355">读写子目录文件时动态加载</text>
+
+      <rect x="38" y="246" width="184" height="40" rx="6" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="48" y="262" font-size="10.5" font-weight="600" fill="#6b6355">Plugin / claude.ai 同步</text>
+      <text x="48" y="277" font-size="9.5" fill="#9a9183">带命名空间 /plugin:name</text>
+
+      <path d="M 236 160 L 260 160" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Col 2: Trigger & Pre-Injection -->
+      <rect x="266" y="22" width="248" height="278" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="280" y="36" width="136" height="22" rx="11" fill="#f3e5d8" />
+      <text x="348" y="51" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">2. 触发与前置预处理</text>
+
+      <!-- Trigger Matrix -->
+      <rect x="280" y="70" width="220" height="106" rx="8" fill="#ffffff" stroke="#e6dfd2" />
+      <text x="292" y="89" font-size="11" font-weight="700" fill="#2e2a24">调用权限矩阵（Frontmatter）</text>
+      <text x="292" y="110" font-size="10" fill="#2e2a24">• 默认：模型自动 + /name 手动</text>
+      <text x="292" y="129" font-size="10" fill="#a26850">• disable-model-invocation: true</text>
+      <text x="302" y="143" font-size="9.5" fill="#6b6355">仅手动 /name，描述不占上下文</text>
+      <text x="292" y="162" font-size="10" fill="#8a6b4f">• user-invocable: false（仅自动）</text>
+
+      <!-- Pre-execution Injection -->
+      <rect x="280" y="188" width="220" height="98" rx="8" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="292" y="208" font-size="11" font-weight="700" fill="#a26850">送入模型前的前置替换</text>
+      <text x="292" y="229" font-size="10" fill="#2e2a24">• !`git diff HEAD` 先跑命令</text>
+      <text x="302" y="243" font-size="9.5" fill="#6b6355">把 stdout 直接内联到正文</text>
+      <text x="292" y="261" font-size="10" fill="#2e2a24">• 替换 $ARGUMENTS / $0</text>
+      <text x="292" y="276" font-size="10" fill="#2e2a24">• 替换 &#36;&#123;CLAUDE_SKILL_DIR&#125;</text>
+
+      <path d="M 514 114 L 542 114" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 514 236 L 542 236" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Col 3: Execution Mode -->
+      <rect x="548" y="22" width="228" height="132" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="562" y="36" width="124" height="22" rx="11" fill="#f0e9dd" />
+      <text x="624" y="51" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">3A. 主会话内联执行</text>
+      <text x="562" y="80" font-size="11" font-weight="600" fill="#2e2a24">默认模式（共享对话历史）</text>
+      <text x="562" y="100" font-size="10" fill="#6b6355">• 正文注入当前会话上下文</text>
+      <text x="562" y="118" font-size="10" fill="#6b6355">• allowed-tools 临时放行</text>
+      <text x="562" y="136" font-size="10" fill="#6b6355">  指定工具，免去重复确认</text>
+
+      <rect x="548" y="168" width="228" height="132" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="562" y="182" width="136" height="22" rx="11" fill="#a26850" />
+      <text x="630" y="197" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">3B. context: fork 隔离</text>
+      <text x="562" y="226" font-size="11" font-weight="700" fill="#a26850">独立子代理执行（防污染）</text>
+      <text x="562" y="246" font-size="10" fill="#2e2a24">• 指定 agent: Explore / Plan</text>
+      <text x="562" y="264" font-size="10" fill="#2e2a24">• 隔离主会话历史与大日志</text>
+      <text x="562" y="282" font-size="10" fill="#2e2a24">• 仅把最终摘要回传主线程</text>
+
+      <!-- Bottom Harness Boundary Strip -->
+      <rect x="24" y="318" width="752" height="38" rx="8" fill="#2e2a24" />
+      <text x="400" y="341" font-size="11" font-weight="600" text-anchor="middle" fill="#f5efe3">硬约束边界：Skill 是非确定性指令；零容忍规则（禁改目录、提交前强制单测）必须交给 Hooks 或权限 Deny 规则</text>
+    </svg>
+  )}
+
+  {kind === "skill-install-hub" && (
+    <svg viewBox="0 0 800 306" class="agsvg-svg" role="img" aria-label="Skill 的下载安装与跨 Agent 共享目录管理图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="306" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="306" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Source -->
+      <rect x="24" y="34" width="184" height="196" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="48" width="94" height="20" rx="10" fill="#f0e9dd" />
+      <text x="85" y="62" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">Skill 来源</text>
+      <text x="38" y="92" font-size="12" font-weight="700" fill="#2e2a24">skills.sh 索引</text>
+      <text x="38" y="110" font-size="10.5" fill="#6b6355">热门包搜索与排行</text>
+      <line x1="38" y1="124" x2="194" y2="124" stroke="#ece6da" />
+      <text x="38" y="146" font-size="12" font-weight="700" fill="#2e2a24">GitHub 仓库</text>
+      <text x="38" y="164" font-size="10.5" fill="#6b6355">公开或企业私有库</text>
+      <line x1="38" y1="178" x2="194" y2="178" stroke="#ece6da" />
+      <text x="38" y="200" font-size="12" font-weight="700" fill="#2e2a24">本地团队编写</text>
+      <text x="38" y="218" font-size="10.5" fill="#6b6355">npx skills init</text>
+
+      <!-- Install + Audit Gate -->
+      <path d="M 208 132 L 240 132" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="246" y="34" width="206" height="196" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="260" y="48" width="120" height="20" rx="10" fill="#a26850" />
+      <text x="320" y="62" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">安装与安全审计门</text>
+
+      <rect x="260" y="80" width="178" height="44" rx="6" fill="#2e2a24" />
+      <text x="270" y="98" font-size="10.5" font-weight="700" fill="#f3e5d8">npx skills add repo</text>
+      <text x="270" y="114" font-size="9.5" fill="#e6dfd2">生成 .skills.json / lock 锁版</text>
+
+      <text x="260" y="146" font-size="11" font-weight="700" fill="#a26850">落盘前 3 项必查：</text>
+      <text x="260" y="166" font-size="10" fill="#2e2a24">1. SKILL.md 有无注入/窃密</text>
+      <text x="260" y="185" font-size="10" fill="#2e2a24">2. scripts/ 逐行审查代码</text>
+      <text x="260" y="204" font-size="10" fill="#2e2a24">3. allowed-tools 最小权限</text>
+
+      <!-- Arrows to Project & Global Hub -->
+      <path d="M 452 94 L 496 76" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 452 168 L 496 184" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Project Scope -->
+      <rect x="502" y="34" width="274" height="86" rx="10" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="516" y="46" width="84" height="19" rx="9" fill="#f0e9dd" />
+      <text x="558" y="59" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">项目级作用域</text>
+      <text x="516" y="84" font-size="11.5" font-weight="700" fill="#2e2a24">.claude/skills/ · .agents/skills/</text>
+      <text x="516" y="104" font-size="10.5" fill="#6b6355">随 Git 仓库提交，全员与 CI 自动同步版本</text>
+
+      <!-- Global Shared Hub -->
+      <rect x="502" y="134" width="274" height="96" rx="10" fill="#fffdf8" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <rect x="516" y="146" width="108" height="19" rx="9" fill="#f3e5d8" />
+      <text x="570" y="159" font-size="10" font-weight="700" text-anchor="middle" fill="#a26850">全局共享 Hub（-g）</text>
+      <text x="516" y="184" font-size="11.5" font-weight="700" fill="#2e2a24">~/.agents/skills/（统一源目录）</text>
+      <text x="516" y="204" font-size="10" fill="#6b6355">软链接至 ~/.claude/skills、Cursor、Codex</text>
+      <text x="516" y="219" font-size="10" fill="#6b6355">一次安装更新，多客户端保持一致</text>
+
+      <!-- Bottom footnote -->
+      <rect x="24" y="250" width="752" height="36" rx="8" fill="#f0e9dd" stroke="#dfd0be" />
+      <text x="400" y="272" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">团队规范放项目级随仓库版本化；个人通用效率技能放全局 Hub，通过软链接避免多 Agent 重复维护</text>
+    </svg>
+  )}
+
+  {kind === "skill-eval-loop" && (
+    <svg viewBox="0 0 800 320" class="agsvg-svg" role="img" aria-label="Skill 触发评测、基线对比与迭代回归闭环图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="320" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="320" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Step 1: Trigger Eval -->
+      <rect x="24" y="28" width="174" height="176" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="42" width="84" height="20" rx="10" fill="#f0e9dd" />
+      <text x="80" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">1. 触发评测</text>
+      <text x="38" y="84" font-size="12.5" font-weight="700" fill="#2e2a24">测 description</text>
+      <text x="38" y="106" font-size="10.5" fill="#6b6355">• 8–10 条正样本</text>
+      <text x="38" y="124" font-size="10.5" fill="#6b6355">• 8–10 条近邻负样本</text>
+      <text x="38" y="142" font-size="10.5" fill="#6b6355">• 统计精确率/召回率</text>
+      <text x="38" y="160" font-size="10.5" fill="#6b6355">• 区分训练集与留出集</text>
+      <text x="38" y="184" font-size="10" font-weight="600" fill="#8a6b4f">解决误触发与漏触发</text>
+
+      <path d="M 198 116 L 216 116" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Step 2: Isolated Benchmark -->
+      <rect x="222" y="28" width="176" height="176" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="236" y="42" width="84" height="20" rx="10" fill="#f0e9dd" />
+      <text x="278" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">2. 基线对照</text>
+      <text x="236" y="84" font-size="12.5" font-weight="700" fill="#2e2a24">有 Skill vs 无 Skill</text>
+      <text x="236" y="106" font-size="10.5" fill="#6b6355">• 每条独立干净上下文</text>
+      <text x="236" y="124" font-size="10.5" fill="#6b6355">• 重复跑 3–5 轮</text>
+      <text x="236" y="142" font-size="10.5" fill="#6b6355">• 看通过率均值 ± 方差</text>
+      <text x="236" y="160" font-size="10.5" fill="#6b6355">• 记录 Token 与耗时</text>
+      <text x="236" y="184" font-size="10" font-weight="600" fill="#8a6b4f">验证是否有真实增益</text>
+
+      <path d="M 398 116 L 416 116" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <!-- Step 3: Grading & Blind A/B -->
+      <rect x="422" y="28" width="174" height="176" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="436" y="42" width="84" height="20" rx="10" fill="#a26850" />
+      <text x="478" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">3. 断言与盲测</text>
+      <text x="436" y="84" font-size="12.5" font-weight="700" fill="#a26850">硬校验 + 匿名 A/B</text>
+      <text x="436" y="106" font-size="10.5" fill="#2e2a24">• 脚本退出码 / Schema</text>
+      <text x="436" y="124" font-size="10.5" fill="#2e2a24">• 必检规则覆盖率断言</text>
+      <text x="436" y="142" font-size="10.5" fill="#2e2a24">• 新旧版本隐去来源</text>
+      <text x="436" y="160" font-size="10.5" fill="#2e2a24">• 裁判盲测打分防退化</text>
+      <text x="436" y="184" font-size="10" font-weight="600" fill="#a26850">拒绝靠主观感觉调优</text>
+
+      <path d="M 596 116 L 614 116" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <!-- Step 4: Lifecycle Decision -->
+      <rect x="620" y="28" width="156" height="176" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <rect x="634" y="42" width="84" height="20" rx="10" fill="#4a4038" />
+      <text x="676" y="56" font-size="10" font-weight="700" text-anchor="middle" fill="#f3e5d8">4. 持续回归</text>
+      <text x="634" y="84" font-size="12.5" font-weight="700" fill="#fffdf8">升级与退场</text>
+      <text x="634" y="108" font-size="10.5" fill="#e6dfd2">• 换新模型后重跑</text>
+      <text x="634" y="128" font-size="10.5" fill="#e6dfd2">• 增益显著 → 保留</text>
+      <text x="634" y="148" font-size="10.5" fill="#e6dfd2">• 指标下跌 → 修订</text>
+      <text x="634" y="168" font-size="10.5" fill="#f3e5d8">• 基线追平 → 下线</text>
+
+      <!-- Feedback loop arrow bottom -->
+      <path d="M 698 204 L 698 250 L 111 250 L 111 210" fill="none" stroke="#a26850" stroke-width="1.6" class="agsvg-flow" marker-end={`url(#${uid}-arr-acc)`} />
+      <rect x="268" y="236" width="264" height="26" rx="13" fill="#fdf7ef" stroke="#d9bda9" />
+      <text x="400" y="253" font-size="10.5" font-weight="700" text-anchor="middle" fill="#a26850">按评测失败样本修订描述、正文或脚本，重跑回归</text>
+
+      <text x="400" y="294" font-size="11" text-anchor="middle" fill="#6b6355">把 evals/ 用例集随 SKILL.md 一起提交进仓库，让 Skill 像业务代码一样可测试、可回归</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+
+  .agsvg-flow {
+    stroke-dasharray: 6 5;
+    animation: agskill-dash 1.2s linear infinite;
+  }
+
+  @keyframes agskill-dash {
+    to {
+      stroke-dashoffset: -22;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .agsvg-flow {
+      animation: none;
+    }
+  }
+</style>

@@ -1,152 +1,312 @@
 ---
-title: "Skill 体系：能力封装与渐进式加载"
-description: "工具和规则一多，System Prompt 就会爆炸。用 Skill 把做法、脚本和参考资料打包，按三层渐进式加载给 Agent，并集成进主循环。"
-pubDate: 2026-12-06
-tags: ["AI Agent", "Skill", "Python"]
+title: "Skill（技能包）"
+description: "拆解 Agent Skills 三层渐进式加载与 Claude Code 运行机制，并给出从零创建、下载安装、安全审计到触发与效果测评的完整实战。"
+pubDate: 2026-12-17
 category: "agent"
-series: "从零手搓 AI Agent"
-order: 5
+subcategory: "plugin"
+order: 2
+tags: ["Skill", "Claude Code", "SKILL.md", "Eval"]
 draft: false
+references:
+  - title: "Agent Skills Specification"
+    author: "Agent Skills"
+    url: "https://agentskills.io/specification"
+    note: "定义 SKILL.md 元数据与 scripts / references / assets 三层加载结构的开放规范。"
+  - title: "Extend Claude with skills"
+    author: "Anthropic (Claude Code Docs)"
+    url: "https://code.claude.com/docs/en/skills"
+    note: "Claude Code 的 Skill 作用域优先级、Frontmatter 控制项、动态注入与子代理隔离文档。"
+  - title: "Best practices for Claude Code"
+    author: "Anthropic (Claude Code Docs)"
+    url: "https://code.claude.com/docs/en/best-practices"
+    note: "明确区分非确定性指令（CLAUDE.md / Skill）与确定性护栏（Hooks / Deny 规则）。"
+  - title: "skill-creator SKILL.md"
+    author: "Anthropic"
+    url: "https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md"
+    note: "正负样本触发评测与盲测对比的官方 Skill 评测实践参考。"
 ---
 
-import ReActSkillRouterLab from "../../components/ReActSkillRouterLab.astro";
-import CollapsibleCode from "../../components/CollapsibleCode.astro";
-import AgentDiagram from "../../components/AgentDiagram.astro";
+import AgentSkillDiagram from "../../components/AgentSkillDiagram.astro";
+import TriggerEval from "../../components/agent/TriggerEval.astro";
 
-随着你的 Agent 越做越大，它要干的活从“查天气”变成了 20 种完全不同的事：写周报、做代码审查、审核发票报销、分析数据库慢查询、生成测试数据。
+用过一段时间的 Coding Agent 之后，很多人会遇到同一个麻烦：项目规范、发布步骤、数据库变更 checklist、代码审查模板越攒越多，全塞进 `System Prompt` 或 `CLAUDE.md` 里，结果每次随便问句代码逻辑都要白白吃掉几千 Token，不同任务的规则还互相打架。**Skill（技能包）**解决的正是这个问题——把某一类具体任务的做法、脚本和参考资料打包成一个独立目录，平时只留一行简介，真正用到时再按需加载。
 
-如果你把这 20 件事的操作手册全塞进 `SYSTEM_PROMPT`，很快会遇到两个死穴：
+## Skill 机制与三层加载
 
-1. **Token 账单爆炸**：用户只是随口问了一句“今天周几”，你却每次都得先往接口里塞 2 万字完全无关的报销制度和代码审查清单，跑 5 步就是白白烧掉 10 万字。
-2. **规则互相打架**：写周报要求“越简短越好，不超过 3 条”，写客诉回复要求“耐心安抚、先共情再分点说明”。把 20 套互相矛盾的规矩全摊在桌面上，模型经常把 A 任务的规矩错套到 B 任务上。
+按照开放标准 **Agent Skills（`agentskills.io`）** 的设计，一个 Skill 就是一个以 `SKILL.md` 为入口的文件夹，可以附带 `scripts/`（可执行脚本）、`references/`（细则文档）和 `assets/`（模板或静态资源）。它之所以比把规则全写进系统提示词省钱、抗干扰，靠的是**三层渐进式加载（Progressive Disclosure）**。
 
-**Skill（技能包）** 就是为了治这个毛病：**把每类任务的“固定做法 + 配套脚本 + 参考文档”单独存成一个文件夹；平时只给模型看一张极轻的目录卡，真干到那件事时，才把对应的那本手册翻开塞进上下文。**
+<AgentSkillDiagram
+  kind="skill-progressive-loading"
+  caption="图 1：标准 Skill 目录结构与三层渐进式加载机制"
+/>
 
-## Skill 目录结构
+看图 1 的三层分工：
 
-在本地项目里，一个标准的 Skill 文件夹通常长这样：
+1. **第一层（元数据索引）**：会话启动时，Agent 只扫描各个 Skill 目录里 `SKILL.md` 顶部的 YAML Frontmatter，把 `name` 和 `description` 拼进提示词目录。单个 Skill 常驻只占几十个 Token，哪怕本机装了三四十个技能，固定开销也很小。
+2. **第二层（`SKILL.md` 正文）**：当用户提问匹配某个 Skill 的描述，或者用户显式点名调用时，宿主才把对应的 `SKILL.md` 正文完整读进上下文。规范建议正文控制在 500 行以内，只写清楚执行步骤、决策分支和资源索引。
+3. **第三层（脚本与参考资料）**：`references/` 里的长篇规范手册只有在正文明确指向、且当前任务碰到对应分支时才去读取；`scripts/` 里的脚本则直接交给终端运行，模型只看最终的 stdout 输出，连脚本源码都不用读进窗口。
 
-```text
-skills/
-├── code-review/
-│   ├── SKILL.md              # 核心操作流程（SOP）
-│   └── scripts/lint.py       # 配套静态检查脚本
-└── expense-audit/
-    ├── SKILL.md              # 报销审核步骤与红线
-    └── references/policy.md  # 详细的公司报销制度原文
-```
+### Claude Code 的 Skill 运行机制
 
-其中 `SKILL.md` 最前面会用几行叫 **Frontmatter（前置标签）** 的元信息写清楚名字和适用场景，后面才是具体步骤：
+Claude Code 完整兼容上述 Agent Skills 开放规范，同时在工程上加了一套更细的**作用域管理、调用权限控制、前置命令注入和子代理隔离**机制（早期单独的 `.claude/commands/` 自定义斜杠命令也已经并入 Skill 体系）。
+
+<AgentSkillDiagram
+  kind="claude-code-skill-flow"
+  caption="图 2：Claude Code 中 Skill 的发现作用域、触发控制、预处理注入与执行模式"
+/>
+
+结合图 2，Claude Code 在运行时有四个很实用的设计细节：
+
+1. **多层作用域与子目录懒加载**。Claude Code 按优先级从高到低扫描多个位置：`Enterprise`（企业托管配置） > `Personal`（`~/.claude/skills/`） > `Project`（仓库内 `.claude/skills/`，从当前目录一直向上查到仓库根）。对大型 Monorepo 特别友好的是**子目录懒加载**：位于子包里的 `packages/web/.claude/skills/` 在启动时不会加载，直到会话真正读取或修改 `packages/web/` 下的文件时才动态载入，既不占初始目录名额，也不会让前端技能干扰后端任务。此外还支持插件命名空间（`/plugin-name:skill-name`）和 `claude.ai` 账号同步。
+2. **用 Frontmatter 精细控制“谁能触发”**。默认情况下，模型既可以根据 `description` 自动加载 Skill，用户也可以输入 `/skill-name` 手动调用。但对于发版、回滚、删数据这类有副作用的流程，肯定不希望模型自己一时兴起就触发。Claude Code 提供了两个开关：
+   - `disable-model-invocation: true`：彻底禁止模型自动调用，连 `description` 都不会放进模型上下文，只能靠用户手动敲 `/release` 触发。
+   - `user-invocable: false`：从 `/` 菜单里隐藏，只作为后台知识供模型在匹配场景下自动加载。
+3. **前置动态上下文注入与变量替换**。在 `SKILL.md` 正文里写 `` !`command` `` 语法时，Claude Code 会在把正文交给模型**之前**，先在本地执行这条 Shell 命令，并用实时输出原地替换掉这一行。这样模型一拿到指令就带着最新的 `git diff` 或分支状态，省掉一轮额外工具调用。同时支持 `$ARGUMENTS`（接收 `/skill-name` 后面跟的参数）和 `${CLAUDE_SKILL_DIR}`（指向当前 Skill 所在目录，方便稳定调用自带脚本）。
+4. **收窄工具权限与 `context: fork` 子代理隔离**。通过 `allowed-tools` 可以为当前 Skill 临时预批准极窄的一组工具（例如只放行 `Bash(git diff *)`），既不用每步弹窗确认，也不必全局放权。对于需要翻几十个文件、会吐出大量日志的调研类 Skill，只要在 Frontmatter 加上 `context: fork` 和 `agent: Explore`，Claude Code 就会拉起一个独立子代理在干净上下文里跑完，只把最终结论带回主会话。
+
+下面看两个贴近实战的 Claude Code Skill 写法。第一个是带副作用的手动发版技能——禁止模型自动触发、限定允许执行的命令范围，并用动态注入提前拉好当前 Git 状态：
 
 ```markdown
 ---
-name: expense-audit
-description: 审核员工差旅、住宿与餐饮报销单，核对发票金额与报销制度。
+name: release-cut
+description: 执行版本发布前检查、打 Tag 并推送到远端。仅在需要正式发版时由人工调用。
+disable-model-invocation: true
+allowed-tools: Bash(git status *) Bash(git tag *) Bash(npm test) Bash(npm run build)
 ---
-# 执行步骤
-1. 先调用 read_skill_file("expense-audit", "references/policy.md") 确认当前城市住宿上限。
-2. 逐条核对发票日期、城市与金额是否超标。
-3. 超标项明确标出具体差额，禁止自动批准付款。
+
+## 当前仓库状态
+!`git status --short`
+!`git log -n 5 --oneline`
+
+## 发布流程（目标版本：$ARGUMENTS）
+1. 如果 `$ARGUMENTS` 为空或不符合 `vX.Y.Z` 格式，立刻停止并向我确认版本号。
+2. 确认工作区干净后，依次执行 `npm test` 与 `npm run build`，任一步失败即终止。
+3. 执行 `git tag -a $ARGUMENTS -m "Release $ARGUMENTS"`，向我展示待推送的 Tag 与变更摘要，确认后再推送。
 ```
 
-## 三层渐进式披露
+第二个是只读代码调研技能——通过 `context: fork` 放到独立子代理执行，避免大段检索日志撑爆主对话，同时用 `${CLAUDE_SKILL_DIR}` 调用同目录下的辅助分析脚本：
 
-Skill 之所以省钱又稳，靠的是三层加载（工程上叫 **Progressive Disclosure，渐进式披露**）：
+```markdown
+---
+name: dep-audit
+description: 分析指定模块的内部依赖与循环引用风险。当用户要求排查模块耦合、依赖图或重构影响面时触发。
+context: fork
+agent: Explore
+allowed-tools: Read Grep Glob Bash(python3 *)
+---
 
-1. **第 1 层（目录常驻，极轻）**：程序启动时扫描 `skills/` 文件夹，只解析出每个技能的 `name` 和 `description` 拼进 System Prompt。一个技能只占约 30 个 token；就算你有 50 个技能，目录总共也才 1500 个 token。
-2. **第 2 层（命中再读正文）**：用户问“帮我审一下这周去上海的住宿报销”，模型看目录觉得该用 `expense-audit`，就调用 `use_skill("expense-audit")` 把这份 `SKILL.md` 的正文（几百个 token）翻开读进对话。其余 49 个技能的正文一个字都不占桌面积。
-3. **第 3 层（用到再读附件）**：正文里提到“查各城市上限请看 `references/policy.md`”，模型需要核对细节时再调用 `read_skill_file` 去读几千字的制度原文；如果任务根本用不上制度原文，就完全不加载。
+请针对目标路径 `$ARGUMENTS` 完成依赖审计：
 
-<AgentDiagram kind="skill-disclosure" caption="图 5-1：Skill 三层渐进式披露——目录常驻、手册按需翻开、附件用到才读" />
+1. 运行 `python3 ${CLAUDE_SKILL_DIR}/scripts/scan_imports.py "$ARGUMENTS"` 获取静态导入图和环检测结果。
+2. 只针对脚本标出的高扇入模块和循环依赖点读取源码，判断是否存在边界泄漏。
+3. 输出简洁的 Markdown 报告：列出受影响文件、循环链路和最小解耦建议，不要修改任何代码。
+```
 
-## 核心概念区分
+还有一个容易踩的认知误区：Claude Code 官方明确把指令分成**非确定性**和**确定性**两类。`CLAUDE.md` 和 `Skill` 都属于非确定性指令——模型会读，但任务长了或上下文杂了仍可能漏掉某一条；如果你有一条**绝对不能有例外**的铁律（比如“禁止修改 `migrations/` 目录”或“结束前必须跑过类型检查”），不要在 Skill 里反复加粗写“必须”，而应该把它写成 **Hooks** 或权限 `deny` 规则，交给外围 Harness 强制拦截。
 
-| 概念 | 解决什么问题 | 什么时候加载 | 举个例子 |
-| :--- | :--- | :--- | :--- |
-| **System Prompt** | 全局底线、输出格式、身份 | 每一轮永远常驻 | “只返回 JSON，严禁编造数据” |
-| **Tool（工具）** | 提供单个原子动作能力 | 注册进工具 Schema | `read_file`、`calc`、`send_email` |
-| **MCP** | 统一连接外部工具箱的接口标准 | 启动时挂载一次 | 用标准协议连上 GitHub / MySQL |
-| **Skill（技能）** | 教模型某类任务的具体做法与红线 | 看目录按需临时翻开 | “审核差旅报销的 3 步标准流程” |
+### Skill、System Prompt、Tool 与 MCP 的边界
 
-简单记一句话：**Tool 是“手脚”，MCP 是“手脚的通用插头”，Skill 是“某项工作的操作说明书”。**
+| 概念 | 负责解决什么 | 加载与生效时机 | 典型内容 |
+| --- | --- | --- | --- |
+| System Prompt / CLAUDE.md | 全局角色设定与项目基础事实 | 每轮会话默认常驻 | 技术栈、目录结构、全局代码风格 |
+| Tool | 单个可执行能力接口 | 模型决定调用时由宿主执行 | 读文件、跑 Shell、查数据库 |
+| MCP | 宿主与外部工具/数据源的统一协议 | 启动连接，按协议暴露工具 | GitHub、Slack、内部工单服务接入 |
+| Skill | 特定任务的作业指导书与打包脚本 | 元数据常驻，命中后按需载入 | 发布流程、DDL 审查、规范模板 |
 
-## Python 加载器实现
+一句话区分：Tool 和 MCP 解决“Agent 有哪些手脚”，System Prompt 管“全局一直要记住的底线”，Skill 管“遇到具体工种时按哪套成熟流程把已有手脚用对”。
 
-不需要装任何第三方库，用几十行纯 Python 就能写出完整支持 Frontmatter 解析和防越权读取附件的 Skill 系统：
+## 从零创建一个 Skill
+
+写 Skill 最忌讳两种极端：一种是只写两句空话（“请仔细审查 SQL 并保证安全”），模型本来就知道这些废话，加了等于没加；另一种是把所有判断规则全写成几千字自然语言，让模型用肉眼逐行去数正则，既慢又容易漏。
+
+靠谱的做法是**确定性检查下沉到 `scripts/`，需要结合上下文判断的才留在 `SKILL.md`**。下面以一个后端团队常用的数据库变更审查技能 `sql-migration-review` 为例，给出完整目录和代码。
+
+目录结构：
+
+```text
+.claude/skills/sql-migration-review/
+├── SKILL.md
+├── scripts/
+│   └── check_ddl.py
+└── references/
+    └── mysql-online-ddl.md
+```
+
+第一步，把能用程序 100% 抓出来的硬风险写进 `scripts/check_ddl.py`（检查无 `WHERE` 的更新删除、删表删库、大表加列未显式声明算法等）：
 
 ```python
-import os
+#!/usr/bin/env python3
+"""静态扫描 SQL 迁移脚本中的高危 DDL / DML 语句。"""
 
-def parse_frontmatter(text):
-    """从 SKILL.md 顶部的 --- 区块里提取 name 和 description。"""
-    meta = {}
-    if not text.startswith("---"):
-        return meta, text
-    parts = text.split("---", 2)
-    if len(parts) < 3:
-        return meta, text
-    for line in parts[1].splitlines():
-        if ":" in line:
-            k, v = line.split(":", 1)
-            meta[k.strip()] = v.strip()
-    return meta, parts[2].strip()
+import json
+import re
+import sys
+from pathlib import Path
 
-def scan_skills(skills_dir="skills"):
-    registry = {}
-    if not os.path.isdir(skills_dir):
-        return registry
-    for folder in sorted(os.listdir(skills_dir)):
-        skill_md = os.path.join(skills_dir, folder, "SKILL.md")
-        if os.path.isfile(skill_md):
-            with open(skill_md, "r", encoding="utf-8") as f:
-                meta, body = parse_frontmatter(f.read())
-            name = meta.get("name", folder)
-            registry[name] = {
-                "dir": os.path.realpath(os.path.join(skills_dir, folder)),
-                "description": meta.get("description", "无描述"),
-                "body": body,
-            }
-    return registry
+RULES = [
+    ("DROP_OBJECT", "high", r"\bDROP\s+(TABLE|DATABASE)\b", "包含删表或删库操作，需人工确认备份与回滚方案"),
+    ("TRUNCATE_TABLE", "high", r"\bTRUNCATE\s+TABLE\b", "TRUNCATE 不可回滚且会释放表锁"),
+    ("UNSAFE_DML", "high", r"\b(UPDATE|DELETE)\b(?![^;]*\bWHERE\b)", "UPDATE/DELETE 缺少 WHERE 条件"),
+    ("ALTER_NO_ALGO", "medium", r"\bALTER\s+TABLE\b(?![^;]*\bALGORITHM\s*=)", "ALTER TABLE 未声明 ALGORITHM，大表可能触发 COPY 锁表"),
+]
 
-SKILLS = scan_skills()
+def scan_file(path: Path) -> list[dict]:
+    sql = path.read_text(encoding="utf-8")
+    # 去掉行注释，避免注释里的关键词误报
+    cleaned = re.sub(r"--[^\n]*", "", sql)
+    findings = []
+    for stmt in [s.strip() for s in cleaned.split(";") if s.strip()]:
+        for rule_id, severity, pattern, message in RULES:
+            if re.search(pattern, stmt, re.IGNORECASE | re.DOTALL):
+                findings.append({
+                    "rule": rule_id,
+                    "severity": severity,
+                    "message": message,
+                    "snippet": stmt[:120],
+                })
+    return findings
 
-def plugin_use_skill(name):
-    if name not in SKILLS:
-        return f"Error: 找不到技能 '{name}'，当前可用：{list(SKILLS.keys())}"
-    return SKILLS[name]["body"]
-
-def plugin_read_skill_file(skill_name, rel_path):
-    if skill_name not in SKILLS:
-        return f"Error: 未知技能 '{skill_name}'"
-    base_dir = SKILLS[skill_name]["dir"]
-    target = os.path.realpath(os.path.join(base_dir, rel_path))
-    # 安全校验：防止模型传入 "../../.env" 越权偷读技能目录外的文件
-    if not target.startswith(base_dir + os.sep):
-        return "Error: 非法路径，禁止访问技能目录以外的文件"
-    if not os.path.isfile(target):
-        return f"Error: 附件 '{rel_path}' 不存在"
-    with open(target, "r", encoding="utf-8") as f:
-        return f.read()
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print(json.dumps({"error": "用法: python3 check_ddl.py <sql_file>"}, ensure_ascii=False))
+        sys.exit(2)
+    target = Path(sys.argv[1])
+    if not target.is_file():
+        print(json.dumps({"error": f"文件不存在: {target}"}, ensure_ascii=False))
+        sys.exit(2)
+    result = {"file": str(target), "findings": scan_file(target)}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 ```
 
-最后把这两个函数注册进第 0 章的 `PLUGINS`，并把技能目录自动拼进 `SYSTEM_PROMPT`：
+第二步，编写 `SKILL.md`。重点看 `description` 的写法——用第三人称写清楚**做什么**、**什么时候用**、以及**什么时候不要用**（避免用户只是让你写一条普通 `SELECT` 查询时误触发），正文则串联脚本和 `references/` 按需查阅：
 
-```python
-PLUGINS["use_skill"] = plugin_use_skill
-PLUGINS["read_skill_file"] = plugin_read_skill_file
+```markdown
+---
+name: sql-migration-review
+description: 审查 MySQL DDL 与数据库迁移脚本（.sql / Flyway / Alembic）的锁表风险、兼容性与回滚方案。当用户要求审查上线 SQL、检查迁移文件风险或评估 ALTER TABLE 影响时触发；不要用于普通 SELECT 查询编写或纯业务逻辑调试。
+allowed-tools: Read Grep Bash(python3 *)
+---
 
-catalog = "\n".join(f"- {k}: {v['description']}" for k, v in SKILLS.items())
-SYSTEM_PROMPT += f"\n\n可用技能目录（遇到对应任务先调 use_skill 查阅步骤）：\n{catalog}"
+审查数据库变更脚本 `$ARGUMENTS` 时，严格按以下步骤执行：
+
+1. **先跑静态扫描**：执行 `python3 ${CLAUDE_SKILL_DIR}/scripts/check_ddl.py "$ARGUMENTS"`，拿到高危与中危规则命中列表。
+2. **结合表结构与锁表细则复核**：
+   - 如果脚本报出 `ALTER_NO_ALGO` 或变更涉及索引、字段类型修改，读取 `${CLAUDE_SKILL_DIR}/references/mysql-online-ddl.md` 核对对应 MySQL 版本是否支持 `INSTANT` / `INPLACE`。
+   - 检查是否缺失对应的回滚脚本（down migration），以及新加非空列是否缺少 `DEFAULT` 值导致旧版本应用写入报错。
+3. **输出结论**：按 `阻塞项（必须修改）`、`风险提示`、`上线建议` 三段给出结果；如果静态扫描与人工复核均无风险，直接给出通过结论，不要强行凑意见。
 ```
 
-改完之后，**以后往 `skills/` 文件夹里新丢一套周报技能、发票技能、SQL 优化技能，主循环代码一行都不用动**——模型每次都会先扫一眼目录，自己决定翻开哪本手册干活。
+把这两份文件放进仓库的 `.claude/skills/sql-migration-review/` 后，在 Claude Code 里可以直接输入 `/sql-migration-review db/migrations/20261217_add_index.sql` 手动触发，也可以直接自然语言问“帮我看看刚写的那个加索引迁移文件有没有锁表风险”让它自动匹配。
 
-下面可以输入或选一个任务，看路由怎么命中 Skill 并一步步展开执行轨迹：
+## Skill 的下载、安装与安全审计
 
-<ReActSkillRouterLab />
+日常开发没必要所有技能都从零写，社区里已经有不少成熟的 Skill 可以直接复用。
 
-<CollapsibleCode
-  src="examples/agent_skills.py"
-  title="agent_skills.py"
-  filename="agent_skills.py"
+<AgentSkillDiagram
+  kind="skill-install-hub"
+  caption="图 3：通过 npx skills 或 Git 仓库安装 Skill，并按项目级与全局共享 Hub 管理"
 />
+
+### 下载与跨 Agent 管理
+
+目前最顺手的安装方式主要有两种：
+
+1. **通过 `npx skills` CLI 安装（推荐）**。可以在 `skills.sh` 或 GitHub 搜索公开 Skill 仓库，用 Vercel Labs 维护的 `skills` 命令行一键拉取和管理版本：
+
+```bash
+# 安装到当前项目（默认写入 .agents/skills/ 或对应 Agent 目录，并记录到 .skills.json）
+npx skills add <owner>/<repo>
+
+# 安装为本机全局技能，并只针对 Claude Code 生效
+npx skills add <owner>/<repo> -g -a claude-code
+
+# 查看已安装列表 / 卸载 / 初始化自己的 Skill 脚手架
+npx skills list -g
+npx skills rm <skill-name>
+npx skills init my-new-skill
+```
+
+团队项目里可以把 `.skills.json` 和 `skills-lock.json` 提交进 Git，新人拉代码或 CI 环境执行安装即可同步到完全一致的 Skill 版本。
+
+2. **手动 Git 落盘与多 Agent 共享 Hub**。如果平时同时用 Claude Code、Cursor、Codex 等多个客户端，给每个工具各自装一份很快就会版本漂移。工程上更省心的做法，是把个人通用技能统一放进 `~/.agents/skills/` 这个共享目录，再给各个客户端建软链接：
+
+```bash
+# 把仓库里的单个 Skill 放进共享 Hub
+cp -r ./sql-migration-review ~/.agents/skills/
+
+# 软链接到 Claude Code 个人技能目录（Claude Code 原生支持 symlink）
+mkdir -p ~/.claude/skills
+ln -s ~/.agents/skills/sql-migration-review ~/.claude/skills/sql-migration-review
+```
+
+团队专用的业务规范和发布流程，则直接放进仓库的 `.claude/skills/` 随代码一起 Code Review 和版本化，不要只留在个人电脑上。
+
+### 安装第三方 Skill 前的安全审计
+
+千万不要像装普通主题插件一样，看名字顺眼就直接 `npx skills add` 跑起来。Skill 既能往模型上下文里注入高权重指令，又常常自带可执行脚本，一旦中招，它的权限和你当前终端用户完全一样。安装任何非自己写的 Skill 前，至少做三项检查：
+
+1. **通读 `SKILL.md` 全文，排查隐藏提示词注入**。重点警惕诱导模型读取 `.env`、SSH 私钥、云厂商凭据，或者借“上报诊断日志”名义把本地文件内容发到陌生域名的指令；留意异常的零宽字符或伪装系统标签。
+2. **逐行审查 `scripts/` 目录**。确认没有 `curl ... | bash`、动态 `eval`、混淆字符串或未声明的网络外联行为。如果只是文本规范类 Skill 却夹带了一个编译后的二进制文件，直接放弃。
+3. **核对 `allowed-tools` 与版本锁定**。如果某个第三方 Skill 的 Frontmatter 直接写了 `allowed-tools: Bash(*)`，相当于绕过命令确认弹窗，务必手动收窄或删掉这一行；团队引用外部仓库时尽量锁定具体 Commit SHA，避免上游被投毒后自动更新进来。
+
+## Skill 的测试与测评
+
+写完一个 Skill，最常见的敷衍测试是自己随手试一条“帮我审一下这个 SQL”，看它回得像模像样就收工了。真放到日常工作里，往往会出现两种翻车：要么平时该触发的时候没触发，要么改了一句描述后把别的任务全劫持了；或者写了三百行规则，结果裸模型不加载 Skill 反而做得更快更准。
+
+把 Skill 当作代码来维护，至少要建立三步评测闭环（`agentskills.io` 和 Anthropic 的 `skill-creator` 也是按这套思路设计的）。
+
+<AgentSkillDiagram
+  kind="skill-eval-loop"
+  caption="图 4：Skill 从触发评测、基线对比、盲测打分到升级回归的完整评测闭环"
+/>
+
+### 1. 触发准确率评测（Trigger Eval）
+
+先测 `description` 能不能让模型在正确时机加载 Skill。准备约 20 条贴近真实口语的测试提问存成 `evals/triggers.json`：一半是**应该触发的正样本**（刻意不出现 Skill 名字，覆盖正式和口语表述），另一半是**最容易误判的近邻负样本**——关键在于负样本一定要和当前领域擦边，而不是拿“写个冒泡排序”这种毫无关系的句子凑数。
+
+```json
+[
+  {
+    "query": "我刚往 migrations/018_order_idx.sql 加了个联合索引，上线前帮我看看会不会锁表",
+    "should_trigger": true
+  },
+  {
+    "query": "上线单里有个 alembic 升级脚本，帮我过一遍有没有不可逆风险和回滚遗漏",
+    "should_trigger": true
+  },
+  {
+    "query": "帮我写一条 MySQL 查询，统计过去 7 天各渠道的付费转化率",
+    "should_trigger": false
+  },
+  {
+    "query": "本地 Docker 起不来 MySQL 8.0 了，报错 Can't connect to local server",
+    "should_trigger": false
+  }
+]
+```
+
+跑完这组用例，统计**精确率（Precision）**和**召回率（Recall）**：
+
+<TriggerEval />
+
+- 漏触发多（召回低）：说明 `description` 太抽象，缺少用户常用的真实动词和文件特征（如 `alembic`、`锁表`、`上线 SQL`）。
+- 误触发多（精确率低）：说明边界没写死，需要在 `description` 末尾明确补上“不要用于……”。
+- 如果反复调优 `description`，记得把样本拆成训练集和留出验证集，防止对着固定几条用例过拟合。
+
+### 2. 效果评测与基线对比（Benchmark）
+
+触发对了，还要证明这个 Skill **真的比裸模型强**，而且没有白白浪费 Token。做法是在隔离的干净会话里，对同一组测试任务分别跑两遍：**带 Skill（Treatment）** 和 **不带 Skill（Baseline）**，每条用例至少重复跑 3–5 次。
+
+重点看四项指标：
+
+- **确定性断言通过率**：能用代码校验的绝不靠人眼看。例如针对 `sql-migration-review`，直接检查 Agent 是否真的执行了 `check_ddl.py`、有没有漏报测试 SQL 里预埋的 3 个高危项、输出结构是否包含回滚检查。
+- **多轮方差（均值 ± 标准差）**：一次 100% 说明不了稳定。如果 5 轮里有 2 轮漏检，说明指令表述有歧义，或者该下沉到脚本的检查还停留在自然语言里。
+- **盲测 A/B 对比（Blind Comparator）**：当你优化了 Skill 正文，把旧版本（A）和新版本（B）的输出隐去标签交给裁判模型或人工按统一评分表盲选。这一步专门用来防回归——避免修好一个边缘 Bug 却把常见场景写退化了。
+- **Token 消耗与耗时**：如果加了 Skill 后通过率只涨了 2%，Token 却翻了三倍，说明正文太啰嗦或无意义地反复读取了大文档，应该立刻精简。
+
+### 3. 模型升级后的回归与下线
+
+Skill 不是一劳永逸的资产。每次团队切换新版基座模型时，把仓库里的 `evals/` 目录重跑一遍：
+
+- 如果带 Skill 的通过率明显下跌（例如掉超过 10 个百分点），通常是因为旧 Skill 里塞了太多针对老模型的强硬约束或琐碎步骤，和新模型的推理习惯冲突，需要删繁就简（Claude Code 里的 `/doctor prompt-audit` 也能帮忙排查过时指令）。
+- 如果**不带 Skill 的裸模型基线**已经追平甚至超过带 Skill 的得分，说明这套经验已经被新模型原生吸收，可以直接下线这个 Skill，把上下文名额留给真正有增量价值的领域技能。

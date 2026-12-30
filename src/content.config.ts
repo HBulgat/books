@@ -16,6 +16,7 @@ const articles = defineCollection({
     pubDate: z.coerce.date(),
     tags: z.array(z.string()).default([]),
     category: z.string().default("未分类"),
+    subcategory: z.string().default(""),
     series: z.string().default(""),
     order: z.number().int().default(0),
     draft: z.boolean().default(false),

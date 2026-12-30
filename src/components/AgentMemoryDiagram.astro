@@ -1,0 +1,270 @@
+---
+interface Props {
+  kind: "memory-taxonomy" | "memory-architectures" | "memory-pipeline";
+  caption?: string;
+}
+
+const { kind, caption } = Astro.props;
+const uid = `agmem-${Math.random().toString(36).slice(2, 7)}`;
+---
+
+<figure class="agsvg-fig">
+  {kind === "memory-taxonomy" && (
+    <svg viewBox="0 0 800 326" class="agsvg-svg" role="img" aria-label="Agent 短期工作记忆、长期记忆分类与 RAG 边界示意图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="326" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="326" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Left: Short-term Working Memory (Context) -->
+      <rect x="24" y="24" width="204" height="232" rx="10" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="38" width="102" height="22" rx="11" fill="#4a4038" />
+      <text x="89" y="53" font-size="10.5" font-weight="700" text-anchor="middle" fill="#f3e5d8">短期工作记忆</text>
+      <text x="38" y="84" font-size="14" font-weight="700" fill="#fffdf8">Context 窗口</text>
+      <text x="38" y="106" font-size="10.5" fill="#e6dfd2">类比计算机内存（RAM）</text>
+      <line x1="38" y1="120" x2="214" y2="120" stroke="#4a4038" />
+      <text x="38" y="144" font-size="10.5" fill="#e6dfd2">• 当前对话与工具返回</text>
+      <text x="38" y="166" font-size="10.5" fill="#e6dfd2">• 单次推理直接可见</text>
+      <text x="38" y="188" font-size="10.5" fill="#e6dfd2">• 窗口满即触发压缩</text>
+      <text x="38" y="210" font-size="10.5" fill="#d9bda9">• 会话结束后即释放</text>
+
+      <!-- Arrows Context <-> Memory -->
+      <path d="M 228 122 L 260 122" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 264 146 L 232 146" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+      <text x="246" y="114" font-size="9.5" text-anchor="middle" fill="#a26850">写入</text>
+      <text x="246" y="162" font-size="9.5" text-anchor="middle" fill="#6b6355">召回</text>
+
+      <!-- Middle: Long-Term Memory -->
+      <rect x="266" y="24" width="292" height="232" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.5" filter={`url(#${uid}-sh)`} />
+      <rect x="280" y="38" width="128" height="22" rx="11" fill="#a26850" />
+      <text x="344" y="53" font-size="10.5" font-weight="700" text-anchor="middle" fill="#fffdf8">长期记忆（Memory）</text>
+      <text x="544" y="53" font-size="10" text-anchor="end" fill="#8a6b4f">跨会话动态演化</text>
+
+      <rect x="280" y="72" width="264" height="52" rx="7" fill="#ffffff" stroke="#d9bda9" />
+      <text x="292" y="92" font-size="11.5" font-weight="700" fill="#2e2a24">语义记忆（Semantic）</text>
+      <text x="292" y="111" font-size="10.5" fill="#6b6355">用户偏好、项目约定、人物与实体事实</text>
+
+      <rect x="280" y="132" width="264" height="52" rx="7" fill="#ffffff" stroke="#d9bda9" />
+      <text x="292" y="152" font-size="11.5" font-weight="700" fill="#2e2a24">情景记忆（Episodic）</text>
+      <text x="292" y="171" font-size="10.5" fill="#6b6355">历史任务轨迹、排查过的故障与决策原因</text>
+
+      <rect x="280" y="192" width="264" height="52" rx="7" fill="#ffffff" stroke="#d9bda9" />
+      <text x="292" y="212" font-size="11.5" font-weight="700" fill="#2e2a24">程序性记忆（Procedural）</text>
+      <text x="292" y="231" font-size="10.5" fill="#6b6355">从纠错中沉淀的操作步骤与避坑规则</text>
+
+      <!-- Right: External Knowledge Base (RAG) -->
+      <rect x="580" y="24" width="196" height="232" rx="10" fill="#fffdf8" stroke="#8a6b4f" filter={`url(#${uid}-sh)`} />
+      <rect x="594" y="38" width="112" height="22" rx="11" fill="#f0e9dd" />
+      <text x="650" y="53" font-size="10.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">外部知识库</text>
+      <text x="594" y="84" font-size="14" font-weight="700" fill="#2e2a24">RAG 检索</text>
+      <text x="594" y="106" font-size="10.5" fill="#6b6355">面向大规模公共资料</text>
+      <line x1="594" y1="120" x2="762" y2="120" stroke="#ece6da" />
+      <text x="594" y="144" font-size="10.5" fill="#2e2a24">• 文档 / 代码库 / 百科</text>
+      <text x="594" y="166" font-size="10.5" fill="#2e2a24">• 以只读查询为主</text>
+      <text x="594" y="188" font-size="10.5" fill="#2e2a24">• 离线分块建索引</text>
+      <text x="594" y="210" font-size="10.5" fill="#6b6355">• 不随单次对话改写</text>
+
+      <!-- Bottom Strip -->
+      <rect x="24" y="272" width="752" height="36" rx="8" fill="#f0e9dd" stroke="#dfd0be" />
+      <text x="400" y="294" font-size="11" font-weight="600" text-anchor="middle" fill="#2e2a24">核心区别：Context 管单次推理可见性；RAG 管静态资料查准；Memory 管随交互持续新增、覆盖与遗忘的私有状态</text>
+    </svg>
+  )}
+
+  {kind === "memory-architectures" && (
+    <svg viewBox="0 0 800 332" class="agsvg-svg" role="img" aria-label="纯文件、抽取向量库与分层图谱三种记忆架构对比图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+      </defs>
+
+      <rect width="800" height="332" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="332" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Arch 1: Markdown Files -->
+      <rect x="24" y="22" width="236" height="288" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="38" y="36" width="84" height="21" rx="10" fill="#f0e9dd" />
+      <text x="80" y="50" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">路线一 · 轻量</text>
+      <text x="38" y="79" font-size="14" font-weight="700" fill="#2e2a24">纯文件 / Markdown</text>
+      <text x="38" y="98" font-size="10.5" fill="#6b6355">代表：Claude Code MEMORY.md</text>
+      <line x1="38" y1="112" x2="246" y2="112" stroke="#ece6da" />
+
+      <text x="38" y="134" font-size="11" font-weight="700" fill="#2e2a24">实现机制</text>
+      <text x="38" y="153" font-size="10.5" fill="#6b6355">• 索引文件常驻（如前 200 行）</text>
+      <text x="38" y="171" font-size="10.5" fill="#6b6355">• 细节拆分专题 .md 按需读取</text>
+      <text x="38" y="189" font-size="10.5" fill="#6b6355">• 复用文件读写工具与 grep</text>
+
+      <rect x="38" y="208" width="208" height="86" rx="7" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="48" y="227" font-size="10.5" font-weight="700" fill="#8a6b4f">适用与局限</text>
+      <text x="48" y="246" font-size="10" fill="#2e2a24">+ 零数据库依赖，人类直接审校</text>
+      <text x="48" y="264" font-size="10" fill="#2e2a24">+ 极适配本地 Coding / 个人助理</text>
+      <text x="48" y="282" font-size="10" fill="#6b6355">- 超过几百条后检索精度下降</text>
+
+      <!-- Arch 2: Extraction + Vector DB -->
+      <rect x="282" y="22" width="236" height="288" rx="10" fill="#fdf7ef" stroke="#a26850" stroke-width="1.4" filter={`url(#${uid}-sh)`} />
+      <rect x="296" y="36" width="84" height="21" rx="10" fill="#a26850" />
+      <text x="338" y="50" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">路线二 · 通用</text>
+      <text x="296" y="79" font-size="14" font-weight="700" fill="#a26850">抽取管线 + 向量库</text>
+      <text x="296" y="98" font-size="10.5" fill="#6b6355">代表：Mem0 等记忆服务</text>
+      <line x1="296" y1="112" x2="504" y2="112" stroke="#e8d4c3" />
+
+      <text x="296" y="134" font-size="11" font-weight="700" fill="#2e2a24">实现机制</text>
+      <text x="296" y="153" font-size="10.5" fill="#2e2a24">• 对话后异步抽取原子事实</text>
+      <text x="296" y="171" font-size="10.5" fill="#2e2a24">• 检索旧记忆并裁决增删改</text>
+      <text x="296" y="189" font-size="10.5" fill="#2e2a24">• 请求期按语义检索 Top-K 注入</text>
+
+      <rect x="296" y="208" width="208" height="86" rx="7" fill="#ffffff" stroke="#d9bda9" />
+      <text x="306" y="227" font-size="10.5" font-weight="700" fill="#a26850">适用与局限</text>
+      <text x="306" y="246" font-size="10" fill="#2e2a24">+ 支撑多用户 SaaS 大规模记忆</text>
+      <text x="306" y="264" font-size="10" fill="#2e2a24">+ 自动去重，Token 成本低</text>
+      <text x="306" y="282" font-size="10" fill="#6b6355">- 抽取质量依赖小模型，易漏细枝</text>
+
+      <!-- Arch 3: OS Paging / Temporal Graph -->
+      <rect x="540" y="22" width="236" height="288" rx="10" fill="#fffdf8" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <rect x="554" y="36" width="84" height="21" rx="10" fill="#2e2a24" />
+      <text x="596" y="50" font-size="10" font-weight="700" text-anchor="middle" fill="#fffdf8">路线三 · 重型</text>
+      <text x="554" y="79" font-size="14" font-weight="700" fill="#2e2a24">分层自管理 / 时序图谱</text>
+      <text x="554" y="98" font-size="10.5" fill="#6b6355">代表：MemGPT(Letta) / Graph</text>
+      <line x1="554" y1="112" x2="762" y2="112" stroke="#ece6da" />
+
+      <text x="554" y="134" font-size="11" font-weight="700" fill="#2e2a24">实现机制</text>
+      <text x="554" y="153" font-size="10.5" fill="#6b6355">• 仿 OS 内存换页，模型自主读写</text>
+      <text x="554" y="171" font-size="10.5" fill="#6b6355">• 实体关系三元组带有效时间区间</text>
+      <text x="554" y="189" font-size="10.5" fill="#6b6355">• 支持跨实体多跳与历史时间线</text>
+
+      <rect x="554" y="208" width="208" height="86" rx="7" fill="#f5f0e6" stroke="#e6dfd2" />
+      <text x="564" y="227" font-size="10.5" font-weight="700" fill="#2e2a24">适用与局限</text>
+      <text x="564" y="246" font-size="10" fill="#2e2a24">+ 强时序变更与复杂关系推理</text>
+      <text x="564" y="264" font-size="10" fill="#2e2a24">+ 保留事实演变历史，可追溯</text>
+      <text x="564" y="282" font-size="10" fill="#6b6355">- 写入链路复杂，维护与延迟最高</text>
+    </svg>
+  )}
+
+  {kind === "memory-pipeline" && (
+    <svg viewBox="0 0 800 342" class="agsvg-svg" role="img" aria-label="记忆写入冲突裁决与混合检索召回双通道管线图">
+      <defs>
+        <pattern id={`${uid}-grid`} width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#e6dfd2" />
+        </pattern>
+        <filter id={`${uid}-sh`} x="-6%" y="-6%" width="112%" height="118%">
+          <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#2e2a24" flood-opacity="0.06" />
+        </filter>
+        <marker id={`${uid}-arr-ink`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#4a4038" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+        <marker id={`${uid}-arr-acc`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="#a26850" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </marker>
+      </defs>
+
+      <rect width="800" height="342" rx="10" fill="#f6f2e9" />
+      <rect width="800" height="342" rx="10" fill={`url(#${uid}-grid)`} />
+
+      <!-- Top Lane: Write / Consolidation Pipeline -->
+      <rect x="24" y="20" width="752" height="106" rx="10" fill="#fffdf8" stroke="#d9bda9" />
+      <rect x="38" y="30" width="166" height="20" rx="10" fill="#f3e5d8" />
+      <text x="121" y="44" font-size="10" font-weight="700" text-anchor="middle" fill="#a26850">写入通道（异步沉淀与冲突合并）</text>
+
+      <rect x="38" y="58" width="136" height="54" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="106" y="81" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">1. 抽取原子事实</text>
+      <text x="106" y="99" font-size="10" text-anchor="middle" fill="#6b6355">过滤寒暄，提炼事实</text>
+
+      <path d="M 174 85 L 198 85" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="204" y="58" width="144" height="54" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="276" y="81" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">2. 检索相似旧记忆</text>
+      <text x="276" y="99" font-size="10" text-anchor="middle" fill="#6b6355">按 scope 找 Top-5 候选</text>
+
+      <path d="M 348 85 L 372 85" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <rect x="378" y="58" width="194" height="54" rx="8" fill="#fdf7ef" stroke="#a26850" stroke-width="1.3" filter={`url(#${uid}-sh)`} />
+      <text x="475" y="80" font-size="11.5" font-weight="700" text-anchor="middle" fill="#a26850">3. 冲突裁决</text>
+      <text x="475" y="99" font-size="10" text-anchor="middle" fill="#2e2a24">ADD / UPDATE / DELETE / NOOP</text>
+
+      <path d="M 572 85 L 596 85" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+
+      <rect x="602" y="58" width="158" height="54" rx="8" fill="#ffffff" stroke="#d9bda9" filter={`url(#${uid}-sh)`} />
+      <text x="681" y="81" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">4. 版本化落库</text>
+      <text x="681" y="99" font-size="10" text-anchor="middle" fill="#6b6355">旧记录标 valid_to 归档</text>
+
+      <!-- Middle Shared Store -->
+      <path d="M 681 112 L 681 144" fill="none" stroke="#a26850" stroke-width="1.6" marker-end={`url(#${uid}-arr-acc)`} />
+      <path d="M 276 146 L 276 118" fill="none" stroke="#4a4038" stroke-width="1.4" stroke-dasharray="3 2" marker-end={`url(#${uid}-arr-ink)`} />
+      <path d="M 276 196 L 276 226" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="130" y="148" width="580" height="46" rx="9" fill="#2e2a24" filter={`url(#${uid}-sh)`} />
+      <text x="420" y="169" font-size="12" font-weight="700" text-anchor="middle" fill="#fffdf8">持久化记忆存储（SQLite / 向量库 / Markdown）</text>
+      <text x="420" y="185" font-size="10" text-anchor="middle" fill="#d9bda9">字段：scope_id · memory_type · content · embedding · updated_at · status(active / superseded)</text>
+
+      <!-- Bottom Lane: Read / Retrieval Pipeline -->
+      <rect x="24" y="216" width="752" height="106" rx="10" fill="#fffdf8" stroke="#dfd0be" />
+      <rect x="38" y="226" width="166" height="20" rx="10" fill="#f0e9dd" />
+      <text x="121" y="240" font-size="10" font-weight="700" text-anchor="middle" fill="#8a6b4f">召回通道（请求期过滤与混合排序）</text>
+
+      <rect x="38" y="254" width="136" height="54" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="106" y="277" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">1. 当前输入改写</text>
+      <text x="106" y="295" font-size="10" text-anchor="middle" fill="#6b6355">提取查询实体与意图</text>
+
+      <path d="M 174 281 L 198 281" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="204" y="254" width="144" height="54" rx="8" fill="#ffffff" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="276" y="277" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">2. 作用域硬过滤</text>
+      <text x="276" y="295" font-size="10" text-anchor="middle" fill="#6b6355">仅查本用户 / 本项目有效项</text>
+
+      <path d="M 348 281 L 372 281" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="378" y="254" width="194" height="54" rx="8" fill="#ffffff" stroke="#8a6b4f" filter={`url(#${uid}-sh)`} />
+      <text x="475" y="276" font-size="11.5" font-weight="700" text-anchor="middle" fill="#8a6b4f">3. 混合重排与阈值截断</text>
+      <text x="475" y="295" font-size="10" text-anchor="middle" fill="#6b6355">语义相似度 + 关键词 + 时间衰减</text>
+
+      <path d="M 572 281 L 596 281" fill="none" stroke="#4a4038" stroke-width="1.6" marker-end={`url(#${uid}-arr-ink)`} />
+
+      <rect x="602" y="254" width="158" height="54" rx="8" fill="#f0e9dd" stroke="#dfd0be" filter={`url(#${uid}-sh)`} />
+      <text x="681" y="277" font-size="11.5" font-weight="700" text-anchor="middle" fill="#2e2a24">4. 带时间戳注入</text>
+      <text x="681" y="295" font-size="10" text-anchor="middle" fill="#6b6355">低分宁缺毋滥，防噪声</text>
+    </svg>
+  )}
+
+  {caption && <figcaption class="agsvg-cap">{caption}</figcaption>}
+</figure>
+
+<style>
+  .agsvg-fig {
+    margin: 24px 0;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--paper-bright);
+    box-shadow: var(--shadow);
+  }
+
+  .agsvg-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+
+  .agsvg-cap {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--ink-faint);
+  }
+</style>

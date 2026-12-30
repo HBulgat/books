@@ -1,7 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { getCategory } from "../../utils/categories";
+import { getCategory, getSubcategory, sortArticlesInCategory } from "../../utils/categories";
 import { siteBase } from "../../utils/site";
 
 export async function getStaticPaths() {
@@ -18,10 +18,12 @@ const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const base = siteBase;
 const categoryId = article.data.category || "未分类";
 const category = getCategory(categoryId);
+const subcategory = getSubcategory(categoryId, article.data.subcategory);
 
-const allArticles = (await getCollection("articles", ({ data }) => !data.draft))
-  .filter((item) => (item.data.category || "未分类") === categoryId)
-  .sort((a, b) => a.data.order - b.data.order || b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const categoryArticles = (await getCollection("articles", ({ data }) => !data.draft)).filter(
+  (item) => (item.data.category || "未分类") === categoryId,
+);
+const allArticles = sortArticlesInCategory(category, categoryArticles);
 const index = allArticles.findIndex((item) => item.id === article.id);
 const previous = index > 0 ? allArticles[index - 1] : undefined;
 const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined;
@@ -35,15 +37,37 @@ const next = index < allArticles.length - 1 ? allArticles[index + 1] : undefined
     <div class="article-spacer" aria-hidden="true"></div>
     <article class="article-page">
       <div class="article-top-bar">
-        <a class="back-link" href={`${base}categories/${categoryId}/`}>返回分类</a>
+        {subcategory ? (
+          <a class="back-link" href={`${base}categories/${categoryId}/${subcategory.id}/`}>
+            返回 {category.name} / {subcategory.name}
+          </a>
+        ) : (
+          <a class="back-link" href={`${base}categories/${categoryId}/`}>返回 {category.name}</a>
+        )}
       </div>
       <header class="article-header">
-        <a class="article-category" href={`${base}categories/${categoryId}/`}>
-          <span aria-hidden="true">{category.icon}</span> {category.name}
-        </a>
-        <p class="article-series">
-          {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
-        </p>
+        <div class="article-breadcrumb">
+          <a class="article-category" href={`${base}categories/${categoryId}/`}>
+            <span aria-hidden="true">{category.icon}</span> {category.name}
+          </a>
+          {subcategory && (
+            <>
+              <span class="article-breadcrumb-sep" aria-hidden="true">/</span>
+              <a
+                class="article-subcategory"
+                href={`${base}categories/${categoryId}/${subcategory.id}/`}
+              >
+                {subcategory.name}
+              </a>
+            </>
+          )}
+        </div>
+        {article.data.order > 0 && (
+          <p class="article-series">
+            {subcategory ? `${subcategory.name} · ` : article.data.series ? `${article.data.series} · ` : ""}
+            第 {article.data.order} 篇
+          </p>
+        )}
         <p class="article-date">
           {article.data.pubDate.toLocaleDateString("zh-CN", {
             year: "numeric",

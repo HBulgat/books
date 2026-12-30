@@ -1,0 +1,66 @@
+---
+import Example from "./Example.astro";
+const cases = [
+  ["检查索引锁表风险", true, true],
+  ["审查迁移回滚方案", true, false],
+  ["编写转化率查询", false, true],
+  ["排查数据库连接", false, false],
+] as const;
+---
+<Example title="勾选实际触发 Skill 的用例" caption="图 5　精确率看实际触发的用例里有多少选对了，召回率看应该触发的用例里有多少被选中了。">
+  <div data-eval>
+    {cases.map(([title, expected, checked]) => (
+      <label>
+        <input type="checkbox" checked={checked} data-expected={String(expected)} />
+        <span>{title}<small>{expected ? "应触发" : "不应触发"}</small></span>
+        <b></b>
+      </label>
+    ))}
+    <div class="metrics" aria-live="polite">
+      {["精确率", "召回率"].map(name => (
+        <div>{name}<strong></strong><div class="bar"><span></span></div></div>
+      ))}
+    </div>
+  </div>
+</Example>
+
+<script>
+  for (const panel of document.querySelectorAll("[data-eval]")) {
+    const inputs = Array.from(panel.querySelectorAll("input"));
+    const expected = inputs.filter(input => input.dataset.expected === "true");
+    function update() {
+      for (const input of inputs) {
+        const correct = expected.includes(input) === input.checked;
+        const result = input.closest("label")!.querySelector("b")!;
+        result.textContent = correct ? (input.checked ? "命中" : "正确跳过") : (input.checked ? "误触发" : "漏触发");
+        result.classList.toggle("error", !correct);
+      }
+      const hits = expected.filter(input => input.checked).length;
+      const total = inputs.filter(input => input.checked).length;
+      panel.querySelectorAll("strong").forEach((metric, i) => {
+        const count = i === 0 ? total : expected.length;
+        const percent = count ? Math.round(100 * hits / count) : 0;
+        const symbol = count && (100 * hits) % count ? "≈" : "=";
+        metric.textContent = count ? `${hits} / ${count} ${symbol} ${percent}%` : "无触发，未定义";
+        metric.parentElement!.querySelector("span")!.style.width = percent + "%";
+      });
+    }
+    panel.addEventListener("change", update);
+    update();
+  }
+</script>
+
+<style>
+  label { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  input { width: 17px; height: 17px; }
+  small { display: inline-block; color: var(--ink-soft); margin-left: 10px; }
+  b { margin-left: auto; color: var(--green); white-space: nowrap; }
+  .error { color: var(--accent-hover); }
+  .metrics { margin-top: 10px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  strong { display: block; }
+  .bar { margin-top: 6px; background: var(--paper-sunk); }
+  .bar span { display: block; height: 10px; background: var(--green); }
+  @container (max-width: 360px) {
+    small { display: block; margin: 0; }
+  }
+</style>

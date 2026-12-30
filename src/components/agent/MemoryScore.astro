@@ -1,0 +1,60 @@
+---
+import Example from "./Example.astro";
+---
+<Example title="多久没更新，这条记忆会被过滤掉？" caption="图 4　按上方代码计算，半衰期为 30 天。通过 0.45 的门槛后，还要参与 Top-K 排序。">
+  <div data-memory-score>
+    <label>距上次更新 <b>30</b> 天
+      <input type="range" min="0" max="120" value="30" />
+    </label>
+    <label><input type="checkbox" /> 关键词命中</label>
+    <div class="track" aria-hidden="true">
+      <span class="semantic"></span><span class="keyword"></span><span class="time"></span><span class="importance"></span>
+      <div class="threshold">0.45</div>
+    </div>
+    <div class="parts">
+      <div><i class="semantic"></i>相似度 0.50 × 0.60</div>
+      <div><i class="keyword"></i>词面命中 <b>0</b> × 0.15</div>
+      <div><i class="time"></i>时间权重 <b>0.500</b> × 0.15</div>
+      <div><i class="importance"></i>重要性 0.80 × 0.10</div>
+    </div>
+    <output>0.4550 ≥ 0.45，进入候选集</output>
+  </div>
+</Example>
+
+<script>
+  for (const panel of document.querySelectorAll("[data-memory-score]")) {
+    const [age, keyword] = panel.querySelectorAll("input");
+    const [days, hit, decay] = panel.querySelectorAll("b");
+    const output = panel.querySelector("output")!;
+    function update() {
+      const recency = 2 ** (-Number(age.value) / 30);
+      const lexical = Number(keyword.checked);
+      const score = 0.60 * 0.5 + 0.15 * lexical + 0.15 * recency + 0.10 * 0.8;
+      days.textContent = age.value;
+      hit.textContent = String(lexical);
+      decay.textContent = recency.toFixed(3);
+      panel.querySelector<HTMLElement>("span.keyword")!.style.width = 15 * lexical + "%";
+      panel.querySelector<HTMLElement>("span.time")!.style.width = 15 * recency + "%";
+      output.textContent = score.toFixed(4) + (score >= 0.45 ? " ≥ 0.45，进入候选集" : " < 0.45，被过滤");
+    }
+    panel.addEventListener("input", update);
+    update();
+  }
+</script>
+
+<style>
+  label { display: block; }
+  input[type=range] { display: block; width: 100%; margin: 10px 0; }
+  .track { position: relative; display: flex; height: 26px; margin: 36px 0 16px; background: var(--paper-sunk); }
+  .semantic { background: var(--green); width: 30%; }
+  .keyword { background: var(--accent); width: 0; }
+  .time { background: #cb983d; width: 7.5%; }
+  .importance { background: #797ca3; width: 8%; }
+  .threshold { position: absolute; left: 45%; top: -24px; bottom: -5px; padding-left: 5px; border-left: 2px dashed var(--ink); }
+  .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 6px; }
+  .parts i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; }
+  output { display: block; font-weight: bold; margin-top: 14px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .track span { transition: width .15s; }
+  }
+</style>

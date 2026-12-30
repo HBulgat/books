@@ -1,0 +1,60 @@
+---
+import Example from "./Example.astro";
+const steps = [
+  ["Thought", "模型", "先查订单 42 的物流单号。"],
+  ["Action", "模型", "lookup_order[42]"],
+  ["Observation", "宿主回填", "物流单号为 SF88。"],
+  ["Thought", "模型", "用刚拿到的单号查配送进度。"],
+  ["Action", "模型", "track[SF88]"],
+  ["Observation", "宿主回填", "包裹已到配送站，正在派送。"],
+];
+---
+<Example title="订单 42 到哪了？" caption="图 2　第一轮查到的单号 SF88，成了第二轮的查询参数。第二次观察后，模型就能回答「正在派送」。">
+  <div class="trace" data-react-loop>
+    {steps.map(([phase, actor, text], i) => (
+      <div class:list={["step", { feedback: phase === "Observation" }]} style={`--step:${i}`}>
+        <span>{i + 1}</span>
+        <div><b>{phase}</b> · {actor}<br/>{text}</div>
+      </div>
+    ))}
+  </div>
+  <button type="button" hidden>逐步演示</button>
+</Example>
+
+<script>
+  for (const trace of document.querySelectorAll<HTMLElement>("[data-react-loop]")) {
+    const button = trace.nextElementSibling as HTMLButtonElement;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
+    button.hidden = false;
+    button.onclick = () => {
+      trace.classList.add("playing");
+      button.disabled = true;
+      trace.lastElementChild!.addEventListener("animationend", () => {
+        trace.classList.remove("playing");
+        button.disabled = false;
+        button.textContent = "重新演示";
+      }, { once: true });
+    };
+  }
+</script>
+
+<style>
+  .trace { display: grid; gap: 14px; }
+  @container (min-width: 540px) {
+    .trace { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, auto); grid-auto-flow: column; }
+  }
+  .step { display: flex; align-items: center; gap: 10px; position: relative; padding: 10px; background: var(--paper-sunk); border-radius: 6px; }
+  .step:not(:last-child)::after { content: "↓"; position: absolute; bottom: -18px; left: 18px; color: var(--ink-soft); }
+  @container (min-width: 540px) {
+    .step:nth-child(3)::after { display: none; }
+  }
+  span { width: 26px; flex: none; border-radius: 50%; text-align: center; line-height: 26px; background: var(--ink); color: var(--paper); }
+  .feedback span { background: var(--green); }
+  .feedback b { color: var(--green); }
+  button { margin-top: 14px; background: var(--ink); color: var(--paper); border: none; border-radius: 6px; padding: 8px 16px; font: inherit; cursor: pointer; }
+  .playing .step { animation: highlight 1.4s calc(var(--step) * 1.4s) backwards; }
+  @keyframes highlight {
+    0% { opacity: .5; }
+    10%, 95% { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent); }
+  }
+</style>

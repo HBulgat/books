@@ -1,14 +1,17 @@
 ---
 import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { groupByCategory } from "../../utils/categories";
+import { getSubcategory, groupByCategory, sortArticlesInCategory } from "../../utils/categories";
 import { siteBase } from "../../utils/site";
 
 const base = siteBase;
 const articles = (await getCollection("articles", ({ data }) => !data.draft)).sort(
   (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
 );
-const groups = groupByCategory(articles);
+const groups = groupByCategory(articles).map(({ category, items }) => ({
+  category,
+  items: sortArticlesInCategory(category, items),
+}));
 
 const formatDate = (date: Date) =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
@@ -18,7 +21,7 @@ const formatDate = (date: Date) =>
   <section class="page-heading">
     <p class="page-kicker"><span class="kicker-leaf">❧</span> 全部文章</p>
     <h1>文章存档</h1>
-    <p class="page-lede">按分类排列的独立文章。想按主题看，也可以去<a href={`${base}categories/`}>分类页</a>。</p>
+    <p class="page-lede">按分类与子专题排列的独立文章。想按目录体系阅读，可以去<a href={`${base}categories/`}>分类页</a>。</p>
   </section>
 
   {
@@ -33,27 +36,30 @@ const formatDate = (date: Date) =>
             <span class="archive-count">{items.length} 篇</span>
           </div>
           <ol class="post-list">
-            {items.map((article, index) => (
-              <li class="post-list-item" style={`--item-index: ${index}`}>
-                <span class="post-number" aria-hidden="true">
-                  {String(article.data.order).padStart(2, "0")}
-                </span>
-                <div class="post-content">
-                  <p class="post-series">
-                    {article.data.series ? `${article.data.series} · ` : ""}第 {article.data.order} 篇
-                    <time datetime={article.data.pubDate.toISOString().slice(0, 10)}>
-                      {formatDate(article.data.pubDate)}
-                    </time>
-                  </p>
-                  <h3 class="post-title">
-                    <a href={`${base}articles/${article.id}/`}>
-                      {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
-                    </a>
-                  </h3>
-                  <p class="post-description">{article.data.description}</p>
-                </div>
-              </li>
-            ))}
+            {items.map((article, index) => {
+              const sub = getSubcategory(category.id, article.data.subcategory);
+              return (
+                <li class="post-list-item" style={`--item-index: ${index}`}>
+                  <span class="post-number" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div class="post-content">
+                    <p class="post-series">
+                      {sub ? `${sub.name} · ` : article.data.series ? `${article.data.series} · ` : ""}
+                      <time datetime={article.data.pubDate.toISOString().slice(0, 10)}>
+                        {formatDate(article.data.pubDate)}
+                      </time>
+                    </p>
+                    <h3 class="post-title">
+                      <a href={`${base}articles/${article.id}/`}>
+                        {article.data.title}<span class="post-arrow" aria-hidden="true">↗</span>
+                      </a>
+                    </h3>
+                    <p class="post-description">{article.data.description}</p>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </section>
       ))

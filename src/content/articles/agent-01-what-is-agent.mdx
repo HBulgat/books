@@ -1,0 +1,117 @@
+---
+title: "什么是 Agent"
+description: "厘清 Agent 的定义、与 Chatbot 和 Workflow 的边界，以及典型适用场景与选型注意事项。"
+pubDate: 2026-12-17
+category: "agent"
+subcategory: "intro"
+order: 1
+tags: ["Agent", "Chatbot", "Workflow"]
+draft: false
+references:
+  - title: "Building effective agents"
+    author: "Anthropic"
+    url: "https://www.anthropic.com/research/building-effective-agents"
+    note: "Workflow 与 Agent 的控制流划分及选型原则参考了这篇工程文章。"
+  - title: "LLM Powered Autonomous Agents"
+    author: "Lilian Weng"
+    url: "https://lilianweng.github.io/posts/2023-06-23-agent/"
+    note: "将大模型智能体拆解为规划、记忆与工具使用的经典综述。"
+---
+
+import AgentIntroDiagram from "../../components/AgentIntroDiagram.astro";
+
+目前很多形态完全不同的程序都被叫作 Agent：聊天框里的问答机器人、低代码平台连出来的流程图，或者能在终端里自己改代码跑单测的编程工具。为了后面讨论具体模块时不混淆概念，先把 Agent 的定义、边界和适用场景定下来。
+
+## Agent 的定义
+
+在经典人工智能教材（如 Russell & Norvig 的 *Artificial Intelligence: A Modern Approach*）中，Agent 指能够感知外部环境、做出决策并通过动作影响环境的系统。温控器、游戏 AI、强化学习程序都符合这个定义。
+
+大模型语境下常说的 Agent，通常指 **LLM 驱动的智能体**——用大语言模型承担决策这一环，外面配一套执行循环和外部工具。
+
+<AgentIntroDiagram
+  kind="agent-loop"
+  caption="图 1：LLM Agent 的基本闭环——模型发出动作，环境返回真实结果，循环推进直到满足结束条件"
+/>
+
+结合图 1，工程上判断一个系统是不是 Agent，主要看两点：动作是否真的落到了外部环境（读文件、查数据库、跑命令、调接口）并把真实结果带回上下文；下一步调什么工具、报错后怎么处理、什么时候结束，是由模型在运行时决定，还是提前写死在代码里。
+
+## Agent VS Chatbot VS Workflow
+
+日常接触最多的三个概念是 **Chatbot（聊天机器人）**、**Workflow（工作流）** 和 **Agent**。三者的区别在于谁来控制流程，以及能不能直接操作外部环境。
+
+<AgentIntroDiagram
+  kind="llm-vs-workflow-vs-agent"
+  caption="图 2：Chatbot、Workflow 与 Agent 在控制流和外部交互上的区别"
+/>
+
+**Chatbot** 面向多轮对话，能接上下文连续追问，但本身停留在文本层。如果你让它修一个 Bug，它只能输出修改建议；具体去改哪行代码、跑不跑测试、报错了怎么把日志贴回来，全程都由人一步步推进。
+
+**Workflow** 接进了外部工具，也能串起多步调用，但执行顺序和分支条件由开发者提前在代码里写死。Anthropic 在 *Building effective agents* 里正是用控制流把 Workflow 和 Agent 切开的：Workflow 走固定路径，Agent 则由模型在循环中动态决定下一步。
+
+| 形态 | 流程控制权 | 外部环境交互 | 典型用途 |
+| --- | --- | --- | --- |
+| Chatbot | 人（多轮手动追问） | 无，只输出文本 | 问答、翻译、总结、写作辅助 |
+| Workflow | 代码（路径提前写死） | 有，按既定步骤调用工具 | 文档解析、固定审核流、客服路由 |
+| Agent | 模型（运行时动态决策） | 有，自主选工具并按反馈循环 | 代码修复、跨源调研、复杂排障 |
+
+看代码结构更清楚。Workflow 的执行顺序在上线前就已经固定：
+
+```python
+def run_workflow(question: str) -> str:
+    docs = search_docs(question)
+    draft = call_llm(f"参考以下资料回答问题：\n{docs}\n\n问题：{question}")
+    return check_format(draft)
+```
+
+Agent 把控制权交给了循环里的模型，代码只负责提供工具和设置步数上限：
+
+```python
+def run_agent(goal: str, tools: dict, max_steps: int = 10) -> str:
+    messages = [{"role": "user", "content": goal}]
+
+    for _ in range(max_steps):
+        resp = call_llm(messages, tools=tools)
+        if resp["type"] == "final":
+            return resp["content"]
+
+        result = tools[resp["tool"]](**resp["args"])
+        messages.append({"role": "assistant", "content": resp})
+        messages.append({"role": "tool", "content": result})
+
+    return "超过最大步数，任务提前结束。"
+```
+
+真实项目里两者经常混用：外层用确定性的 Workflow 固定鉴权、数据拉取和人工审批，只在中间需要自由探索的局部步骤里嵌一个小范围的 Agent 循环。
+
+## Agent 的作用与场景
+
+用 Chatbot 处理复杂任务时，人往往充当“中间搬运工”——查完资料贴给模型，把模型给的代码粘去终端运行，再把报错日志复制回来继续追问。Agent 最直接的作用，就是把“信息收集 → 执行验证 → 根据报错修正”这段往返链路接过去，人只需要给出目标并在关键节点验收结果。
+
+从目前的落地情况看，并不是所有场景都同样适合交给 Agent。一个任务能不能跑通，主要取决于两个条件：**外部环境能不能给出清晰的反馈**，以及**出错之后的回滚成本高不高**。
+
+<AgentIntroDiagram
+  kind="agent-scenario-matrix"
+  caption="图 3：按反馈清晰度与错误可逆性划分的 Agent 场景适配矩阵"
+/>
+
+对照图 3，四个象限里的表现差异很明显：
+
+1. **软件研发与数据分析**落在右上角，是目前跑得最顺的方向。编译器报错、单测结果和沙箱运行输出都是客观反馈，而且代码有 Git 可以随时回滚，放手让模型迭代几轮的试错成本很低。
+2. **跨源调研与办公整理**落在左上角。多轮搜索、比对几十篇资料、汇总文档或起草邮件非常耗人工时间，虽然缺乏自动验收指标，但产物只停留在草稿阶段，最后由人看一遍把关即可。
+3. **生产运维、发外部消息、权限与资金操作**落在右下角。这类动作一旦出错很难撤回，实际工程里通常做成“Agent 自动查状态并准备变更方案，真正提交必须停下来等人工审批”。
+4. **缺乏明确标准的开放决策或脆弱的长链路 GUI 自动提交**落在左下角，反馈模糊且失误成本高，现阶段不适合直接交给自主循环。
+
+## Agent 注意事项
+
+把控制权交给模型之后，灵活度上去了，工程代价也会跟着上来。实际选型前有三个常见问题需要提前考虑：
+
+1. 错误会沿循环放大。第 2 步查错了表或看漏了条件，第 3 到第 8 步就会顺着错误前提一路往下改，越修越偏。
+2. 延迟和 Token 成本波动大。每多跑一轮，前面的对话历史和工具返回值都要重新送一遍，遇到反复试错时开销很容易翻倍。
+3. 排错和复现困难。路径在运行时动态变化，相同输入跑两次可能走不同分支；没有完整的 Trace 日志和回归评测集，很难判断问题出在模型、工具返回值还是上下文里。
+
+<AgentIntroDiagram
+  kind="agent-selection"
+  caption="图 4：从普通代码到 Agent 的逐级选型路径与代价变化"
+/>
+
+选型时可以按图 4 从左往右做减法：普通代码能写清楚的不用模型，Chatbot 或 RAG 能解决的不用多步编排，分支可穷举的优先写 Workflow。只有任务路径没法提前写死、且外部环境能给出明确反馈时，再上 Agent 循环。
